@@ -4,6 +4,7 @@ import { UploadOutlined } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
 import type { CreateTermPricingPayload, TermPricingStage, TermPurchaseOrderDetail, TermPricingStageType } from "../types";
 import { TermPurchaseOrdersApi } from "../api";
+import { notifyApiError } from "../../../shared/lib/notification";
 
 const { Text } = Typography;
 
@@ -34,9 +35,13 @@ type FormValues = {
   transportDeductionVnd?: number;
   envTaxVndPerLiter?: number;
   extraCostVndPerLiter?: number;
+  /** Bảng chính thức: đơn giá chi phí khác (VND/lít), chỉ dùng trên form để tính tiền chi phí khác. */
+  extraCostUnitVnd?: number;
   fundAdjustmentVndPerLiter?: number;
   fundAdjustmentMode?: FundAdjustmentMode;
   contractPaymentRate?: number;
+  /** Giá trị thanh toán theo đơn hàng nhập tay; bỏ trống = tự tính. */
+  contractPaymentAmountInputVnd?: number | null;
   bankGuaranteeRate?: number;
   note?: string;
 };
@@ -146,12 +151,21 @@ function parseVietnameseNumber(str: string): number {
   return parseFloat(normalized);
 }
 
-function formatVietnameseNumber(value: number | string | null | undefined): string {
+function formatVietnameseNumber(
+  value: number | string | null | undefined,
+  info?: { userTyping: boolean; input: string },
+): string {
+  // Đang gõ thì giữ nguyên chữ người dùng nhập, không định dạng lại giữa chừng.
+  if (info?.userTyping) return info.input;
   if (value === null || value === undefined || value === "") return "";
-  const num = typeof value === "string" ? parseVietnameseNumber(value) : Number(value);
+  // antd truyền giá trị dạng chuỗi số máy ("3.05": dấu chấm là thập phân), không phải chữ tiếng Việt:
+  // đọc bằng Number, không qua parseVietnameseNumber (sẽ bỏ dấu chấm thành 305).
+  const num = Number(value);
   if (!Number.isFinite(num)) return "";
   return fmt(num, 6);
 }
+
+const roundPlatts = (value: number) => Math.round((value + Number.EPSILON) * 1000) / 1000;
 
 function averagePriceDays(days?: PriceDayForm[]) {
   const prices = (days || [])
@@ -159,7 +173,8 @@ function averagePriceDays(days?: PriceDayForm[]) {
     .filter((value): value is number => value !== undefined);
 
   if (!prices.length) return undefined;
-  return prices.reduce((sum, value) => sum + value, 0) / prices.length;
+  // Giá Platts trung bình chỉ lấy 3 số thập phân, các bước sau tính trên số đã làm tròn.
+  return roundPlatts(prices.reduce((sum, value) => sum + value, 0) / prices.length);
 }
 
 function confirmedQty(data: TermPurchaseOrderDetail) {
@@ -205,9 +220,16 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
   const vatAmount = amountBeforeVat * vatRate;
   const totalAmount = amountBeforeVat + vatAmount;
   const contractPaymentRate = cleanNumber(values?.contractPaymentRate) ?? 100;
-  const contractPaymentAmount = amountBeforeVat * contractPaymentRate / 100;
+  // Giống thông báo tạm tính của NCC: khoản đệm LC chỉ áp trên tiền hàng sau VAT (USD × tỷ giá),
+  // BVMT và các khoản khác giữ nguyên. 100% = đúng tổng sau VAT. Có số nhập tay thì dùng số đó.
+  const contractPaymentAuto = totalAmount + amountVnd * (1 + vatRate) * (contractPaymentRate - 100) / 100;
+  const contractPaymentInput = cleanNumber(values?.contractPaymentAmountInputVnd ?? undefined);
+  const contractPaymentAmount = contractPaymentInput ?? contractPaymentAuto;
+  // Đơn giá trước VAT tương ứng số chuyển trước — để đối chiếu đơn giá trên hóa đơn L1 của NCC.
+  const contractPaymentUnitBeforeVat = qty ? contractPaymentAmount / (1 + vatRate) / qty : 0;
+  // Thu bảo lãnh tính trên giá trị thanh toán theo đơn hàng; chỉ ghi để biết, không cộng vào.
   const bankGuaranteeRate = cleanNumber(values?.bankGuaranteeRate) ?? 0;
-  const bankGuaranteeFee = amountBeforeVat * bankGuaranteeRate / 100;
+  const bankGuaranteeFee = contractPaymentAmount * bankGuaranteeRate / 100;
 
   return {
     qty,
@@ -233,7 +255,9 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
     vatAmount,
     totalAmount,
     contractPaymentRate,
+    contractPaymentAuto,
     contractPaymentAmount,
+    contractPaymentUnitBeforeVat,
     bankGuaranteeRate,
     bankGuaranteeFee,
     vatRate,
@@ -256,6 +280,33 @@ function padPriceDays(stage?: TermPricingStage | null) {
   ];
 }
 
+/** Bảng chính thức: 11 ngày Platts = 5 ngày có giá trước ngày bill, ngày bill, 5 ngày có giá sau (như bảng sếp). */
+const FINAL_PLATTS_DAYS_AFTER = 5;
+
+/** Ngày mốc của bảng chính thức đã lưu = ngày thứ 6 trong 11 ngày (ngày bill). */
+function plattsCenterDate(days?: TermPricingStage["priceDays"]) {
+  const sorted = (days || []).map((item) => item.quoteDate).filter(Boolean).sort();
+  const center = sorted[sorted.length - 1 - FINAL_PLATTS_DAYS_AFTER];
+  return center ? dayjs(center) : undefined;
+}
+
+/** Ngày làm việc kế tiếp (bỏ thứ 7, chủ nhật). */
+function nextWorkday(value: string) {
+  let day = dayjs(value).add(1, "day");
+  while (day.day() === 0 || day.day() === 6) day = day.add(1, "day");
+  return day;
+}
+
+/** Ngày mốc Platts T đã lưu trên bảng; bảng cũ chưa lưu mốc thì suy ra từ các ngày giá. */
+function savedPlattsBaseDate(stage: TermPricingStage | null | undefined, kind: SheetPricingKind) {
+  const saved = stage?.inputSnapshot?.plattsBaseDate;
+  if (saved) return dayjs(saved);
+  if (kind === "FINAL") return plattsCenterDate(stage?.priceDays);
+  // Bảng tạm: 11 ngày có giá tới T-1, nên T là ngày làm việc sau ngày giá cuối.
+  const days = (stage?.priceDays || []).map((item) => item.quoteDate).filter(Boolean).sort();
+  return days.length ? nextWorkday(days[days.length - 1]) : undefined;
+}
+
 /** Tổng hợp từ các phiếu giao nhận đã xác nhận: số thùng nhận tại nhà máy, lượng trên bill nhà máy thực tế (L), ngày bill sớm nhất. */
 function receiptTotals(data: TermPurchaseOrderDetail) {
   const receipts = (data.receipts || []).filter((item) => item.status === "CONFIRMED");
@@ -274,30 +325,58 @@ function findStage(data: TermPurchaseOrderDetail, stageType: TermPricingStageTyp
   return (data.pricingRuns || []).flatMap((run) => run.stages || []).find((item) => item.stageType === stageType) ?? null;
 }
 
+/** Số lượng xuất HĐ = số lượng của bảng xuất HĐ; chưa có bảng HĐ thì lấy số lượng mua của bảng chính thức. */
+function invoiceQtyOf(data: TermPurchaseOrderDetail, fallback?: number) {
+  const qty = Number(findStage(data, "BILL_NORMALIZE")?.tankQtyLiter ?? 0);
+  return qty > 0 ? qty : (fallback ?? 0);
+}
+
+/**
+ * Chi phí khác bảng chính thức = đơn giá (VND/lít) × số lượng xuất HĐ.
+ * Lập mới: đơn giá lấy theo bảng HĐ, chưa có thì theo bảng tạm. Mở lại bảng đã lưu: giữ đúng số tiền đã lưu.
+ */
+function finalExtraCost(data: TermPurchaseOrderDetail, initialStage: TermPricingStage | null | undefined, finalQty?: number) {
+  const invoiceQty = invoiceQtyOf(data, finalQty);
+  if (initialStage) {
+    const amount = Number(initialStage.extraCostVndPerLiter ?? 0) * Number(initialStage.tankQtyLiter ?? finalQty ?? 0);
+    return { amount: Math.round(amount), unit: invoiceQty ? Math.round((amount / invoiceQty) * 1000) / 1000 : undefined };
+  }
+  const unit = Number((findStage(data, "BILL_NORMALIZE") ?? findStage(data, "ESTIMATE"))?.extraCostVndPerLiter ?? 0);
+  return { amount: Math.round(unit * invoiceQty), unit: Math.round(unit * 1000) / 1000 };
+}
+
 function buildInitialValues(data: TermPurchaseOrderDetail, kind: SheetPricingKind, initialStage?: TermPricingStage | null): FormValues {
   const qtyInfo = confirmedQty(data);
-  const isBill = kind === "BILL_NORMALIZE";
+  // Bảng HĐ và bảng chính thức: kế thừa giá/phí từ bảng tạm, số lượng theo phiếu giao nhận.
+  const usesReceipts = kind === "BILL_NORMALIZE" || kind === "FINAL";
   // Bảng xuất HĐ lập lần đầu: kế thừa giá, tỷ giá, phí từ bảng tạm tính.
-  const source = initialStage ?? (isBill ? findStage(data, "ESTIMATE") : null);
+  const source = initialStage ?? (usesReceipts ? findStage(data, "ESTIMATE") : null);
   // Bảng xuất HĐ luôn tính theo phiếu giao nhận: số thùng tại nhà máy và số lượng mua = bill nhà máy thực tế (L).
-  const received = isBill ? receiptTotals(data) : null;
+  const received = usesReceipts ? receiptTotals(data) : null;
 
-  const lastPriceDay = source?.priceDays?.[source.priceDays.length - 1];
   const fxDate = source?.fxRateDate ? dayjs(source.fxRateDate) : dayjs(data.orderDate);
   const billBarrelQty = received?.barrels ?? source?.billBarrelQty;
   const sourceQty = source?.tankQtyLiter ?? qtyInfo.v15;
-  const tankQtyLiter = received?.billActual ?? (isBill ? qtyInfo.actual : sourceQty);
+  const tankQtyLiter = received?.billActual ?? (usesReceipts ? qtyInfo.actual : sourceQty);
   // Bảng lập mới: bảo hiểm/giám định lấy theo đăng ký của vận hành trên các chuyến tàu (nếu đã có).
   const charter = !initialStage ? data.charter : undefined;
   const insuranceAmountVnd = charter?.insuranceCount ? charter.insuranceVnd : (source?.insuranceAmountVnd ?? 0);
   const inspectionFeeVnd = charter?.inspectionCount ? charter.inspectionVnd : (source?.inspectionFeeVnd ?? 0);
+  // Bảng chính thức lập mới: không chép giá Platts của bảng tạm, lấy lại quanh ngày bill (modal tự lấy khi mở).
+  const freshFinalPlatts = kind === "FINAL" && !initialStage;
+  // Bảng chính thức: mốc = ngày bill phiếu giao nhận (T±5). Bảng tạm: mốc đã lưu, lấy 11 ngày tới T-1.
+  const plattsBaseDate =
+    kind === "FINAL"
+      ? received?.billDate ? dayjs(received.billDate) : savedPlattsBaseDate(initialStage, kind)
+      : (savedPlattsBaseDate(source, kind) ?? dayjs(data.orderDate));
+  const finalExtra = kind === "FINAL" ? finalExtraCost(data, initialStage, tankQtyLiter) : null;
 
   return {
     billDate: received?.billDate ? dayjs(received.billDate) : fxDate,
-    plattsBaseDate: lastPriceDay?.quoteDate ? dayjs(lastPriceDay.quoteDate) : dayjs(data.orderDate),
-    qtyBasisSelected: isBill ? "ACTUAL" : "V15",
-    priceDays: padPriceDays(source),
-    mopsAvgUsdPerBbl: source?.mopsAvgUsdPerBbl ?? undefined,
+    plattsBaseDate,
+    qtyBasisSelected: usesReceipts ? "ACTUAL" : "V15",
+    priceDays: padPriceDays(freshFinalPlatts ? null : source),
+    mopsAvgUsdPerBbl: freshFinalPlatts ? undefined : (source?.mopsAvgUsdPerBbl ?? undefined),
     premiumUsdPerBbl: source?.premiumUsdPerBbl ?? data.premium ?? data.termPremiumUsdPerBbl ?? undefined,
     specialConsumptionTaxUsdPerBbl: source?.specialConsumptionTaxUsdPerBbl ?? 0,
     fxRateDate: fxDate,
@@ -312,10 +391,14 @@ function buildInitialValues(data: TermPurchaseOrderDetail, kind: SheetPricingKin
     transportDeductionVnd: source?.transportDeductionVnd ?? 0,
     envTaxVndPerLiter: source?.envTaxVndPerLiter ?? 0,
     // Chi phí khác lưu theo lít: quy về tổng tiền theo số lượng của bảng nguồn.
-    extraCostVndPerLiter: (source?.extraCostVndPerLiter ?? 0) * sourceQty,
+    // Bảng chính thức: = đơn giá chi phí khác × số lượng xuất HĐ (tự tính, vẫn sửa được).
+    extraCostVndPerLiter: finalExtra ? finalExtra.amount : Math.round((source?.extraCostVndPerLiter ?? 0) * Number(tankQtyLiter ?? sourceQty ?? 0)),
+    extraCostUnitVnd: finalExtra ? finalExtra.unit : roundNumber(Number(source?.extraCostVndPerLiter ?? 0), 3),
     fundAdjustmentVndPerLiter: Math.abs(source?.fundAdjustmentVndPerLiter ?? 0),
     fundAdjustmentMode: (source?.fundAdjustmentVndPerLiter ?? 0) < 0 ? "CHI" : "TRICH",
     contractPaymentRate: source?.contractPaymentRate ?? 100,
+    // Số nhập tay chỉ giữ khi mở lại đúng bảng đó, không mang sang bảng khác.
+    contractPaymentAmountInputVnd: initialStage?.contractPaymentAmountInputVnd ?? null,
     bankGuaranteeRate: source?.bankGuaranteeRate ?? 0,
     note: initialStage?.note ?? undefined,
   };
@@ -349,7 +432,10 @@ function buildImportedValues(fields?: ImportedPricingFields | null): Partial<For
   if (fields.transportLossAmountVnd !== undefined) next.transportLossAmountVnd = fields.transportLossAmountVnd;
   if (fields.transportDeductionVnd !== undefined) next.transportDeductionVnd = fields.transportDeductionVnd;
   if (fields.envTaxVndPerLiter !== undefined) next.envTaxVndPerLiter = fields.envTaxVndPerLiter;
-  if (fields.extraCostVndPerLiter !== undefined) next.extraCostVndPerLiter = fields.extraCostVndPerLiter;
+  if (fields.extraCostVndPerLiter !== undefined) {
+    next.extraCostVndPerLiter = fields.extraCostVndPerLiter;
+    if (fields.tankQtyLiter) next.extraCostUnitVnd = roundNumber(fields.extraCostVndPerLiter / fields.tankQtyLiter, 3);
+  }
   if (fields.fundAdjustmentVndPerLiter !== undefined) {
     next.fundAdjustmentVndPerLiter = Math.abs(fields.fundAdjustmentVndPerLiter);
     next.fundAdjustmentMode = fields.fundAdjustmentVndPerLiter < 0 ? "CHI" : "TRICH";
@@ -368,7 +454,7 @@ function buildLines(data: TermPurchaseOrderDetail, kind: SheetPricingKind) {
     const receiptsOfLine = confirmedReceipts.filter((receipt) => receipt.purchaseOrderLineId === line.id);
     // Bảng xuất HĐ: lượng thực tế của dòng là số lượng mua theo bill nhà máy.
     const receiptActual = receiptsOfLine.reduce(
-      (sum, receipt) => sum + Number((kind === "BILL_NORMALIZE" ? receipt.billQty ?? receipt.qty : receipt.qty) || 0),
+      (sum, receipt) => sum + Number((kind === "BILL_NORMALIZE" || kind === "FINAL" ? receipt.billQty ?? receipt.qty : receipt.qty) || 0),
       0,
     );
     const receiptV15 = receiptsOfLine.reduce((sum, receipt) => sum + Number(receipt.standardQtyV15 || receipt.qty || 0), 0);
@@ -403,8 +489,8 @@ function buildPayload(values: FormValues, data: TermPurchaseOrderDetail, kind: S
     qtyBasisSelected: values.qtyBasisSelected ?? "V15",
     qtyBasisLocked: kind === "FINAL",
     plattsBaseDate: toDate(values.plattsBaseDate) ?? toDate(values.priceDays?.[0]?.quoteDate) ?? data.orderDate,
-    plattsDaysBefore: 11,
-    plattsDaysAfter: 0,
+    plattsDaysBefore: kind === "FINAL" ? FINAL_PLATTS_DAYS_AFTER : 11,
+    plattsDaysAfter: kind === "FINAL" ? FINAL_PLATTS_DAYS_AFTER : 0,
     priceDays,
     mopsAvgUsdPerBbl: cleanNumber(values.mopsAvgUsdPerBbl) ?? averagePriceDays(values.priceDays),
     premiumUsdPerBbl: cleanNumber(values.premiumUsdPerBbl),
@@ -426,6 +512,8 @@ function buildPayload(values: FormValues, data: TermPurchaseOrderDetail, kind: S
       : undefined,
     fundAdjustmentVndPerLiter: signedFundAdjustment(values),
     contractPaymentRate: cleanNumber(values.contractPaymentRate),
+    contractPaymentAmountInputVnd: cleanNumber(values.contractPaymentAmountInputVnd ?? undefined),
+    vatRate: Number(data.lines?.[0]?.taxRate ?? 8),
     bankGuaranteeRate: cleanNumber(values.bankGuaranteeRate),
     note: values.note?.trim() || undefined,
     lines: buildLines(data, kind),
@@ -512,26 +600,42 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
   const [showPlattsRows, setShowPlattsRows] = useState(false);
   const [showCostRows, setShowCostRows] = useState(false);
   const watched = Form.useWatch([], form) as FormValues | undefined;
+  const orderedTotal = (data.lines || []).reduce((sum, line) => sum + Number(line.orderedQty || 0), 0);
+  const watchedContractPaymentInput = watched?.contractPaymentAmountInputVnd;
   const preview = useMemo(() => calculatePreview(watched, data), [watched, data]);
+  const invoiceQty = invoiceQtyOf(data, cleanNumber(watched?.tankQtyLiter));
 
   useEffect(() => {
     if (!open) return;
-    form.setFieldsValue(buildInitialValues(data, kind, initialStage));
+    const initial = buildInitialValues(data, kind, initialStage);
+    form.setFieldsValue(initial);
     setShowPlattsRows(false);
     setShowCostRows(false);
+    // Bảng chính thức lập mới: tự lấy 11 ngày Platts quanh ngày bill.
+    if (kind === "FINAL" && !initialStage) void fetchLast11Platts(true);
+    // Mở lại bảng chính thức mà ngày bill trên phiếu giao nhận đã đổi: lấy lại Platts T±5 theo ngày mới.
+    if (kind === "FINAL" && initialStage) {
+      const savedAnchor = savedPlattsBaseDate(initialStage, kind);
+      if (initial.plattsBaseDate && savedAnchor && !initial.plattsBaseDate.isSame(savedAnchor, "day")) {
+        message.info(`Ngày bill phiếu giao nhận đã đổi sang ${initial.plattsBaseDate.format("DD/MM/YYYY")}: đã lấy lại giá Platts T±5.`);
+        void fetchLast11Platts(true);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, kind, data, initialStage, form]);
 
-  const fetchLast11Platts = async () => {
+  const fetchLast11Platts = async (silent = false) => {
     const productId = data.lines?.[0]?.productId;
-    const baseDate: Dayjs | undefined = form.getFieldValue("plattsBaseDate") || form.getFieldValue("billDate");
+    const isFinal = kind === "FINAL";
+    const baseDate: Dayjs | undefined = form.getFieldValue("plattsBaseDate") || (isFinal ? undefined : form.getFieldValue("billDate"));
 
     if (!productId) {
-      message.warning("Không tìm thấy sản phẩm để lấy giá Platts.");
+      if (!silent) message.warning("Không tìm thấy sản phẩm để lấy giá Platts.");
       return;
     }
 
     if (!baseDate) {
-      message.warning("Chọn ngày mốc Platts.");
+      message.warning(isFinal ? "Phiếu giao nhận chưa có ngày bill. Chọn ngày bill để lấy giá Platts." : "Chọn ngày mốc Platts.");
       return;
     }
 
@@ -541,6 +645,7 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
         productId,
         baseDate: baseDate.format("YYYY-MM-DD"),
         limit: 11,
+        after: isFinal ? FINAL_PLATTS_DAYS_AFTER : 0,
       });
 
       const items = (res?.items || []).map((item: any) => ({
@@ -549,15 +654,22 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
       }));
 
       if (!items.length) {
-        message.warning("Không tìm thấy giá Platts trước ngày đã chọn.");
+        message.warning(isFinal ? "Không tìm thấy giá Platts quanh ngày bill." : "Không tìm thấy giá Platts trước ngày mốc.");
         return;
       }
 
       form.setFieldsValue({
         priceDays: items,
-        mopsAvgUsdPerBbl: Number(res?.avgPriceUsdPerBbl || averagePriceDays(items)),
+        mopsAvgUsdPerBbl: averagePriceDays(items),
       });
-      message.success(`Đã lấy ${items.length} ngày giá Platts gần nhất.`);
+      const daysAfter = items.filter((item: { quoteDate: Dayjs }) => item.quoteDate.isAfter(baseDate, "day")).length;
+      if (isFinal && daysAfter < FINAL_PLATTS_DAYS_AFTER) {
+        message.warning(`Mới có ${daysAfter}/${FINAL_PLATTS_DAYS_AFTER} ngày giá Platts sau ngày bill ${baseDate.format("DD/MM/YYYY")}, đang tính trên ${items.length} ngày. Bấm lấy lại khi đủ giá.`);
+      } else if (isFinal) {
+        message.success(`Đã lấy 11 ngày giá Platts quanh ngày bill ${baseDate.format("DD/MM/YYYY")}.`);
+      } else if (!silent) {
+        message.success(`Đã lấy ${items.length} ngày giá Platts trước ngày mốc ${baseDate.format("DD/MM/YYYY")} (tới T-1).`);
+      }
     } catch (error) {
       console.error(error);
       message.error("Lấy giá Platts thất bại.");
@@ -703,7 +815,7 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
       }
     } catch (error: any) {
       console.error(error);
-      message.error(error?.response?.data?.message || error?.message || "Đọc bảng giá thất bại.");
+      notifyApiError(error, "Đọc bảng giá thất bại.");
     } finally {
       setImportingSheet(false);
     }
@@ -725,9 +837,21 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
       cancelText="Hủy"
       confirmLoading={loading}
       destroyOnHidden
-      styles={{ body: { paddingTop: 8, maxHeight: "calc(100vh - 170px)", overflow: "auto" } }}
+      centered
+      styles={{ body: { paddingTop: 8, maxHeight: "calc(100vh - 220px)", overflowY: "auto", overflowX: "hidden" } }}
     >
-      <Form<FormValues> form={form} layout="vertical" size="small">
+      <Form<FormValues>
+        form={form}
+        layout="vertical"
+        size="small"
+        onValuesChange={(changed: Partial<FormValues>) => {
+          if (!("extraCostUnitVnd" in changed) && !("tankQtyLiter" in changed)) return;
+          const unit = Number(cleanNumber(form.getFieldValue("extraCostUnitVnd")) ?? 0);
+          const qty = Number(cleanNumber(form.getFieldValue("tankQtyLiter")) ?? 0);
+          const base = kind === "FINAL" ? invoiceQtyOf(data, qty) : qty;
+          form.setFieldValue("extraCostVndPerLiter", Math.round(unit * base));
+        }}
+      >
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8, alignItems: "center" }}>
           <Tag color="blue">{data.orderNo}</Tag>
           <Tag>{data.supplierName || "--"}</Tag>
@@ -772,15 +896,20 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               <SheetText>{data.lines?.[0]?.productName || data.productSummary || "--"}</SheetText>
             </SheetRow>
 
-            <SheetRow label="Ngày mốc Platts">
+            <SheetRow label={kind === "FINAL" ? "Ngày bill (mốc Platts)" : "Ngày mốc Platts"}>
               <Space.Compact style={{ width: "100%" }}>
                 <Form.Item name="plattsBaseDate" noStyle>
                   <DatePicker style={{ width: "55%" }} format="DD/MM/YYYY" />
                 </Form.Item>
-                <Button loading={fetchingPlatts} onClick={fetchLast11Platts} style={{ width: "45%" }}>
-                  Lấy 11 ngày
+                <Button loading={fetchingPlatts} onClick={() => void fetchLast11Platts()} style={{ width: "45%" }}>
+                  {kind === "FINAL" ? "Lấy 5 + 1 + 5" : "Lấy 11 ngày"}
                 </Button>
               </Space.Compact>
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                {kind === "FINAL"
+                  ? "T±5: 5 ngày có giá trước ngày bill, ngày bill và 5 ngày có giá sau"
+                  : "T-1: 11 ngày có giá liền trước ngày mốc (không lấy ngày mốc)"}
+              </div>
             </SheetRow>
 
             <SheetRow
@@ -836,7 +965,7 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               <SheetText>{fmt(preview.fobUsdPerBbl, 3)}</SheetText>
             </SheetRow>
 
-            <SheetRow label="Số thùng BILL" unit="thùng" note={kind === "BILL_NORMALIZE" ? "Theo giao nhận (thùng tại nhà máy)" : undefined}>
+            <SheetRow label="Số thùng BILL" unit="thùng" note={kind === "BILL_NORMALIZE" || kind === "FINAL" ? "Theo giao nhận (thùng tại nhà máy)" : undefined}>
               <Form.Item name="billBarrelQty" noStyle>
                 <Input
                   inputMode="decimal"
@@ -979,10 +1108,20 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               </Form.Item>
             </SheetRow>
 
-            <SheetRow label="Chi phí khác" unit="VND">
-              <Form.Item name="extraCostVndPerLiter" noStyle>
-                <InputNumber min={0} style={{ width: "100%" }} parser={parseVietnameseNumber} formatter={formatVietnameseNumber} />
-              </Form.Item>
+            <SheetRow
+              label="Chi phí khác"
+              unit="VND/lít"
+              note={kind === "FINAL" ? `Thành tiền = đơn giá × SL xuất HĐ ${fmt(invoiceQty)} lít` : "Thành tiền = đơn giá × số lượng nhập"}
+            >
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 120px", gap: 6, alignItems: "center" }}>
+                <Form.Item name="extraCostUnitVnd" noStyle>
+                  <InputNumber min={0} style={{ width: "100%" }} precision={3} parser={parseVietnameseNumber} formatter={formatVietnameseNumber} />
+                </Form.Item>
+                <div style={{ textAlign: "right", fontWeight: 700 }}>{fmt(cleanNumber(watched?.extraCostVndPerLiter) ?? 0)}</div>
+                <Form.Item name="extraCostVndPerLiter" hidden>
+                  <InputNumber />
+                </Form.Item>
+              </div>
             </SheetRow>
 
             <SheetRow
@@ -1020,14 +1159,20 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
             </SheetRow>
 
             <SheetRow
-              label={kind === "BILL_NORMALIZE" ? "Số lượng mua" : "Số lượng nhập"}
+              label={kind === "BILL_NORMALIZE" || kind === "FINAL" ? "Số lượng mua" : "Số lượng nhập"}
               unit="Lít"
               strong
-              note={kind === "BILL_NORMALIZE" ? "Theo giao nhận (bill nhà máy thực tế)" : undefined}
+              note={
+                kind === "BILL_NORMALIZE" || kind === "FINAL"
+                  ? "Theo giao nhận (bill nhà máy thực tế)"
+                  : orderedTotal && cleanNumber(watched?.tankQtyLiter) && Math.abs(Number(cleanNumber(watched?.tankQtyLiter)) - orderedTotal) >= 0.001
+                    ? `Đơn đang đặt ${fmt(orderedTotal)} L — lưu bảng này sẽ đổi số đặt của đơn mua (và lệnh thuê tàu chưa xác nhận) theo số mới.`
+                    : undefined
+              }
             >
               <Form.Item
                 name="tankQtyLiter"
-                rules={[{ required: true, message: kind === "BILL_NORMALIZE" ? "Nhập số lượng mua" : "Nhập số lượng nhập" }]}
+                rules={[{ required: true, message: kind === "BILL_NORMALIZE" || kind === "FINAL" ? "Nhập số lượng mua" : "Nhập số lượng nhập" }]}
                 noStyle
               >
                 <InputNumber min={0.001} style={{ width: "100%" }} parser={parseVietnameseNumber} formatter={formatVietnameseNumber} />
@@ -1053,14 +1198,32 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               }
               unit="VND"
               strong
+              note={
+                preview.contractPaymentRate !== 100 || cleanNumber(watchedContractPaymentInput ?? undefined) !== undefined
+                  ? `Tỷ lệ áp trên tiền hàng sau VAT · đơn giá trước VAT tương ứng ${fmt(preview.contractPaymentUnitBeforeVat, 6)} đ/lít`
+                  : "Tỷ lệ áp trên tiền hàng sau VAT (BVMT, chi phí khác giữ nguyên)"
+              }
             >
-              <SheetText>{fmt(preview.contractPaymentAmount)}</SheetText>
+              <Space.Compact style={{ width: "100%" }}>
+                <Form.Item name="contractPaymentAmountInputVnd" noStyle>
+                  <InputNumber
+                    min={0}
+                    style={{ width: "100%" }}
+                    placeholder={fmt(preview.contractPaymentAuto)}
+                    parser={parseVietnameseNumber}
+                    formatter={formatVietnameseNumber}
+                  />
+                </Form.Item>
+                {cleanNumber(watchedContractPaymentInput ?? undefined) !== undefined ? (
+                  <Button onClick={() => form.setFieldValue("contractPaymentAmountInputVnd", null)}>Tự tính</Button>
+                ) : null}
+              </Space.Compact>
             </SheetRow>
 
             <SheetRow
               label={
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span>Phí bảo lãnh ngân hàng</span>
+                  <span>Thu bảo lãnh</span>
                   <Form.Item name="bankGuaranteeRate" noStyle>
                     <InputNumber min={0} style={{ width: 84 }} precision={3} parser={parseVietnameseNumber} formatter={formatVietnameseNumber} addonAfter="%" />
                   </Form.Item>

@@ -1,0 +1,102 @@
+/* Form "Lập HĐ điều chỉnh / thay thế": cùng quy ước modal gọn của màn bán hàng —
+   nhãn xám 12px phía trên ô nhập cỡ nhỏ, bảng data-grid, thông báo một dòng. */
+
+.invoice-correction-modal .ant-modal-title { font-size: 15px; }
+.invoice-correction-modal .ant-modal-footer { margin-top: 8px; }
+
+.invoice-correction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: #667085;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-correction-meta b { color: #1f2937; }
+
+.invoice-correction-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.invoice-correction-grid .span-all { grid-column: 1 / -1; }
+.invoice-correction-grid .span-2 { grid-column: span 2; }
+
+.invoice-correction-form .ant-form-item { margin-bottom: 10px; }
+.invoice-correction-form .ant-form-item-label { padding-bottom: 2px !important; }
+.invoice-correction-form .ant-form-item-label > label {
+  height: auto;
+  font-size: 12px;
+  color: #667085;
+}
+
+.invoice-correction-section {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #21418f;
+}
+.invoice-correction-hint {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #8a94a6;
+}
+
+.invoice-correction-number { width: 100%; }
+.invoice-correction-number .ant-input-number-input { text-align: right; font-variant-numeric: tabular-nums; }
+.invoice-correction-table .ant-table-tbody > tr.invoice-correction-row-changed > td { background: #fffbeb !important; }
+
+.invoice-correction-modal .is-up { color: #15803d; }
+.invoice-correction-modal .is-down { color: #dc2626; }
+.invoice-correction-modal .is-muted { color: #98a2b3; }
+
+.invoice-correction-notice.ant-alert {
+  margin-top: 10px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.invoice-correction-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.invoice-correction-total { font-size: 12px; color: #475467; font-variant-numeric: tabular-nums; }
+.invoice-correction-buttons { display: inline-flex; gap: 8px; }
+
+/* ----- Mobile: mỗi mặt hàng một thẻ, ô nhập xếp dọc ----- */
+.invoice-correction-cards { display: grid; gap: 8px; }
+.invoice-correction-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e4e9f2;
+  border-radius: 8px;
+  background: #fff;
+}
+.invoice-correction-card.is-changed { border-color: #fcd34d; background: #fffbeb; }
+.invoice-correction-card-head { display: grid; gap: 2px; min-width: 0; }
+.invoice-correction-card-head b { overflow-wrap: anywhere; }
+.invoice-correction-card-head span,
+.invoice-correction-card-diff { font-size: 12px; color: #667085; font-variant-numeric: tabular-nums; }
+.invoice-correction-card-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.invoice-correction-field { display: grid; gap: 2px; font-size: 12px; color: #667085; min-width: 0; }
+
+@media (max-width: 767px) {
+  .invoice-correction-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  .invoice-correction-grid .span-2 { grid-column: 1 / -1; }
+  .invoice-correction-grid .invoice-correction-address { order: 1; }
+  .ant-modal.invoice-correction-modal { top: 8px; padding-bottom: 8px; max-width: calc(100vw - 16px); }
+  .invoice-correction-modal .ant-modal-content { padding: 14px 12px; }
+  .invoice-correction-footer { flex-wrap: wrap; }
+  .invoice-correction-buttons { margin-left: auto; }
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Pagination, Select, Skeleton, Space, Table, Tag, Tooltip } from "antd";
+import { Alert, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Pagination, Select, Skeleton, Space, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { FilterOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -14,13 +14,14 @@ import { notify } from "../../shared/lib/notification";
 import type { ApiResponse } from "../../shared/lib/types";
 import { PartySelect } from "../../shared/ui/PartySelect";
 import { FilterToolbar, RefreshButton } from "../../shared/ui/TableFilter";
+import { CommonTable } from "../../shared/ui/CommonTable";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
 import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import { ProductsApi } from "../products/api";
 import type { ProductOption } from "../products/types";
 import { operationsApi } from "./api";
 import { operationKeys, useOperationMutation } from "./hooks";
-import { canReleaseReservation, isSalesManaged, reservationProducts, reservationWarehouses, RESERVATION_STATUS } from "./reservation-view";
+import { canReleaseReservation, isSalesManaged, reservationKind, reservationProducts, reservationWarehouses, RESERVATION_STATUS } from "./reservation-view";
 import type { ReservationRow, ReservationStatus } from "./reservation-view";
 import "../../shared/ui/page-shell.css";
 import "../../shared/ui/data-grid.css";
@@ -119,7 +120,7 @@ export const WarehouseReservationPage: React.FC = () => {
     if (!canReleaseReservation(row) || release.isPending) return;
     Modal.confirm({
       title: `Giải phóng phiếu ${row.reservationNo}?`,
-      content: <div className="reservation-release-summary"><p>Toàn bộ lượng còn giữ dưới đây sẽ trở lại tồn có thể bán:</p><HeldQuantities row={row} /></div>,
+      content: <div className="reservation-release-summary"><p>Toàn bộ lượng còn giữ dưới đây sẽ trở lại tồn được bán:</p><HeldQuantities row={row} /></div>,
       okText: "Giải phóng", cancelText: "Đóng", okButtonProps: { size: "small", danger: true }, cancelButtonProps: { size: "small" },
       onOk: async () => {
         try { await release.mutateAsync({ id: row.id, status: "RELEASED" }); notify.success("Đã giải phóng lượng giữ."); }
@@ -136,7 +137,11 @@ export const WarehouseReservationPage: React.FC = () => {
     </PermissionGate> : <span className="data-grid-sub">—</span>;
   };
   const columns: ColumnsType<ReservationRow> = [
-    { title: "Phiếu giữ", dataIndex: "reservationNo", width: 180, render: (value) => <strong className="reservation-wrap">{value}</strong> },
+    { title: "Phiếu giữ", dataIndex: "reservationNo", width: 180, render: (value, row) => {
+      const kind = reservationKind(row);
+      return <div className="reservation-stack"><strong className="reservation-wrap">{value}</strong>
+        <span><Tooltip title={kind.hint}><Tag color={kind.color} style={{ marginInlineEnd: 0 }}>{kind.label}</Tag></Tooltip>{row.salesOrder?.orderNo ? <span className="data-grid-sub"> {row.salesOrder.orderNo}</span> : null}</span></div>;
+    } },
     { title: "Kho / Mặt hàng", key: "goods", width: 270, render: (_, row) => <div className="reservation-stack">
       <span className="data-grid-strong">{reservationWarehouses(row).map((item) => item.name).join(", ") || "Chưa xác định kho"}</span>
       <span className="data-grid-sub">{reservationProducts(row).map((item) => item.product.name).join(", ") || "Chưa xác định mặt hàng"}</span>
@@ -175,7 +180,7 @@ export const WarehouseReservationPage: React.FC = () => {
           {mobile ? rows.length ? <MobileList>{rows.map((row) => {
             const heldProducts = reservationProducts(row);
             return <MobileListItem key={row.id} title={row.reservationNo} status={<StatusTag status={row.status} />}
-              description={<><span>{row.customer?.name ?? "Chưa gắn khách hàng"}</span><span>{reservationWarehouses(row).map((item) => item.name).join(", ") || "Chưa xác định kho"}</span></>}
+              description={<><span><Tag color={reservationKind(row).color}>{reservationKind(row).label}</Tag>{row.customer?.name ?? "Chưa gắn khách hàng"}</span><span>{reservationWarehouses(row).map((item) => item.name).join(", ") || "Chưa xác định kho"}</span></>}
               moreLabel={`Thông tin và thao tác phiếu ${row.reservationNo}`} detailsTitle={row.reservationNo}
               details={<><dl><div><dt>Hết hạn</dt><dd>{expiryText(row.expiredAt)}</dd></div></dl><div className="reservation-mobile-actions">{actions(row)}</div></>}
             >
@@ -184,7 +189,7 @@ export const WarehouseReservationPage: React.FC = () => {
                 value: <span className="data-grid-num">{number.format(qty)} <span className="reservation-unit">{product.uom}</span></span>,
               })) : [{ label: "Đang giữ", value: <HeldQuantities row={row} /> }]} />
             </MobileListItem>;
-          })}</MobileList> : empty : <Table<ReservationRow> className="data-grid" size="small" bordered tableLayout="fixed" rowKey="id" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1255 }} locale={{ emptyText: empty }} />}
+          })}</MobileList> : empty : <CommonTable<ReservationRow> tableKey="operations:warehouse-reservations" columnTools={{ status: { label: "Trạng thái", active: Boolean(status), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái giữ hàng" value={status ?? "ALL"} style={{ width: 200 }} options={[{ value: "ALL", label: "Tất cả trạng thái" }, ...Object.entries(RESERVATION_STATUS).map(([value, item]) => ({ value, label: item.label }))]} onChange={(value: ReservationStatus | "ALL") => { setStatus(value === "ALL" ? undefined : value); setPage(1); close(); }} /></div> } }} className="data-grid" size="small" bordered tableLayout="fixed" rowKey="id" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1255 }} locale={{ emptyText: empty }} />}
           {!mobile ? pagination : null}
         </div>
       ) : null}

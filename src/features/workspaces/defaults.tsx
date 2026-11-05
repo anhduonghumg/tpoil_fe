@@ -6,6 +6,7 @@ import {
   BarChartOutlined,
   BellOutlined,
   BookOutlined,
+  FileExcelOutlined,
   CalculatorOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -22,7 +23,6 @@ import {
   FormOutlined,
   GoldOutlined,
   HddOutlined,
-  LockOutlined,
   OrderedListOutlined,
   PercentageOutlined,
   ReconciliationOutlined,
@@ -103,42 +103,42 @@ export const DEFAULT_WORKSPACES: DepartmentWorkspace[] = [
 
 export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
   purchase: [
-    { key: "/dashboard", label: "Tổng quan", icon: <DashboardOutlined /> },
-    { key: "/contracts", label: "Hợp đồng", icon: <SolutionOutlined /> },
-    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <FileDoneOutlined /> },
+    { key: "/dashboard", label: "Tổng quan", icon: <DashboardOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/contracts", label: "Hợp đồng", icon: <SolutionOutlined />, need: PERMS.CONTRACTS_VIEW },
+    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <FileDoneOutlined />, need: PERMS.PURCHASES_VIEW },
     {
       key: "commercial-purchases",
       label: "Mua thương mại",
       icon: <ShoppingCartOutlined />,
       children: [
-        { key: "/commercial-purchases/lots", label: "Mua lô" },
-        { key: "/commercial-purchases/retail", label: "Mua lẻ" },
+        { key: "/commercial-purchases/lots", label: "Mua lô", need: PERMS.PURCHASES_VIEW },
+        { key: "/commercial-purchases/retail", label: "Mua lẻ", need: PERMS.PURCHASES_VIEW },
       ],
     },
-    { key: "/operations/inventory-receipts", label: "Nhập kho", icon: <DatabaseOutlined /> },
-    { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined /> },
-    { key: "/settings/products", label: "Hàng hóa, dịch vụ", icon: <GoldOutlined /> },
+    { key: "/operations/inventory-receipts", label: "Nhập kho", icon: <DatabaseOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.OPERATIONS_WAREHOUSE_MANAGE] },
+    { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/settings/products", label: "Hàng hóa, dịch vụ", icon: <GoldOutlined />, need: PERMS.PRODUCTS_VIEW },
     {
       key: "purchase-price-config",
       label: "Giá & thuế",
       icon: <BarChartOutlined />,
       children: [
-        { key: "/purchase/platts-prices", label: "Platts/MOPS" },
-        { key: "/purchase/vcb-rates", label: "Tỷ giá VCB" },
-        { key: "/purchase/tax-rates", label: "Thuế GTGT" },
-        { key: "/purchase/environment-taxes", label: "Phí BVMT" },
+        { key: "/purchase/platts-prices", label: "Platts/MOPS", need: PERMS.PURCHASES_VIEW },
+        { key: "/purchase/vcb-rates", label: "Tỷ giá VCB", need: PERMS.PURCHASES_VIEW },
+        { key: "/purchase/tax-rates", label: "Thuế GTGT", need: PERMS.PURCHASES_VIEW },
+        { key: "/purchase/environment-taxes", label: "Phí BVMT", need: PERMS.PURCHASES_VIEW },
       ],
     },
   ],
   banking: [
-    { key: "/banking", label: "Tổng quan", icon: <DashboardOutlined /> },
-    { key: "/banking/receipts", label: "Thu tiền", icon: <DollarOutlined /> },
-    { key: "/banking/payment-approvals", label: "Đề nghị duyệt chi", icon: <CheckCircleOutlined /> },
-    { key: "/banking/payments", label: "Thực hiện chi", icon: <BankOutlined /> },
-    { key: "/banking/statements", label: "Sao kê & đối soát", icon: <ReconciliationOutlined /> },
-    { key: "/banking/reports", label: "Báo cáo", icon: <FileTextOutlined /> },
-    { key: "/bank-accounts", label: "Tài khoản công ty", icon: <BankOutlined /> },
-    { key: "/bank-import-templates", label: "Mẫu import sao kê", icon: <SettingOutlined /> },
+    { key: "/banking", label: "Tổng quan", icon: <DashboardOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/receipts", label: "Thu tiền", icon: <DollarOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/payment-approvals", label: "Đề nghị duyệt chi", icon: <CheckCircleOutlined />, needAny: [PERMS.BANKING_VIEW, PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE] },
+    { key: "/banking/payments", label: "Thực hiện chi", icon: <BankOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/statements", label: "Sao kê & đối soát", icon: <ReconciliationOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/reports", label: "Báo cáo", icon: <FileTextOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/bank-accounts", label: "Tài khoản công ty", icon: <BankOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/bank-import-templates", label: "Mẫu import sao kê", icon: <SettingOutlined />, need: PERMS.BANKING_VIEW },
   ],
   /**
    * Gom nhóm theo loại việc, cùng kiểu với menu mua hàng. Trước đây 18 mục để phẳng nên
@@ -156,9 +156,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
       children: [
         { key: "/sales/orders", label: "Đơn bán", need: PERMS.SALES_VIEW },
         { key: "/sales/approvals", label: "Phê duyệt đơn bán", need: PERMS.SALES_VIEW },
+        { key: "/sales/quotas", label: "Hạn mức bán", need: PERMS.SALES_VIEW },
         { key: "/sales/withdrawals", label: "Rút lô", need: PERMS.SALES_VIEW },
         { key: "/sales/deliveries", label: "Lệnh xuất kho", needAny: [PERMS.SALES_VIEW, PERMS.SALES_DELIVERY_CONFIRM] },
         { key: "/sales/customer-stock", label: "Tồn kho của khách", need: PERMS.SALES_VIEW },
+        { key: "/sales/consignment-statements", label: "Bảng kê hàng gửi", need: PERMS.SALES_VIEW },
       ],
     },
     {
@@ -198,6 +200,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
       label: "Báo cáo",
       icon: <BarChartOutlined />,
       children: [
+        {
+          key: "/sales/invoice-register",
+          label: "Bảng kê hóa đơn bán ra",
+          needAny: [PERMS.SALES_INVOICE_VIEW, PERMS.SALES_INVOICE_ISSUE],
+        },
         {
           key: "/sales/reports",
           label: "Báo cáo điều hành",
@@ -382,12 +389,6 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
           icon: <SwapOutlined />,
         },
         {
-          key: "/operations/reservations",
-          label: "Giữ hàng",
-          need: PERMS.OPERATIONS_VIEW,
-          icon: <LockOutlined />,
-        },
-        {
           key: "/operations/expected-inventory",
           label: "Hàng dự kiến",
           need: PERMS.OPERATIONS_VIEW,
@@ -427,6 +428,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
       need: PERMS.OPERATIONS_VIEW,
       children: [
         {
+          key: "/operations/daily-stock-report",
+          label: "Báo cáo tồn hằng ngày",
+          icon: <FileExcelOutlined />,
+        },
+        {
           key: "/operations/stock-card",
           label: "Thẻ kho",
           icon: <BookOutlined />,
@@ -455,17 +461,17 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
     },
   ],
   legal: [
-    { key: "/dashboard", label: "Tổng quan pháp chế", icon: <DashboardOutlined /> },
-    { key: "/contracts", label: "Hợp đồng", icon: <SolutionOutlined /> },
-    { key: "/contractTypes", label: "Loại hợp đồng", icon: <BookOutlined /> },
-    { key: "/contracts/expiry-report", label: "Cảnh báo hết hạn", icon: <BellOutlined /> },
-    { key: "/customers", label: "Khách hàng", icon: <SafetyCertificateOutlined /> },
+    { key: "/dashboard", label: "Tổng quan pháp chế", icon: <DashboardOutlined />, need: PERMS.CONTRACTS_VIEW },
+    { key: "/contracts", label: "Hợp đồng", icon: <SolutionOutlined />, need: PERMS.CONTRACTS_VIEW },
+    { key: "/contractTypes", label: "Loại hợp đồng", icon: <BookOutlined />, need: PERMS.CONTRACTS_VIEW },
+    { key: "/contracts/expiry-report", label: "Cảnh báo hết hạn", icon: <BellOutlined />, need: PERMS.CONTRACTS_VIEW },
+    { key: "/customers", label: "Khách hàng", icon: <SafetyCertificateOutlined />, needAny: [PERMS.CONTRACTS_VIEW, PERMS.CUSTOMERS_VIEW] },
   ],
   executive: [
-    { key: "/dashboard", label: "Tổng quan tổng hợp", icon: <DashboardOutlined /> },
-    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <BarChartOutlined /> },
-    { key: "/banking", label: "Dòng tiền", icon: <DollarOutlined /> },
-    { key: "/suppliers", label: "Công nợ", icon: <FileSearchOutlined /> },
+    { key: "/dashboard", label: "Tổng quan tổng hợp", icon: <DashboardOutlined />, need: PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE },
+    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <BarChartOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/banking", label: "Dòng tiền", icon: <DollarOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/suppliers", label: "Công nợ", icon: <FileSearchOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/operations/inventory-availability", label: "Tồn kho kinh doanh", icon: <DatabaseOutlined />, need: PERMS.OPERATIONS_VIEW },
   ],
   admin: [
@@ -693,10 +699,10 @@ const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
       { label: "Nhập kho", href: "/operations/inventory-receipts", icon: <DownloadOutlined /> },
       { label: "Xuất kho", href: "/sales/deliveries", icon: <UploadOutlined /> },
       { label: "Chuyển kho", href: "/operations/warehouse-transfers", icon: <SwapOutlined /> },
-      { label: "Giữ hàng", href: "/operations/reservations", icon: <LockOutlined /> },
       { label: "Hàng dự kiến", href: "/operations/expected-inventory", icon: <ClockCircleOutlined /> },
     ],
     reports: [
+      { label: "Báo cáo tồn hằng ngày", href: "/operations/daily-stock-report" },
       { label: "Tồn kho kinh doanh", href: "/operations/inventory-availability" },
       { label: "Tồn kho kế toán", href: "/operations/inventory-accounting" },
       { label: "Ma trận tồn kho", href: "/operations/inventory-matrix" },

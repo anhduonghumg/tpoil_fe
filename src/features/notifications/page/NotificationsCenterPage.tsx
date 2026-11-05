@@ -11,6 +11,7 @@ import {
   useNotificationWorkItems,
 } from "../hooks";
 import { notificationPath } from "../notification-navigation";
+import { notificationTag } from "../labels";
 import type { CommonNotification, NotificationTab } from "../types";
 import "../notification-center.css";
 
@@ -26,15 +27,6 @@ const tabs: Array<{ value: CenterTab; label: string }> = [
   { value: "ALL", label: "Tất cả" },
 ];
 
-/* Nhãn phân hệ trên từng thông báo. Trước đây thẻ in thẳng mã ("SALES", "SYSTEM"). */
-const TAB_LABELS: Record<string, string> = {
-  SALES: "Bán hàng",
-  PURCHASES: "Mua hàng",
-  OPERATIONS: "Kho & vận chuyển",
-  FINANCE: "Tài chính",
-  SYSTEM: "Hệ thống",
-  GENERAL: "Chung",
-};
 
 /** Thời gian kiểu hộp thư: mới thì "5 phút trước", cũ thì ghi ngày giờ. */
 function timeText(value: string) {
@@ -91,7 +83,8 @@ export default function NotificationsCenterPage() {
         size="small"
         activeKey={tab}
         onChange={(key) => setTab(key as CenterTab)}
-        items={tabs.map((item) => ({
+        // Tab "Hệ thống" chỉ hiện khi thực sự có tin, để dải tab không có ô trống.
+        items={tabs.filter((item) => item.value !== "SYSTEM" || (summary.data?.tabs.SYSTEM?.total ?? 0) > 0 || tab === "SYSTEM").map((item) => ({
           key: item.value,
           label: (
             <Space size={6}>
@@ -138,7 +131,7 @@ export default function NotificationsCenterPage() {
           <div className="notification-center-list" role="list">
             {items.map((item) => {
               const unread = item.status === "UNREAD";
-              const isAction = item.kind === "ACTION";
+              const tag = notificationTag(item);
               return (
                 <div
                   key={item.id}
@@ -151,11 +144,8 @@ export default function NotificationsCenterPage() {
                   }}
                 >
                   <span className="notification-center-dot" aria-label={unread ? "Chưa đọc" : undefined} />
-                  <Tag
-                    className="notification-center-tag"
-                    color={isAction ? "orange" : item.severity === "ERROR" ? "red" : "blue"}
-                  >
-                    {isAction ? "Cần xử lý" : TAB_LABELS[item.tab] ?? item.tab}
+                  <Tag className="notification-center-tag" color={tag.color}>
+                    {tag.label}
                   </Tag>
                   <div className="notification-center-text">
                     <span className="notification-center-title">{item.title}</span>

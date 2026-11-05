@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Col,
   DatePicker,
@@ -18,11 +19,13 @@ export default function EmploymentForm({
   onSave,
   form: externalForm,
   hideInlineSubmit = false,
+  autoCode = false,
 }: {
   depts?: any;
   data?: User;
   form?: FormInstance;
   hideInlineSubmit?: boolean;
+  autoCode?: boolean;
   onSave: (p: Partial<User>) => void;
 }) {
   const [internal] = Form.useForm();
@@ -78,16 +81,23 @@ export default function EmploymentForm({
       }}
     >
       <Row gutter={[16, 16]} style={{ rowGap: 0 }}>
-        <Col xs={12} md={6}>
-          <Form.Item
-            label="Mã nhân viên"
-            name="code"
-            rules={[{ required: true, message: "Mã nhân viên là bắt buộc" }]}
-          >
-            <Input placeholder="VD: NV001" />
-          </Form.Item>
-        </Col>
-        <Col xs={12} md={6}>
+        {autoCode ? (
+          <Col xs={24}>
+            <Alert
+              type="info"
+              showIcon
+              message="Mã nhân viên tự tạo khi lưu"
+              style={{ marginBottom: 12 }}
+            />
+          </Col>
+        ) : (
+          <Col xs={24} sm={12} lg={6}>
+            <Form.Item label="Mã nhân viên" name="code" rules={[{ required: true, message: "Mã nhân viên là bắt buộc" }]}>
+              <Input placeholder="VD: NV001" />
+            </Form.Item>
+          </Col>
+        )}
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item
             label="Phòng ban"
             name="departmentName"
@@ -105,7 +115,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item
             label="Chức danh"
             name="title"
@@ -127,7 +137,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Cấp bậc" name="grade">
             <Select
               placeholder="Chọn cấp bậc"
@@ -143,7 +153,7 @@ export default function EmploymentForm({
           </Form.Item>
         </Col>
 
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item
             label="Trạng thái"
             name="status"
@@ -170,7 +180,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Quản lý trực tiếp" name="managerName">
             <Select
               labelInValue
@@ -183,7 +193,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item
             label="Ngày bắt đầu"
             name="joinedAt"
@@ -196,7 +206,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item
             label="Ngày kết thúc"
             name="leftAt"
@@ -235,7 +245,7 @@ export default function EmploymentForm({
             Vị trí chỗ ngồi
           </h4>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Cơ sở/Toà nhà" name="siteId">
             <Select
               placeholder="Chọn cơ sở"
@@ -253,7 +263,7 @@ export default function EmploymentForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Tầng" name="floor">
             <Select
               placeholder="Chọn cơ sở"
@@ -280,12 +290,12 @@ export default function EmploymentForm({
             <Input placeholder="VD: Khu A" />
           </Form.Item>
         </Col> */}
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Phòng" name="desk">
             <Input placeholder="VD: A-05-01" />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Mã thẻ ra/vào" name="accessCard">
             <Input placeholder="VD: AC001234" />
           </Form.Item>

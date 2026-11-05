@@ -1,5 +1,6 @@
 import React from "react";
-import { Button, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { Button, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import type { BankImportTemplate } from "../types";
 
@@ -57,6 +58,7 @@ export default function BankImportTemplateTable({
     {
       title: "Ánh xạ chính",
       key: "mapping",
+      width: 300,
       render: (_, row) => (
         <Tooltip
           placement="topLeft"
@@ -102,14 +104,15 @@ export default function BankImportTemplateTable({
           <Button size="small" onClick={() => onEdit(row)}>
             Sửa
           </Button>
-          <Switch checked={row.isActive} onChange={() => onToggleActive(row)} />
+          <Switch size="small" aria-label={`Hoạt động ${row.name}`} checked={row.isActive} onChange={() => onToggleActive(row)} />
         </Space>
       ),
     },
   ];
 
   return (
-    <Table
+    <CommonTable<BankImportTemplate>
+      tableKey="bank-import-templates"
       className="data-grid"
       size="small"
       bordered

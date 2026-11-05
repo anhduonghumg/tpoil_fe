@@ -1,5 +1,6 @@
 import { apiCall } from "../../shared/lib/api";
 import type {
+  GoodsReceiptIssueMode,
   InventoryReceipt,
   InventoryReceiptListQuery,
   StockCardQuery,
@@ -18,8 +19,13 @@ export const InventoryReceiptsApi = {
     apiCall("goodsReceipts.detail", { params: { id } }).then(unwrap<InventoryReceipt>),
   stockCard: (query: StockCardQuery) =>
     apiCall("goodsReceipts.stockCard", { query }).then(unwrap<StockCardResult>),
-  confirm: (id: string) =>
-    apiCall("goodsReceipts.confirm", { params: { id }, data: {} }).then(
+  confirm: (id: string, issueMode?: GoodsReceiptIssueMode) =>
+    apiCall("goodsReceipts.confirm", { params: { id }, data: issueMode ? { issueMode } : {} }).then(
+      unwrap<{ receipt: InventoryReceipt }>,
+    ),
+  /** Mở xuất cả phiếu: hàng TERM "được bán, chưa được xuất" thành khả dụng. */
+  releaseIssue: (id: string) =>
+    apiCall("goodsReceipts.releaseIssue", { params: { id }, data: {} }).then(
       unwrap<{ receipt: InventoryReceipt }>,
     ),
   void: (id: string) =>

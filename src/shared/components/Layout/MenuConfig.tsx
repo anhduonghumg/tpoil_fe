@@ -72,6 +72,7 @@ export const NAV_ITEMS: NavItem[] = [
         label: "Quản lý kho",
         children: [
           { key: "/operations/warehouse-dashboard", label: "Dashboard kho" },
+          { key: "/operations/daily-stock-report", label: "Báo cáo tồn hằng ngày" },
           { key: "/settings/inventory", label: "Danh mục kho" },
           { key: "/operations/storage-contracts", label: "Hợp đồng thuê kho" },
           { key: "/operations/inventory-availability", label: "Tồn kho kinh doanh" },
@@ -79,7 +80,6 @@ export const NAV_ITEMS: NavItem[] = [
           { key: "/operations/inventory-accounting", label: "Tồn kho kế toán" },
           { key: "/operations/daily-stock-reconciliation", label: "Đối chiếu kho hằng ngày", need: PERMS.OPERATIONS_WAREHOUSE_MANAGE },
           { key: "/operations/expected-inventory", label: "Hàng dự kiến" },
-          { key: "/operations/reservations", label: "Giữ hàng" },
           { key: "/operations/warehouse-transfers", label: "Chuyển kho" },
           { key: "/operations/inventory-matrix", label: "Ma trận tồn kho" },
         ],

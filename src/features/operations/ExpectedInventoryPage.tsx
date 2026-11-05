@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Pagination, Select, Skeleton, Space, Table, Tag, Tooltip } from "antd";
+import { Alert, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Pagination, Select, Skeleton, Space, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { FilterOutlined, InfoCircleOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { notify } from "../../shared/lib/notification";
 import { extractApiError } from "../../shared/lib/httpError";
 import { CustomerSelect } from "../../shared/ui/CustomerSelect";
 import { FilterToolbar, RefreshButton } from "../../shared/ui/TableFilter";
+import { CommonTable } from "../../shared/ui/CommonTable";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
 import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import { ProductsApi } from "../products/api";
@@ -240,7 +241,8 @@ export const ExpectedInventoryPage: React.FC = () => {
                 { label: "Đã nhận", value: quantity(row.receivedQty, row.product?.uom) },
               ]} />
             </MobileListItem>
-          ))}</MobileList> : empty : <Table<ExpectedRow>
+          ))}</MobileList> : empty : <CommonTable<ExpectedRow> tableKey="operations:expected-inventory"
+            columnTools={{ status: { label: "Trạng thái", active: Boolean(status), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái hàng dự kiến" value={status ?? "ALL"} style={{ width: 200 }} options={[{ value: "ALL", label: "Tất cả trạng thái" }, ...Object.entries(STATUS).map(([value, item]) => ({ value, label: item.label }))]} onChange={(value: ExpectedStatus | "ALL") => { setStatus(value === "ALL" ? undefined : value); setPage(1); close(); }} /></div> } }}
             className="data-grid" rowKey="id" size="small" bordered tableLayout="fixed"
             columns={columns} dataSource={rows} scroll={{ x: 1125 }} pagination={false} locale={{ emptyText: empty }}
           />}

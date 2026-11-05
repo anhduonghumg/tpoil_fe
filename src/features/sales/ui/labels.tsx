@@ -1,6 +1,6 @@
 import React from "react";
 import { Tag, Tooltip } from "antd";
-import { CheckCircleFilled, CloseCircleFilled, EditOutlined, StopOutlined, SyncOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, CloseCircleFilled, EditOutlined, StopOutlined, SwapOutlined, SyncOutlined } from "@ant-design/icons";
 import type {
   ReceivableStatus,
   SalesApprovalStatus,
@@ -226,6 +226,7 @@ export const INVOICE_STATUS_LABELS: Record<SalesInvoiceStatus, string> = {
   ISSUED: "Đã phát hành",
   ISSUE_FAILED: "Phát hành lỗi",
   CANCELLED: "Đã hủy",
+  REPLACED: "Bị thay thế",
 };
 
 const INVOICE_STATUS_COLORS: Record<SalesInvoiceStatus, string> = {
@@ -234,6 +235,7 @@ const INVOICE_STATUS_COLORS: Record<SalesInvoiceStatus, string> = {
   ISSUED: "green",
   ISSUE_FAILED: "red",
   CANCELLED: "default",
+  REPLACED: "purple",
 };
 
 export function InvoiceStatusTag({ status }: { status: SalesInvoiceStatus }) {
@@ -250,6 +252,7 @@ const INVOICE_STATUS_ICONS: Record<SalesInvoiceStatus, React.ReactNode> = {
   ISSUED: <CheckCircleFilled style={{ color: "#52c41a" }} />,
   ISSUE_FAILED: <CloseCircleFilled style={{ color: "#ff4d4f" }} />,
   CANCELLED: <StopOutlined style={{ color: "#bfbfbf" }} />,
+  REPLACED: <SwapOutlined style={{ color: "#9254de" }} />,
 };
 
 /** Bản gọn của InvoiceStatusTag cho cột hẹp trong bảng; tên trạng thái nằm ở tooltip. */

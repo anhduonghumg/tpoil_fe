@@ -3,7 +3,7 @@ import { apiCall } from "../../shared/lib/api";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
 import type { ApiResponse } from "../../shared/lib/types";
-import type { SalesOrderKind } from "./types";
+import type { SalesOrderKind, SalesOversellStatus } from "./types";
 
 /**
  * Phân bổ lại hàng giữ: hàng của công ty đang giữ cho đơn A (đã duyệt, chưa xuất kho, chưa
@@ -155,6 +155,19 @@ export const SalesHoldReallocationsApi = {
       data: { plans, note },
     }).then(unwrap<HoldPlan[]>),
 
+  /** Sale xin bán vượt cho cả đơn — quản lý Sale duyệt. */
+  requestOversell: (orderId: string, note?: string) =>
+    apiCall<ApiResponse<{ oversellStatus: SalesOversellStatus }>>("salesHoldReallocations.requestOversell", {
+      params: { orderId },
+      data: { note },
+    }).then(unwrap<{ oversellStatus: SalesOversellStatus }>),
+
+  decideOversell: (orderId: string, approve: boolean, note?: string) =>
+    apiCall<ApiResponse<{ oversellStatus: SalesOversellStatus }>>("salesHoldReallocations.decideOversell", {
+      params: { orderId },
+      data: { approve, note },
+    }).then(unwrap<{ oversellStatus: SalesOversellStatus }>),
+
   summary: (month: string) =>
     apiCall<ApiResponse<OversellSummary>>("salesHoldReallocations.summary", { query: { month } }).then(
       unwrap<OversellSummary>,
@@ -174,6 +187,38 @@ export function useHoldDonors(salesOrderLineId?: string, enabled = true) {
     // Lượng giữ của đơn khác đổi liên tục; mỗi lần mở hộp chọn phải đọc lại.
     staleTime: 0,
     retry: false,
+  });
+}
+
+export function useRequestOversell() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, note }: { orderId: string; note?: string }) =>
+      SalesHoldReallocationsApi.requestOversell(orderId, note),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["salesApprovals"] });
+      client.invalidateQueries({ queryKey: ["salesOrders"] });
+      notify.success("Đã gửi yêu cầu bán vượt cho quản lý Sale");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không gửi được yêu cầu bán vượt"),
+  });
+}
+
+export function useDecideOversell() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, approve, note }: { orderId: string; approve: boolean; note?: string }) =>
+      SalesHoldReallocationsApi.decideOversell(orderId, approve, note),
+    onSuccess: (_, variables) => {
+      client.invalidateQueries({ queryKey: ["salesApprovals"] });
+      client.invalidateQueries({ queryKey: ["salesOrders"] });
+      notify.success(
+        variables.approve
+          ? "Đã cho phép bán vượt. Sale sẽ chọn mượn hàng khách gửi."
+          : "Đã không cho phép bán vượt",
+      );
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không lưu được quyết định"),
   });
 }
 

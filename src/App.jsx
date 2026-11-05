@@ -1,5 +1,6 @@
 import { ConfigProvider, theme } from "antd";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createAppQueryClient, installUnhandledApiErrorReporter } from "./shared/lib/queryClient";
 import "./App.css";
 import AppInit from "./app/AppInit";
 import { AuthzProvider } from "./shared/authz/AuthzProvider";
@@ -22,7 +23,9 @@ const themeTokens = {
   },
 };
 
-const queryClient = new QueryClient();
+// Có bắt lỗi chung: lỗi API luôn hiện cho người dùng, không chỉ nằm trong console.
+const queryClient = createAppQueryClient();
+installUnhandledApiErrorReporter();
 
 function App() {
   return (

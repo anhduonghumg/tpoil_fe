@@ -24,7 +24,7 @@ import {
 } from "@ant-design/icons";
 import type { PartyBankAccount } from "../types";
 import { usePartyBankAccounts } from "../hooks";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 type EditableRow = PartyBankAccount & { id: string; isNew?: boolean };
 
@@ -121,7 +121,7 @@ export default function PartyBankAccountsModal({
       form.resetFields();
     } catch (e: any) {
       if (e?.errorFields) return;
-      notify.error(e?.response?.data?.message || e?.message || "Lưu thất bại");
+      notifyApiError(e, "Lưu thất bại");
     }
   };
 

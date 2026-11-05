@@ -24,6 +24,11 @@ export type SessionSummary = {
   createdAt: string; updatedAt: string; warehouse: Ref; supplier: Ref;
   totalRows: number; matchedRows: number; pendingRows: number;
 };
+export type SessionSearchQuery = {
+  page: number; pageSize: number; tab: "TODO" | "READY" | "CLOSED" | "ALL";
+  keyword?: string; warehouse?: string; supplier?: string; mode?: "TP" | "NCC"; from?: string; to?: string;
+};
+export type SessionSearchResult = { items: SessionSummary[]; total: number; page: number; pageSize: number; counts: Record<SessionSearchQuery["tab"], number> };
 export type ImportOptions = {
   warehouseId: string; supplierId: string; template: Template; sheets: string[]; sourceWarehouse?: string;
   dateFrom: string; dateTo: string; basis: Basis; productMapping: Record<string, string>; version?: number;
@@ -40,6 +45,8 @@ export const dailyReconApi = {
   lookups: async (): Promise<Lookups> => unwrap(await http.get(`${API}/lookups`)),
   sessions: async (params?: Partial<Pick<ImportOptions, "warehouseId" | "supplierId" | "dateFrom" | "dateTo">>): Promise<SessionSummary[]> =>
     unwrap(await http.get(`${API}/sessions`, { params })) || [],
+  searchSessions: async (params: SessionSearchQuery): Promise<SessionSearchResult> =>
+    unwrap(await http.get(`${API}/sessions/search`, { params })),
   detail: async (id: string) => unwrap(await http.get(`${API}/sessions/${id}`)),
   inspect: async (file: File): Promise<Inspection> => unwrap(await http.post(`${API}/inspect`, upload(file))),
   create: async (file: File, options: ImportOptions) => unwrap(await http.post(`${API}/sessions`, upload(file, options))),

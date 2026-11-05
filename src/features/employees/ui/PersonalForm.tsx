@@ -121,7 +121,7 @@ export default function PersonalForm({
           <Col xs={24}>
             <Space align="center" size={16}>
               <Avatar
-                size={96}
+                size={64}
                 src={previewUrl ?? toAbsUrl(avatarUrl)}
                 shape="circle"
                 style={{ border: "1px solid rgba(0,0,0,0.06)" }}
@@ -138,9 +138,8 @@ export default function PersonalForm({
                   <Button danger onClick={handleClearAvatar}>
                     Xóa ảnh
                   </Button>
-                  <Form.Item name="avatarUrl" noStyle>
+                  <Form.Item name="avatarUrl" hidden>
                     <Input
-                      style={{ width: 320 }}
                       disabled
                       placeholder="https://..."
                     />

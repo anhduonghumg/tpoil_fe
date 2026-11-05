@@ -18,7 +18,7 @@ import type { ColumnsType } from "antd/es/table";
 import { LeftOutlined, UploadOutlined } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { extractApiError } from "../../../shared/lib/httpError";
 import {
   useCreateSupplierInvoice,
@@ -297,11 +297,7 @@ export default function PurchaseInvoiceUpsertPage() {
 
       notify.error("Import PDF thất bại");
     } catch (error: any) {
-      const message =
-        error?.response?.data?.message ||
-        error?.message ||
-        "Import PDF thất bại";
-      notify.error(String(message));
+      notifyApiError(error, "Import PDF thất bại");
     }
 
     return false;

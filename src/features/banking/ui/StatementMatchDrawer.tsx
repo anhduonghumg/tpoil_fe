@@ -21,7 +21,7 @@ import type {
   ConfirmBankTransactionAllocationPayload,
   MatchSuggestionItem,
 } from "../types";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 type Props = {
   open: boolean;
@@ -128,7 +128,7 @@ export function StatementMatchDrawer({ open, transaction, onClose }: Props) {
       setAllocations({});
       onClose();
     } catch (e: any) {
-      notify.error(e?.message || "Xác nhận giao dịch thất bại");
+      notifyApiError(e, "Xác nhận giao dịch thất bại");
     }
   };
 

@@ -9,7 +9,10 @@ import {
   Form,
   Input,
   Modal,
+  Empty,
+  Pagination,
   Select,
+  Skeleton,
   Space,
   Spin,
   Switch,
@@ -24,8 +27,10 @@ import {
   ArrowLeftOutlined,
   EditOutlined,
   EyeOutlined,
+  FilterOutlined,
   FileTextOutlined,
   PlusOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -33,6 +38,9 @@ import dayjs from "dayjs";
 import { CustomerUpsertOverlay } from "../customers/ui/CustomerUpsertOverlay";
 import { notify } from "../../shared/lib/notification";
 import { FilterButton, RefreshButton } from "../../shared/ui/TableFilter";
+import { CommonTable } from "../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import { FileUploadField } from "./components";
 import { operationsApi } from "./api";
 import type {
@@ -189,6 +197,9 @@ const ShipOwnerDetailDrawer: React.FC<{
 };
 
 export const ShipOwnerListPage: React.FC = () => {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -228,6 +239,7 @@ export const ShipOwnerListPage: React.FC = () => {
     { title: "Mã số thuế", dataIndex: "taxCode", width: 150, render: (value) => value || "-" },
     {
       title: "Vai trò đối tác",
+      key: "role",
       width: 250,
       render: (_, owner) => (
         <Space size={[4, 4]} wrap>
@@ -240,6 +252,7 @@ export const ShipOwnerListPage: React.FC = () => {
     { title: "Số tàu", dataIndex: "activeVesselCount", width: 90, align: "right", render: (value) => value ?? 0 },
     {
       title: "Trạng thái",
+      key: "status",
       width: 120,
       render: (_, owner) => (
         <Tag color={owner.status === "Active" ? "green" : "default"}>
@@ -263,6 +276,28 @@ export const ShipOwnerListPage: React.FC = () => {
       ),
     },
   ];
+
+  if (mobile) return <div className="ship-master-page">
+    <MobileActiveFilters items={[
+      keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setPage(1); } } : null,
+      role ? { key: "role", label: `Vai trò: ${OWNER_ROLE_LABELS[role]}`, onClear: () => { setRole(undefined); setPage(1); } } : null,
+      isActive !== undefined ? { key: "active", label: isActive ? "Hoạt động" : "Ngừng", onClear: () => { setIsActive(undefined); setPage(1); } } : null,
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được danh sách chủ tàu." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? query.data.items.length ? <MobileList>{query.data.items.map((owner) => <MobileListItem key={owner.id} title={owner.name}
+      status={<Tag color={owner.status === "Active" ? "green" : "default"}>{owner.status === "Active" ? "Hoạt động" : "Ngừng"}</Tag>}
+      description={<><span>{owner.code} · {owner.taxCode || "Chưa có mã số thuế"}</span><span>{owner.partnerRoles.map((item) => OWNER_ROLE_LABELS[item] ?? item).join(", ")}</span></>}
+      moreLabel={`Thao tác ${owner.name}`} detailsTitle={owner.name} details={<Space direction="vertical"><Button size="small" onClick={() => setSelectedId(owner.id)}>Xem chi tiết</Button><Button size="small" onClick={() => setUpsert({ open: true, id: owner.id })}>Sửa</Button></Space>}>
+      <MobileListValues items={[{ label: "Số tàu", value: owner.activeVesselCount ?? 0 }]} /></MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có chủ tàu" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Tìm chủ tàu", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm chủ tàu" allowClear value={searchDraft} placeholder="Mã, tên, MST, điện thoại" onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); setActiveTool(null); }} /> },
+      { key: "filter", label: "Lọc chủ tàu", icon: <FilterOutlined />, active: Boolean(role) || isActive !== undefined, content: <Space direction="vertical" style={{ width: "100%" }}><Select size="small" aria-label="Vai trò đối tác" allowClear placeholder="Vai trò" value={role} options={Object.entries(OWNER_ROLE_LABELS).map(([value, label]) => ({ value, label }))} style={{ width: "100%" }} onChange={(value) => { setRole(value); setPage(1); }} /><Select size="small" aria-label="Trạng thái" allowClear placeholder="Trạng thái" value={isActive} options={[{ value: true, label: "Hoạt động" }, { value: false, label: "Ngừng hoạt động" }]} style={{ width: "100%" }} onChange={(value) => { setIsActive(value); setPage(1); }} /><Button size="small" onClick={() => setActiveTool(null)}>Đóng</Button></Space> },
+    ]} actions={<><RefreshButton loading={query.isFetching} onClick={refresh} /><Button size="small" type="text" aria-label="Thêm đối tác" icon={<PlusOutlined />} onClick={() => setUpsert({ open: true })} /></>}
+      summary={mobileListSummary(query, query.data?.total ?? 0, Boolean(keyword || role || isActive !== undefined))}
+      pagination={(query.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={query.data?.total ?? 0} disabled={query.isFetching} onChange={setPage} /> : null} />
+    <ShipOwnerDetailDrawer ownerId={selectedId} onClose={() => setSelectedId(undefined)} onEdit={(id) => { setSelectedId(undefined); setUpsert({ open: true, id }); }} />
+    {upsert.open && <CustomerUpsertOverlay mode={upsert.id ? "edit" : "create"} open={upsert.open} customerId={upsert.id} partnerRoleDefault="SHIP_OWNER" onClose={() => setUpsert({ open: false })} onSuccess={refresh} />}
+  </div>;
 
   return (
     <div className="ship-master-page">
@@ -309,7 +344,10 @@ export const ShipOwnerListPage: React.FC = () => {
         {isActive !== undefined ? <Tag closable onClose={() => setIsActive(undefined)}>Trạng thái: {isActive ? "Hoạt động" : "Ngừng"}</Tag> : null}
       </div>
       <div className="ship-master-data">
-        <Table<ShipOwner>
+        <CommonTable<ShipOwner> tableKey="operations:ship-owners" columnTools={{
+          role: { label: "Vai trò đối tác", active: Boolean(role), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Vai trò đối tác" allowClear placeholder="Tất cả vai trò" value={role} style={{ width: 220 }} options={Object.entries(OWNER_ROLE_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setRole(value); setPage(1); close(); }} /></div> },
+          status: { label: "Trạng thái", active: isActive !== undefined, render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" allowClear placeholder="Tất cả trạng thái" value={isActive} style={{ width: 200 }} options={[{ value: true, label: "Hoạt động" }, { value: false, label: "Ngừng hoạt động" }]} onChange={(value) => { setIsActive(value); setPage(1); close(); }} /></div> },
+        }}
           size="small"
           rowKey="id"
           loading={query.isLoading || query.isFetching}
@@ -414,6 +452,9 @@ const VesselFormModal: React.FC<{
 };
 
 const VesselCatalogPage: React.FC<{ documentMode?: boolean }> = ({ documentMode = false }) => {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const owners = useShipOwnerOptions();
@@ -440,12 +481,13 @@ const VesselCatalogPage: React.FC<{ documentMode?: boolean }> = ({ documentMode 
   const columns: ColumnsType<Vessel> = [
     { title: "Tên tàu", dataIndex: "name", width: 220, fixed: "left" },
     { title: "IMO", dataIndex: "imoNo", width: 130, render: (value) => value || "-" },
-    { title: "Chủ tàu", width: 260, ellipsis: true, render: (_, vessel) => vessel.owner?.name || "-" },
+    { title: "Chủ tàu", key: "owner", width: 260, ellipsis: true, render: (_, vessel) => vessel.owner?.name || "-" },
     { title: "Quốc tịch", dataIndex: "nationality", width: 130, render: (value) => value || "-" },
     { title: "DWT", dataIndex: "deadweightTonnage", width: 120, align: "right", render: numberLabel },
     { title: "Hồ sơ", width: 140, render: (_, vessel) => <ReadinessTag status={vessel.documentCheck?.readinessStatus} /> },
     {
       title: "Trạng thái",
+      key: "status",
       width: 110,
       render: (_, vessel) => <Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag>,
     },
@@ -462,6 +504,27 @@ const VesselCatalogPage: React.FC<{ documentMode?: boolean }> = ({ documentMode 
       ),
     },
   ];
+
+  if (mobile) return <div className="ship-master-page">
+    <MobileActiveFilters items={[
+      keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setPage(1); } } : null,
+      ownerCustomerId ? { key: "owner", label: `Chủ tàu: ${ownerName || ownerCustomerId}`, onClear: () => { setOwnerCustomerId(undefined); setPage(1); } } : null,
+      isActive !== undefined ? { key: "active", label: isActive ? "Hoạt động" : "Ngừng", onClear: () => { setIsActive(undefined); setPage(1); } } : null,
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được danh sách tàu." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? query.data.items.length ? <MobileList>{query.data.items.map((vessel) => <MobileListItem key={vessel.id} title={vessel.name}
+      status={<Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag>}
+      description={<><span>{vessel.owner?.name || "Chưa có chủ tàu"}</span><span>IMO: {vessel.imoNo || "—"} · {vessel.nationality || "—"}</span></>}
+      moreLabel={`Thao tác ${vessel.name}`} detailsTitle={vessel.name} details={<Space direction="vertical"><Button size="small" onClick={() => openVessel(vessel.id, false)}>Xem chi tiết</Button><Button size="small" onClick={() => openVessel(vessel.id, true)}>Hồ sơ con tàu</Button><Button size="small" onClick={() => { setEditing(vessel); setFormOpen(true); }}>Sửa</Button></Space>}>
+      <MobileListValues items={[{ label: "DWT", value: numberLabel(vessel.deadweightTonnage) }, { label: "Hồ sơ", value: <ReadinessTag status={vessel.documentCheck?.readinessStatus} /> }]} /></MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có tàu" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Tìm tàu", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm tàu" allowClear value={searchDraft} placeholder="Tên tàu hoặc IMO" onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); setActiveTool(null); }} /> },
+      { key: "filter", label: "Lọc tàu", icon: <FilterOutlined />, active: Boolean(ownerCustomerId) || isActive !== undefined, content: <Space direction="vertical" style={{ width: "100%" }}><Select size="small" aria-label="Chủ tàu" showSearch allowClear optionFilterProp="label" placeholder="Chủ tàu" value={ownerCustomerId} options={(owners.data ?? []).map((owner) => ({ value: owner.id, label: `${owner.code} - ${owner.name}` }))} style={{ width: "100%" }} onChange={(value) => { setOwnerCustomerId(value); setPage(1); }} /><Select size="small" aria-label="Trạng thái" allowClear placeholder="Trạng thái" value={isActive} options={[{ value: true, label: "Hoạt động" }, { value: false, label: "Ngừng hoạt động" }]} style={{ width: "100%" }} onChange={(value) => { setIsActive(value); setPage(1); }} /><Button size="small" onClick={() => setActiveTool(null)}>Đóng</Button></Space> },
+    ]} actions={<><RefreshButton loading={query.isFetching} onClick={refresh} />{!documentMode && <Button size="small" type="text" aria-label="Thêm tàu" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setFormOpen(true); }} />}</>}
+      summary={mobileListSummary(query, query.data?.total ?? 0, Boolean(keyword || ownerCustomerId || isActive !== undefined))}
+      pagination={(query.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={query.data?.total ?? 0} disabled={query.isFetching} onChange={setPage} /> : null} />
+    <VesselFormModal open={formOpen} vessel={editing} onClose={() => setFormOpen(false)} onSaved={refresh} />
+  </div>;
 
   return (
     <div className="ship-master-page">
@@ -499,7 +562,10 @@ const VesselCatalogPage: React.FC<{ documentMode?: boolean }> = ({ documentMode 
         {isActive !== undefined ? <Tag closable onClose={() => setIsActive(undefined)}>Trạng thái: {isActive ? "Hoạt động" : "Ngừng"}</Tag> : null}
       </div>
       <div className="ship-master-data">
-        <Table<Vessel>
+        <CommonTable<Vessel> tableKey={documentMode ? "operations:vessel-documents" : "operations:vessels"} columnTools={{
+          owner: { label: "Chủ tàu", active: Boolean(ownerCustomerId), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Chủ tàu" showSearch allowClear optionFilterProp="label" placeholder="Tất cả chủ tàu" value={ownerCustomerId} style={{ width: 240 }} options={(owners.data ?? []).map((owner) => ({ value: owner.id, label: `${owner.code} - ${owner.name}` }))} onChange={(value) => { setOwnerCustomerId(value); setPage(1); close(); }} /></div> },
+          status: { label: "Trạng thái", active: isActive !== undefined, render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" allowClear placeholder="Tất cả trạng thái" value={isActive} style={{ width: 200 }} options={[{ value: true, label: "Hoạt động" }, { value: false, label: "Ngừng hoạt động" }]} onChange={(value) => { setIsActive(value); setPage(1); close(); }} /></div> },
+        }}
           size="small"
           rowKey="id"
           loading={query.isLoading || query.isFetching}
@@ -616,7 +682,8 @@ export const VesselDetailPage: React.FC = () => {
   const isDocumentTab = searchParams.get("tab") === "documents";
   const documents = useMemo(() => [...(vessel?.documents ?? [])]
     .filter((document) => document.documentType !== "PIPELINE_SYSTEM_DOCUMENT")
-    .sort((a, b) => dayjs(b.issuedDate ?? b.createdAt).valueOf() - dayjs(a.issuedDate ?? a.createdAt).valueOf()), [vessel?.documents]);
+    // Lịch sử: bản nhập gần nhất lên đầu.
+    .sort((a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf()), [vessel?.documents]);
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["operations", "vessel", id] });
     await queryClient.invalidateQueries({ queryKey: ["operations", "vessels"] });

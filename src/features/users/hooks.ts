@@ -2,11 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UsersApi } from "./api";
 import { ApiResponse } from "../../shared/lib/types";
 
-export function useUsersList(params: {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-}) {
+export function useUsersList(params: Record<string, string | number | undefined>) {
   return useQuery({
     queryKey: ["users", "list", params],
     queryFn: async () => {

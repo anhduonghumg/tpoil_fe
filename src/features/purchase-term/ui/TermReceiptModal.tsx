@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Button, DatePicker, Form, Input, InputNumber, message, Modal, Select, Space, Tag, Upload } from "antd";
 import dayjs from "dayjs";
 import { TermPurchaseOrdersApi } from "../api";
+import { TermReceiptLossComparison } from "./TermReceiptLossComparison";
+import { notifyApiError } from "../../../shared/lib/notification";
 import type {
   CreateTermGoodsReceiptPayload,
   TermGoodsReceipt,
@@ -105,6 +107,10 @@ export function TermReceiptModal({
   const [reading, setReading] = useState(false);
 
   const selectedTemplate = Form.useWatch("receiptDocumentTemplate", form);
+  const lossProductId = Form.useWatch("productId", form);
+  const lossWarehouseId = Form.useWatch("supplierLocationId", form);
+  const lossBillV15 = Form.useWatch("billQtyV15", form);
+  const lossQtyV15 = Form.useWatch("billToTankLossQtyV15", form);
 
   const setDefaultQuantities = (qty?: number | null) => {
     const value = Number(qty || 0);
@@ -222,7 +228,7 @@ export function TermReceiptModal({
         message.success("Đã đọc chứng từ giao nhận.");
       }
     } catch (error: any) {
-      message.error(error?.message || "Không đọc được chứng từ.");
+      notifyApiError(error, "Không đọc được chứng từ.");
     } finally {
       setReading(false);
     }
@@ -282,7 +288,8 @@ export function TermReceiptModal({
       confirmLoading={loading}
       okText={readOnly ? "Đóng" : isEdit ? "Lưu thay đổi" : "Lưu phiếu"}
       cancelText="Hủy"
-      cancelButtonProps={readOnly ? { style: { display: "none" } } : undefined}
+      okButtonProps={{ size: "small" }}
+      cancelButtonProps={readOnly ? { size: "small", style: { display: "none" } } : { size: "small" }}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" size="small" onValuesChange={onValuesChange} disabled={readOnly}>
@@ -452,6 +459,11 @@ export function TermReceiptModal({
             </Form.Item>
           </div>
         </div>
+
+        <TermReceiptLossComparison order={data} receipt={{
+          productId: lossProductId, supplierLocationId: lossWarehouseId,
+          billQtyV15: lossBillV15, billToTankLossQtyV15: lossQtyV15,
+        }} />
 
         <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 8 }}>
           <Form.Item

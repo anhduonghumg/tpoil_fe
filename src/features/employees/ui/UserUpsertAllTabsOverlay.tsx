@@ -1,9 +1,9 @@
 // src/modules/users/ui/UserUpsertAllTabsOverlay.tsx
-import { Button, Form, Tabs } from "antd";
+import { Button, ConfigProvider, Form } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { CloseCircleOutlined, SaveOutlined } from "@ant-design/icons";
+import { BankOutlined, CloseCircleOutlined, ContactsOutlined, IdcardOutlined, SaveOutlined, SolutionOutlined } from "@ant-design/icons";
 
 import OverlayForm from "./OverlayForm";
 import PersonalForm from "./PersonalForm";
@@ -24,6 +24,7 @@ import { notify } from "../../../shared/lib/notification";
 import { extractApiError } from "../../../shared/lib/httpError";
 import { useUserDetail } from "../hooks";
 import { safeJson } from "../../../shared/lib/json";
+import "./employee-upsert.css";
 
 type Mode = "create" | "edit";
 const isBlobUrl = (u?: string) =>
@@ -332,9 +333,47 @@ export default function UserUpsertAllTabsOverlay({
     await mutate.mutateAsync(payload);
   };
 
+  const sections = [
+    {
+      key: "personal",
+      title: "Thông tin cá nhân",
+      hint: "Họ tên, ngày sinh, ảnh đại diện",
+      icon: <IdcardOutlined />,
+      content: <PersonalForm form={fPersonal} hideInlineSubmit onSave={() => {}} onAvatarTemp={({ blob }) => setAvatarBlob(blob)} />,
+    },
+    {
+      key: "employment",
+      title: "Thông tin công việc",
+      hint: "Phòng ban, chức danh, ngày bắt đầu",
+      icon: <SolutionOutlined />,
+      content: <EmploymentForm form={fEmployment} hideInlineSubmit autoCode={mode === "create"} onSave={() => {}} />,
+    },
+    {
+      key: "contact",
+      title: "Liên hệ & địa chỉ",
+      hint: "Email, điện thoại, người liên hệ",
+      icon: <ContactsOutlined />,
+      content: <ContactForm form={fContact} hideInlineSubmit onSave={() => {}} />,
+    },
+    {
+      key: "citizen",
+      title: "Giấy tờ tùy thân",
+      hint: "CCCD, CMND hoặc hộ chiếu",
+      icon: <IdcardOutlined />,
+      content: <CitizenForm form={fCitizen} hideInlineSubmit onSave={() => {}} />,
+    },
+    {
+      key: "finance",
+      title: "Thuế, bảo hiểm & ngân hàng",
+      hint: "Thông tin phục vụ chi trả",
+      icon: <BankOutlined />,
+      content: <FinanceForm form={fFinance} hideInlineSubmit onSave={() => {}} />,
+    },
+  ];
+
   return (
     <OverlayForm
-      title={mode === "create" ? "Thêm nhân viên" : "Sửa nhân viên"}
+      title={mode === "create" ? "Thêm nhân viên" : "Cập nhật nhân viên"}
       open={open}
       onClose={onClose}
       variant={variant}
@@ -346,8 +385,11 @@ export default function UserUpsertAllTabsOverlay({
       }
       okText={mode === "create" ? "Lưu" : "Lưu thay đổi"}
       footerRender={({ submitting }) => (
-        <div style={{ textAlign: "right" }}>
+        <div className="employee-upsert-footer">
+          <span className="employee-upsert-footer-hint">Các trường có dấu * là bắt buộc.</span>
+          <div>
           <Button
+            size="small"
             type="default"
             onClick={onClose}
             style={{ marginRight: 8 }}
@@ -357,85 +399,30 @@ export default function UserUpsertAllTabsOverlay({
             Hủy
           </Button>
           <Button
+            size="small"
             type="primary"
             onClick={handleSubmit}
             loading={submitting}
             icon={<SaveOutlined />}
           >
-            {mode === "create" ? "Lưu" : "Lưu thay đổi"}
+            {mode === "create" ? "Tạo nhân viên" : "Lưu thay đổi"}
           </Button>
+          </div>
         </div>
       )}
     >
-      {() => (
-        <Tabs
-          activeKey={activeKey}
-          onChange={setActiveKey}
-          items={[
-            {
-              key: "personal",
-              label: "Hồ sơ cá nhân",
-              children: (
-                <PersonalForm
-                  form={fPersonal}
-                  hideInlineSubmit
-                  onSave={() => {}}
-                  onAvatarTemp={({ blob }) => setAvatarBlob(blob)}
-                />
-              ),
-              forceRender: true,
-            },
-            {
-              key: "citizen",
-              label: "Giấy tờ công dân",
-              children: (
-                <CitizenForm
-                  form={fCitizen}
-                  hideInlineSubmit
-                  onSave={() => {}}
-                />
-              ),
-              forceRender: true,
-            },
-            {
-              key: "contact",
-              label: "Liên hệ & Địa chỉ",
-              children: (
-                <ContactForm
-                  form={fContact}
-                  hideInlineSubmit
-                  onSave={() => {}}
-                />
-              ),
-              forceRender: true,
-            },
-            {
-              key: "employment",
-              label: "Công việc",
-              children: (
-                <EmploymentForm
-                  form={fEmployment}
-                  hideInlineSubmit
-                  onSave={() => {}}
-                />
-              ),
-              forceRender: true,
-            },
-            {
-              key: "finance",
-              label: "Thuế – BH – Ngân hàng",
-              children: (
-                <FinanceForm
-                  form={fFinance}
-                  hideInlineSubmit
-                  onSave={() => {}}
-                />
-              ),
-              forceRender: true,
-            },
-          ]}
-        />
-      )}
+      {() => <ConfigProvider componentSize="small"><div className="employee-upsert">
+        <nav className="employee-upsert-menu" aria-label="Các phần hồ sơ">
+          {sections.map((section) => <button type="button" key={section.key} className={activeKey === section.key ? "is-active" : undefined}
+            aria-current={activeKey === section.key ? "step" : undefined}
+            onClick={() => setActiveKey(section.key)}>{section.icon}<span>{({ personal: "Cá nhân", employment: "Công việc", contact: "Liên hệ", citizen: "Giấy tờ", finance: "Tài chính" } as Record<string, string>)[section.key]}</span></button>)}
+        </nav>
+        <div className="employee-upsert-content">
+          {sections.map((section) => <section key={section.key} hidden={section.key !== activeKey} className="employee-upsert-section" aria-label={section.title}>
+            <div className="employee-upsert-section-heading"><h3>{section.title}</h3></div>{section.content}
+          </section>)}
+        </div>
+      </div></ConfigProvider>}
     </OverlayForm>
   );
 }

@@ -1,15 +1,18 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
   DatePicker,
   Descriptions,
+  Empty,
   Form,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Popconfirm,
   Select,
+  Skeleton,
   Space,
   Switch,
   Table,
@@ -22,15 +25,21 @@ import {
   ArrowLeftOutlined,
   EditOutlined,
   EyeOutlined,
+  FilterOutlined,
   FileTextOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { CustomerSelect } from "../../shared/ui/CustomerSelect";
+import { CommonTable, TextColumnFilter } from "../../shared/ui/CommonTable";
+import type { CommonColumnTool } from "../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import { notify } from "../../shared/lib/notification";
 import { FileUploadField } from "./components";
 import { operationsApi } from "./api";
@@ -203,26 +212,80 @@ const ContractModal: React.FC<{
   );
 };
 
+type CharterFilterValues = Record<string, string | undefined>;
+type CharterFilterField = { key: string; label: string; columnKey: string };
+function charterTextTools(fields: CharterFilterField[], values: CharterFilterValues, change: (key: string, value?: string) => void): Record<string, CommonColumnTool> {
+  return Object.fromEntries(fields.map((field) => [field.columnKey, { label: field.label, active: Boolean(values[field.key]), render: (close: () => void) => <TextColumnFilter label={field.label} value={values[field.key]} onApply={(value) => change(field.key, value)} close={close} /> }]));
+}
+function charterStatusTool(status: string | undefined, options: Record<string, string>, change: (status?: string) => void): CommonColumnTool {
+  return { label: "Trạng thái", active: Boolean(status), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" allowClear placeholder="Tất cả trạng thái" value={status} style={{ minWidth: 180 }} options={Object.entries(options).map(([value, label]) => ({ value, label }))} onChange={(value) => { change(value); close(); }} /></div> };
+}
+function MobileCharterFilterFields({ fields, values, apply }: { fields: CharterFilterField[]; values: CharterFilterValues; apply: (values: CharterFilterValues) => void }) {
+  const [draft, setDraft] = useState(values);
+  return <Space direction="vertical" style={{ width: "100%" }}>{fields.map((field) => <Input key={field.key} size="small" aria-label={field.label} placeholder={field.label} allowClear value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} />)}
+    <Button size="small" type="primary" onClick={() => apply(Object.fromEntries(fields.map((field) => [field.key, draft[field.key]?.trim() || undefined])))}>Áp dụng</Button>
+  </Space>;
+}
+function MobileCharterRecords({ query, keyword, setKeyword, page, setPage, pageSize, status, setStatus, statuses, placeholder, refresh, create, rows, fields, values, setValues }: {
+  query: any; keyword: string; setKeyword: (value: string) => void; page: number; setPage: (value: number) => void; pageSize: number;
+  status?: string; setStatus?: (value?: string) => void; statuses?: Record<string, string>; placeholder: string; refresh: () => void; create: () => void; rows: React.ReactNode;
+  fields: CharterFilterField[]; values: CharterFilterValues; setValues: (values: CharterFilterValues) => void;
+}) {
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [draft, setDraft] = useState(keyword);
+  return <main className="charter-page">
+    <MobileActiveFilters items={[
+      keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setDraft(""); setPage(1); } } : null,
+      status ? { key: "status", label: `Trạng thái: ${statuses?.[status] ?? status}`, onClear: () => { setStatus?.(undefined); setPage(1); } } : null,
+      ...fields.filter((field) => values[field.key]).map((field) => ({ key: field.key, label: `${field.label}: ${values[field.key]}`, onClear: () => { setValues({ ...values, [field.key]: undefined }); setPage(1); } })),
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được danh sách." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? query.data.items.length ? <MobileList>{rows}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dữ liệu" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Mở tìm kiếm", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label={placeholder} allowClear value={draft} placeholder={placeholder} onChange={(event) => { setDraft(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); setActiveTool(null); }} /> },
+      ...(statuses && setStatus ? [{ key: "status", label: "Lọc trạng thái", icon: <FilterOutlined />, active: Boolean(status), content: <Select size="small" aria-label="Trạng thái" allowClear placeholder="Tất cả trạng thái" value={status} style={{ width: "100%" }} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} onChange={(value: string | undefined) => { setStatus(value); setPage(1); setActiveTool(null); }} /> }] : []),
+      { key: "columns", label: "Lọc theo cột", icon: <FilterOutlined />, active: fields.some((field) => Boolean(values[field.key])), content: <MobileCharterFilterFields key={activeTool === "columns" ? JSON.stringify(values) : "closed"} fields={fields} values={values} apply={(next) => { setValues(next); setPage(1); setActiveTool(null); }} /> },
+    ]} actions={<><RefreshButton loading={query.isFetching} onClick={refresh} /><Button size="small" type="text" aria-label="Thêm mới" icon={<PlusOutlined />} onClick={create} /></>}
+      summary={mobileListSummary(query, query.data?.total ?? 0, Boolean(keyword || status || fields.some((field) => values[field.key])))}
+      pagination={(query.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={query.data?.total ?? 0} disabled={query.isFetching} onChange={setPage} /> : null} />
+  </main>;
+}
+
+const CONTRACT_FILTER_FIELDS: CharterFilterField[] = [{ key: "contractNo", columnKey: "contractNo", label: "Số hợp đồng" }, { key: "ownerName", columnKey: "ownerName", label: "Chủ tàu" }];
+const APPENDIX_FILTER_FIELDS: CharterFilterField[] = [{ key: "appendixNo", columnKey: "appendixNo", label: "Số phụ lục" }, { key: "contractNo", columnKey: "contractNo", label: "Số hợp đồng" }, { key: "vesselName", columnKey: "vesselName", label: "Tàu" }];
+const FREIGHT_FILTER_FIELDS: CharterFilterField[] = [{ key: "rateCode", columnKey: "rateCode", label: "Mã giá" }, { key: "routeName", columnKey: "routeName", label: "Tuyến hoặc cảng" }, { key: "ownerName", columnKey: "ownerName", label: "Chủ tàu" }];
+function CharterFilterTags({ fields, values, change }: { fields: CharterFilterField[]; values: CharterFilterValues; change: (key: string, value?: string) => void }) {
+  return <div className="charter-filter-tags">{fields.filter((field) => values[field.key]).map((field) => <Tag key={field.key} closable onClose={() => change(field.key)}>{field.label}: {values[field.key]}</Tag>)}</div>;
+}
+
 export const ShipCharterContractListPage: React.FC = () => {
+  const mobile = useIsMobile();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<string>(); const [filterOpen, setFilterOpen] = useState(false); const [editing, setEditing] = useState<ShipCharterContract>(); const [modalOpen, setModalOpen] = useState(false);
-  const query = useQuery<PagedResult<ShipCharterContract>>({ queryKey: ["operations", "charter-contracts", { page, pageSize, keyword, status }], queryFn: () => operationsApi.charterContracts({ page, pageSize, keyword, status }), placeholderData: (prev) => prev });
+  const [columnFilters, setColumnFilters] = useState<CharterFilterValues>({});
+  const changeColumn = (key: string, value?: string) => { setColumnFilters((current) => ({ ...current, [key]: value })); setPage(1); };
+  const query = useQuery<PagedResult<ShipCharterContract>>({ queryKey: ["operations", "charter-contracts", { page, pageSize, keyword, status, ...columnFilters }], queryFn: () => operationsApi.charterContracts({ page, pageSize, keyword, status, ...columnFilters }), placeholderData: (prev) => prev });
   const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "charter-contracts"] });
   const filter = <div className="charter-filter-panel"><Typography.Text strong>Trạng thái</Typography.Text><Select size="small" allowClear value={status} style={{ width: "100%", marginTop: 6 }} options={Object.entries(CONTRACT_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); setFilterOpen(false); }} /></div>;
+  if (mobile) return <><MobileCharterRecords fields={CONTRACT_FILTER_FIELDS} values={columnFilters} setValues={setColumnFilters} query={query} keyword={keyword} setKeyword={setKeyword} page={page} setPage={setPage} pageSize={pageSize} status={status} setStatus={setStatus} statuses={CONTRACT_STATUS_LABELS} placeholder="Tìm số hợp đồng hoặc chủ tàu" refresh={refresh} create={() => { setEditing(undefined); setModalOpen(true); }} rows={(query.data?.items ?? []).map((row) => <MobileListItem key={row.id} title={row.contractNo} status={<WorkflowStatusTag status={row.status} labels={CONTRACT_STATUS_LABELS} />}
+    description={<><span>{row.owner?.name || "Chưa có chủ tàu"}</span><span>Hiệu lực: {dateLabel(row.effectiveFrom)} – {dateLabel(row.effectiveTo)}</span></>}
+    moreLabel={`Thao tác ${row.contractNo}`} details={<Space direction="vertical"><Button size="small" onClick={() => navigate(`/operations/charter-contracts/${row.id}`)}>Xem chi tiết</Button><Button size="small" onClick={() => { setEditing(row); setModalOpen(true); }}>Sửa</Button></Space>}>
+    <MobileListValues items={[{ label: "Ngày ký", value: dateLabel(row.signedDate) }, { label: "Phụ lục", value: row._count?.appendices ?? 0 }]} /></MobileListItem>)} /><ContractModal open={modalOpen} row={editing} onClose={() => setModalOpen(false)} onSaved={refresh} /></>;
   return (
     <main className="charter-page">
       <WorkflowPageHeader title="Hợp đồng thuê tàu" subtitle="Hợp đồng nguyên tắc với chủ tàu và điều kiện mặc định." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setModalOpen(true); }}>Thêm hợp đồng</Button>} />
       <div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm số hợp đồng hoặc chủ tàu" style={{ width: 340 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><Space><FilterButton count={Number(Boolean(status))} open={filterOpen} onOpenChange={setFilterOpen} content={filter} /><RefreshButton loading={query.isFetching} onClick={refresh} /></Space></div>
-      <div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {CONTRACT_STATUS_LABELS[status as keyof typeof CONTRACT_STATUS_LABELS]}</Tag> : null}</div>
-      <div className="charter-table"><Table<ShipCharterContract> size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-contracts/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
+      <div className="charter-filter-tags">{status ? <Tag closable onClose={() => { setStatus(undefined); setPage(1); }}>Trạng thái: {CONTRACT_STATUS_LABELS[status as keyof typeof CONTRACT_STATUS_LABELS]}</Tag> : null}</div>
+      <CharterFilterTags fields={CONTRACT_FILTER_FIELDS} values={columnFilters} change={changeColumn} />
+      <div className="charter-table"><CommonTable<ShipCharterContract> tableKey="operations:charter-contracts" columnTools={{ ...charterTextTools(CONTRACT_FILTER_FIELDS, columnFilters, changeColumn), status: charterStatusTool(status, CONTRACT_STATUS_LABELS, (value) => { setStatus(value); setPage(1); }) }} size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-contracts/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
         { title: "Số hợp đồng", dataIndex: "contractNo", width: 170, fixed: "left" },
-        { title: "Chủ tàu", render: (_, row) => row.owner?.name || "-", ellipsis: true },
+        { title: "Chủ tàu", key: "ownerName", width: 220, render: (_, row) => row.owner?.name || "-", ellipsis: true },
         { title: "Ngày ký", dataIndex: "signedDate", width: 110, render: dateLabel },
         { title: "Hiệu lực", width: 230, render: (_, row) => `${dateLabel(row.effectiveFrom)} - ${dateLabel(row.effectiveTo)}` },
         { title: "Phụ lục", width: 90, align: "right", render: (_, row) => row._count?.appendices ?? 0 },
-        { title: "Trạng thái", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={CONTRACT_STATUS_LABELS} /> },
+        { title: "Trạng thái", key: "status", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={CONTRACT_STATUS_LABELS} /> },
         { title: "", width: 80, fixed: "right", render: (_, row) => <Space size={2}><Tooltip title="Chi tiết"><Button size="small" type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/operations/charter-contracts/${row.id}`); }} /></Tooltip><Tooltip title="Sửa"><Button size="small" type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); setEditing(row); setModalOpen(true); }} /></Tooltip></Space> },
       ]} scroll={{ x: 1050 }} /></div>
       <ContractModal open={modalOpen} row={editing} onClose={() => setModalOpen(false)} onSaved={refresh} />
@@ -258,10 +321,17 @@ const AppendixModal: React.FC<{ open: boolean; row?: ShipCharterAppendix; onClos
 };
 
 export const ShipCharterAppendixListPage: React.FC = () => {
+  const mobile = useIsMobile();
   const navigate = useNavigate(); const queryClient = useQueryClient(); const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [keyword, setKeyword] = useState(""); const [editing, setEditing] = useState<ShipCharterAppendix>(); const [open, setOpen] = useState(false);
-  const query = useQuery<PagedResult<ShipCharterAppendix>>({ queryKey: ["operations", "charter-appendices", { page, pageSize, keyword }], queryFn: () => operationsApi.charterAppendices({ page, pageSize, keyword }), placeholderData: (prev) => prev }); const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "charter-appendices"] });
-  return <main className="charter-page"><WorkflowPageHeader title="Phụ lục hợp đồng thuê tàu" subtitle="Điều kiện chính thức theo từng chuyến tàu." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setOpen(true); }}>Thêm phụ lục</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm số phụ lục" style={{ width: 340 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><RefreshButton loading={query.isFetching} onClick={refresh} /></div><div className="charter-table"><Table<ShipCharterAppendix> size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-appendices/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
-    { title: "Số phụ lục", dataIndex: "appendixNo", width: 160, fixed: "left" }, { title: "Hợp đồng", render: (_, row) => row.contract?.contractNo || "-", width: 160 }, { title: "Chủ tàu", render: (_, row) => row.contract?.owner?.name || "-", ellipsis: true }, { title: "Tàu", render: (_, row) => row.vessel?.name || "-", width: 160 }, { title: "Tuyến", render: (_, row) => `${row.loadingPort || "-"} → ${row.dischargePort || "-"}`, width: 260 }, { title: "Laycan", render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}`, width: 220 }, { title: "Giá VND/lít", dataIndex: "freightRateVndPerLiter", width: 140, align: "right", render: numberLabel }, { title: "File", width: 70, render: (_, row) => row.fileUrl ? <Tag color="green">Có</Tag> : <Tag color="red">Thiếu</Tag> }, { title: "", width: 50, fixed: "right", render: (_, row) => <Button size="small" type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); setEditing(row); setOpen(true); }} /> },
+  const [columnFilters, setColumnFilters] = useState<CharterFilterValues>({});
+  const changeColumn = (key: string, value?: string) => { setColumnFilters((current) => ({ ...current, [key]: value })); setPage(1); };
+  const query = useQuery<PagedResult<ShipCharterAppendix>>({ queryKey: ["operations", "charter-appendices", { page, pageSize, keyword, ...columnFilters }], queryFn: () => operationsApi.charterAppendices({ page, pageSize, keyword, ...columnFilters }), placeholderData: (prev) => prev }); const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "charter-appendices"] });
+  if (mobile) return <><MobileCharterRecords fields={APPENDIX_FILTER_FIELDS} values={columnFilters} setValues={setColumnFilters} query={query} keyword={keyword} setKeyword={setKeyword} page={page} setPage={setPage} pageSize={pageSize} placeholder="Tìm số phụ lục" refresh={refresh} create={() => { setEditing(undefined); setOpen(true); }} rows={(query.data?.items ?? []).map((row) => <MobileListItem key={row.id} title={row.appendixNo}
+    description={<><span>{row.contract?.contractNo || "—"} · {row.contract?.owner?.name || "—"}</span><span>{row.vessel?.name || "—"} · {row.loadingPort || "—"} → {row.dischargePort || "—"}</span></>}
+    moreLabel={`Thao tác ${row.appendixNo}`} details={<Space direction="vertical"><Button size="small" onClick={() => navigate(`/operations/charter-appendices/${row.id}`)}>Xem chi tiết</Button><Button size="small" onClick={() => { setEditing(row); setOpen(true); }}>Sửa</Button>{row.fileUrl && <Typography.Link href={row.fileUrl} target="_blank">Xem file</Typography.Link>}</Space>}>
+    <MobileListValues items={[{ label: "Laycan", value: `${dateLabel(row.laycanFrom)} – ${dateLabel(row.laycanTo)}` }, { label: "Giá thuê", value: `${numberLabel(row.freightRateVndPerLiter)} VND/lít` }]} /></MobileListItem>)} /><AppendixModal open={open} row={editing} onClose={() => setOpen(false)} onSaved={refresh} /></>;
+  return <main className="charter-page"><WorkflowPageHeader title="Phụ lục hợp đồng thuê tàu" subtitle="Điều kiện chính thức theo từng chuyến tàu." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setOpen(true); }}>Thêm phụ lục</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm số phụ lục" style={{ width: 340 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><RefreshButton loading={query.isFetching} onClick={refresh} /></div><CharterFilterTags fields={APPENDIX_FILTER_FIELDS} values={columnFilters} change={changeColumn} /><div className="charter-table"><CommonTable<ShipCharterAppendix> tableKey="operations:charter-appendices" columnTools={charterTextTools(APPENDIX_FILTER_FIELDS, columnFilters, changeColumn)} size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-appendices/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
+    { title: "Số phụ lục", dataIndex: "appendixNo", width: 160, fixed: "left" }, { title: "Hợp đồng", key: "contractNo", render: (_, row) => row.contract?.contractNo || "-", width: 160 }, { title: "Chủ tàu", render: (_, row) => row.contract?.owner?.name || "-", ellipsis: true }, { title: "Tàu", key: "vesselName", render: (_, row) => row.vessel?.name || "-", width: 160 }, { title: "Tuyến", render: (_, row) => `${row.loadingPort || "-"} → ${row.dischargePort || "-"}`, width: 260 }, { title: "Laycan", render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}`, width: 220 }, { title: "Giá VND/lít", dataIndex: "freightRateVndPerLiter", width: 140, align: "right", render: numberLabel }, { title: "File", width: 70, render: (_, row) => row.fileUrl ? <Tag color="green">Có</Tag> : <Tag color="red">Thiếu</Tag> }, { title: "", width: 50, fixed: "right", render: (_, row) => <Button size="small" type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); setEditing(row); setOpen(true); }} /> },
   ]} scroll={{ x: 1450 }} /></div><AppendixModal open={open} row={editing} onClose={() => setOpen(false)} onSaved={refresh} /></main>;
 };
 
@@ -278,11 +348,18 @@ const FreightRateModal: React.FC<{ open: boolean; row?: ShipFreightRate; onClose
 };
 
 export const ShipFreightRatePage: React.FC = () => {
+  const mobile = useIsMobile();
   const queryClient = useQueryClient(); const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [keyword, setKeyword] = useState(""); const [editing, setEditing] = useState<ShipFreightRate>(); const [open, setOpen] = useState(false); const [status, setStatus] = useState<string>(); const [filterOpen, setFilterOpen] = useState(false);
-  const query = useQuery<PagedResult<ShipFreightRate>>({ queryKey: ["operations", "freight-rates", { page, pageSize, keyword, status }], queryFn: () => operationsApi.freightRates({ page, pageSize, keyword, status }), placeholderData: (prev) => prev }); const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "freight-rates"] });
+  const [columnFilters, setColumnFilters] = useState<CharterFilterValues>({});
+  const changeColumn = (key: string, value?: string) => { setColumnFilters((current) => ({ ...current, [key]: value })); setPage(1); };
+  const query = useQuery<PagedResult<ShipFreightRate>>({ queryKey: ["operations", "freight-rates", { page, pageSize, keyword, status, ...columnFilters }], queryFn: () => operationsApi.freightRates({ page, pageSize, keyword, status, ...columnFilters }), placeholderData: (prev) => prev }); const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "freight-rates"] });
   const filter = <div className="charter-filter-panel"><Typography.Text strong>Trạng thái</Typography.Text><Select size="small" allowClear value={status} style={{ width: "100%", marginTop: 6 }} options={Object.entries(FREIGHT_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); setFilterOpen(false); }} /></div>;
-  return <main className="charter-page"><WorkflowPageHeader title="Bảng giá thuê tàu" subtitle="Giá cước mặc định theo tuyến, chủ tàu, tàu và mặt hàng." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setOpen(true); }}>Thêm bảng giá</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã giá, tuyến hoặc nhóm hàng" style={{ width: 360 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><Space><FilterButton count={Number(Boolean(status))} open={filterOpen} onOpenChange={setFilterOpen} content={filter} /><RefreshButton loading={query.isFetching} onClick={refresh} /></Space></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {FREIGHT_STATUS_LABELS[status as keyof typeof FREIGHT_STATUS_LABELS]}</Tag> : null}</div><div className="charter-table"><Table<ShipFreightRate> size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
-    { title: "Mã giá", dataIndex: "rateCode", width: 150, fixed: "left" }, { title: "Nguồn", dataIndex: "sourceType", width: 100, render: (value) => SOURCE_LABELS[value as keyof typeof SOURCE_LABELS] }, { title: "Tuyến", width: 280, render: (_, row) => row.routeName || `${row.loadingPort} → ${row.dischargePort}` }, { title: "Chủ tàu / Tàu", width: 230, render: (_, row) => `${row.owner?.name || "Áp dụng chung"}${row.vessel?.name ? ` / ${row.vessel.name}` : ""}` }, { title: "Hàng hóa", width: 170, render: (_, row) => row.product?.name || row.productGroup || "Tất cả" }, { title: "Giá VND/lít", dataIndex: "freightRateVndPerLiter", width: 140, align: "right", render: numberLabel }, { title: "Hao hụt %", dataIndex: "allowedLossRatePercent", width: 110, align: "right", render: numberLabel }, { title: "Hiệu lực", width: 220, render: (_, row) => `${dateLabel(row.effectiveFrom)} - ${dateLabel(row.effectiveTo)}` }, { title: "Trạng thái", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={FREIGHT_STATUS_LABELS} /> }, { title: "", width: 50, fixed: "right", render: (_, row) => <Button size="small" type="text" icon={<EditOutlined />} onClick={() => { setEditing(row); setOpen(true); }} /> },
+  if (mobile) return <><MobileCharterRecords fields={FREIGHT_FILTER_FIELDS} values={columnFilters} setValues={setColumnFilters} query={query} keyword={keyword} setKeyword={setKeyword} page={page} setPage={setPage} pageSize={pageSize} status={status} setStatus={setStatus} statuses={FREIGHT_STATUS_LABELS} placeholder="Tìm mã giá, tuyến hoặc nhóm hàng" refresh={refresh} create={() => { setEditing(undefined); setOpen(true); }} rows={(query.data?.items ?? []).map((row) => <MobileListItem key={row.id} title={row.rateCode} status={<WorkflowStatusTag status={row.status} labels={FREIGHT_STATUS_LABELS} />}
+    description={<><span>{row.routeName || `${row.loadingPort} → ${row.dischargePort}`}</span><span>{row.owner?.name || "Áp dụng chung"} · {row.vessel?.name || "Tất cả tàu"}</span></>}
+    moreLabel={`Sửa ${row.rateCode}`} details={<Button size="small" onClick={() => { setEditing(row); setOpen(true); }}>Sửa</Button>}>
+    <MobileListValues items={[{ label: "Hàng hóa", value: row.product?.name || row.productGroup || "Tất cả" }, { label: "Giá thuê", value: `${numberLabel(row.freightRateVndPerLiter)} VND/lít` }, { label: "Hao hụt", value: `${numberLabel(row.allowedLossRatePercent)} %` }, { label: "Hiệu lực", value: `${dateLabel(row.effectiveFrom)} – ${dateLabel(row.effectiveTo)}` }]} /></MobileListItem>)} /><FreightRateModal open={open} row={editing} onClose={() => setOpen(false)} onSaved={refresh} /></>;
+  return <main className="charter-page"><WorkflowPageHeader title="Bảng giá thuê tàu" subtitle="Giá cước mặc định theo tuyến, chủ tàu, tàu và mặt hàng." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setOpen(true); }}>Thêm bảng giá</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã giá, tuyến hoặc nhóm hàng" style={{ width: 360 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><Space><FilterButton count={Number(Boolean(status))} open={filterOpen} onOpenChange={setFilterOpen} content={filter} /><RefreshButton loading={query.isFetching} onClick={refresh} /></Space></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {FREIGHT_STATUS_LABELS[status as keyof typeof FREIGHT_STATUS_LABELS]}</Tag> : null}</div><CharterFilterTags fields={FREIGHT_FILTER_FIELDS} values={columnFilters} change={changeColumn} /><div className="charter-table"><CommonTable<ShipFreightRate> tableKey="operations:freight-rates" columnTools={{ ...charterTextTools(FREIGHT_FILTER_FIELDS, columnFilters, changeColumn), status: charterStatusTool(status, FREIGHT_STATUS_LABELS, (value) => { setStatus(value); setPage(1); }) }} size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
+    { title: "Mã giá", dataIndex: "rateCode", width: 150, fixed: "left" }, { title: "Nguồn", dataIndex: "sourceType", width: 100, render: (value) => SOURCE_LABELS[value as keyof typeof SOURCE_LABELS] }, { title: "Tuyến", key: "routeName", width: 280, render: (_, row) => row.routeName || `${row.loadingPort} → ${row.dischargePort}` }, { title: "Chủ tàu / Tàu", key: "ownerName", width: 230, render: (_, row) => `${row.owner?.name || "Áp dụng chung"}${row.vessel?.name ? ` / ${row.vessel.name}` : ""}` }, { title: "Hàng hóa", width: 170, render: (_, row) => row.product?.name || row.productGroup || "Tất cả" }, { title: "Giá VND/lít", dataIndex: "freightRateVndPerLiter", width: 140, align: "right", render: numberLabel }, { title: "Hao hụt %", dataIndex: "allowedLossRatePercent", width: 110, align: "right", render: numberLabel }, { title: "Hiệu lực", width: 220, render: (_, row) => `${dateLabel(row.effectiveFrom)} - ${dateLabel(row.effectiveTo)}` }, { title: "Trạng thái", key: "status", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={FREIGHT_STATUS_LABELS} /> }, { title: "", width: 50, fixed: "right", render: (_, row) => <Button size="small" type="text" icon={<EditOutlined />} onClick={() => { setEditing(row); setOpen(true); }} /> },
   ]} scroll={{ x: 1550 }} /></div><FreightRateModal open={open} row={editing} onClose={() => setOpen(false)} onSaved={refresh} /></main>;
 };
 
@@ -294,11 +371,31 @@ const registrationConfig = {
 } as const;
 
 const RegistrationListPage: React.FC<{ kind: RegistrationKind }> = ({ kind }) => {
+  const mobile = useIsMobile(); const [activeTool, setActiveTool] = useState<string | null>(null); const [searchDraft, setSearchDraft] = useState("");
   const navigate = useNavigate(); const config = registrationConfig[kind]; const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [keyword, setKeyword] = useState(""); const [status, setStatus] = useState<string>(); const [filterOpen, setFilterOpen] = useState(false);
   const query = useQuery<any>({ queryKey: ["operations", config.queryKey, { page, pageSize, keyword, status }], queryFn: () => config.query({ page, pageSize, keyword, status }), placeholderData: (prev) => prev });
   const filter = <div className="charter-filter-panel"><Typography.Text strong>Trạng thái</Typography.Text><Select size="small" allowClear value={status} style={{ width: "100%", marginTop: 6 }} options={Object.entries(REGISTRATION_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); setFilterOpen(false); }} /></div>;
-  return <main className="charter-page"><WorkflowPageHeader title={config.title} subtitle={config.subtitle} action={<Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => navigate("/operations/charter-orders")}>Chọn từ đơn thuê tàu</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã đơn hoặc đơn vị" style={{ width: 340 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><FilterButton count={Number(Boolean(status))} open={filterOpen} onOpenChange={setFilterOpen} content={filter} /></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {REGISTRATION_STATUS_LABELS[status as keyof typeof REGISTRATION_STATUS_LABELS]}</Tag> : null}</div><div className="charter-table"><Table<any> size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.charterOrderId}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
-    { title: "Đơn thuê tàu", render: (_, row) => row.charterOrder?.charterOrderNo || "-", width: 170 }, { title: "Đơn vị", render: (_, row) => row[config.company]?.name || "-" }, ...(config.document ? [{ title: kind === "insurance" ? "Số đơn bảo hiểm" : "Số chứng thư", dataIndex: config.document, width: 180, render: (value: any) => value || "-" }] : []), { title: config.amountLabel, dataIndex: config.amount, width: 150, align: "right" as const, render: numberLabel }, { title: "Ngày đăng ký", dataIndex: kind === "insurance" ? "policyDate" : "registeredDate", width: 120, render: dateLabel }, { title: "File", width: 80, render: (_, row) => row.fileUrl ? <Typography.Link href={row.fileUrl} target="_blank" onClick={(event) => event.stopPropagation()}>Xem</Typography.Link> : "-" }, { title: "Trạng thái", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={REGISTRATION_STATUS_LABELS} /> },
+  if (mobile) return <main className="charter-page">
+    <MobileActiveFilters items={[
+      keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setPage(1); } } : null,
+      status ? { key: "status", label: `Trạng thái: ${REGISTRATION_STATUS_LABELS[status as keyof typeof REGISTRATION_STATUS_LABELS] ?? status}`, onClear: () => { setStatus(undefined); setPage(1); } } : null,
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được danh sách đăng ký." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? query.data.items?.length ? <MobileList>{query.data.items.map((row: any) => <MobileListItem key={row.id}
+      title={row.charterOrder?.charterOrderNo || "Đơn thuê tàu"} status={<WorkflowStatusTag status={row.status} labels={REGISTRATION_STATUS_LABELS} />}
+      description={<><span>{row[config.company]?.name || "Chưa có đơn vị"}</span><span>{dateLabel(row[kind === "insurance" ? "policyDate" : "registeredDate"])}</span></>}
+      moreLabel={`Thông tin ${row.charterOrder?.charterOrderNo || "đăng ký"}`} details={<Space direction="vertical"><Button size="small" onClick={() => navigate(`/operations/charter-orders/${row.charterOrderId}`)}>Xem đơn thuê tàu</Button>{row.fileUrl && <Typography.Link href={row.fileUrl} target="_blank">Xem file</Typography.Link>}</Space>}>
+      <MobileListValues items={[...(config.document ? [{ label: kind === "insurance" ? "Số đơn bảo hiểm" : "Số chứng thư", value: row[config.document] || "—" }] : []), { label: config.amountLabel, value: numberLabel(row[config.amount]) }]} />
+    </MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có đăng ký" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Tìm đăng ký", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm đăng ký" allowClear value={searchDraft} placeholder="Mã đơn hoặc đơn vị" onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); setActiveTool(null); }} /> },
+      { key: "filter", label: "Lọc trạng thái", icon: <FilterOutlined />, active: Boolean(status), content: <Select size="small" aria-label="Trạng thái" allowClear value={status} placeholder="Tất cả trạng thái" style={{ width: "100%" }} options={Object.entries(REGISTRATION_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); setActiveTool(null); }} /> },
+    ]} actions={<><RefreshButton loading={query.isFetching} onClick={() => query.refetch()} /><Button size="small" type="text" aria-label="Chọn từ đơn thuê tàu" icon={<SafetyCertificateOutlined />} onClick={() => navigate("/operations/charter-orders")} /></>}
+      summary={mobileListSummary(query, query.data?.total ?? 0, Boolean(keyword || status))}
+      pagination={(query.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={query.data?.total ?? 0} disabled={query.isFetching} onChange={setPage} /> : null} />
+  </main>;
+  return <main className="charter-page"><WorkflowPageHeader title={config.title} subtitle={config.subtitle} action={<Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => navigate("/operations/charter-orders")}>Chọn từ đơn thuê tàu</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã đơn hoặc đơn vị" style={{ width: 340 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><FilterButton count={Number(Boolean(status))} open={filterOpen} onOpenChange={setFilterOpen} content={filter} /></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {REGISTRATION_STATUS_LABELS[status as keyof typeof REGISTRATION_STATUS_LABELS]}</Tag> : null}</div><div className="charter-table"><CommonTable<any> tableKey={`operations:${config.queryKey}`} columnTools={{ status: charterStatusTool(status, REGISTRATION_STATUS_LABELS, (value) => { setStatus(value); setPage(1); }) }} size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.charterOrderId}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
+    { title: "Đơn thuê tàu", render: (_, row) => row.charterOrder?.charterOrderNo || "-", width: 170 }, { title: "Đơn vị", render: (_, row) => row[config.company]?.name || "-" }, ...(config.document ? [{ title: kind === "insurance" ? "Số đơn bảo hiểm" : "Số chứng thư", dataIndex: config.document, width: 180, render: (value: any) => value || "-" }] : []), { title: config.amountLabel, dataIndex: config.amount, width: 150, align: "right" as const, render: numberLabel }, { title: "Ngày đăng ký", dataIndex: kind === "insurance" ? "policyDate" : "registeredDate", width: 120, render: dateLabel }, { title: "File", width: 80, render: (_, row) => row.fileUrl ? <Typography.Link href={row.fileUrl} target="_blank" onClick={(event) => event.stopPropagation()}>Xem</Typography.Link> : "-" }, { title: "Trạng thái", key: "status", width: 120, render: (_, row) => <WorkflowStatusTag status={row.status} labels={REGISTRATION_STATUS_LABELS} /> },
   ]} /></div></main>;
 };
 

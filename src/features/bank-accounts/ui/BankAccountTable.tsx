@@ -1,5 +1,6 @@
 import React from "react";
-import { Button, Space, Switch, Table, Tag } from "antd";
+import { Button, Space, Switch, Tag } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import type { BankAccount } from "../types";
 
@@ -27,6 +28,7 @@ export default function BankAccountTable({
       title: "Ngân hàng",
       dataIndex: "bankName",
       key: "bankName",
+      width: 220,
       render: (v) => v || "-",
     },
     {
@@ -39,6 +41,7 @@ export default function BankAccountTable({
       title: "Tên tài khoản",
       dataIndex: "accountName",
       key: "accountName",
+      width: 220,
       render: (v) => v || "-",
     },
     {
@@ -68,14 +71,15 @@ export default function BankAccountTable({
           <Button size="small" onClick={() => onEdit(row)}>
             Sửa
           </Button>
-          <Switch checked={row.isActive} onChange={() => onToggleActive(row)} />
+          <Switch size="small" aria-label={`Hoạt động tài khoản ${row.accountNo}`} checked={row.isActive} onChange={() => onToggleActive(row)} />
         </Space>
       ),
     },
   ];
 
   return (
-    <Table
+    <CommonTable<BankAccount>
+      tableKey="bank-accounts"
       className="data-grid"
       size="small"
       bordered

@@ -70,6 +70,7 @@ export const useActivePurchaseContract = (
     queryFn: () => PurchasesApi.validateContract(supplierCustomerId!, orderDate!),
     enabled: Boolean(supplierCustomerId && orderDate),
     retry: false,
+    meta: { errorTitle: "Chưa kiểm tra được hợp đồng nhà cung cấp" },
   });
 
 export const useApprovePurchaseOrder = () => {

@@ -36,6 +36,9 @@ import SalesOrderDetailPage from "../features/sales/page/SalesOrderDetailPage";
 import SalesApprovalsPage from "../features/sales/page/SalesApprovalsPage";
 import SalesWithdrawalsPage from "../features/sales/page/SalesWithdrawalsPage";
 import CustomerStockPage from "../features/sales/page/CustomerStockPage";
+import ConsignmentStatementsPage from "../features/sales/page/ConsignmentStatementsPage";
+import SalesInvoiceRegisterPage from "../features/sales/page/SalesInvoiceRegisterPage";
+import SalesQuotasPage from "../features/sales/page/SalesQuotasPage";
 import SalesDeliveriesPage from "../features/sales/page/SalesDeliveriesPage";
 import InvoiceChangeReviewPage from "../features/sales/page/InvoiceChangeReviewPage";
 import SalesInvoicesPage from "../features/sales/page/SalesInvoicesPage";
@@ -95,6 +98,7 @@ import WarehouseDashboardPage from "../features/operations/WarehouseDashboardPag
 import PriceDiscountPage from "../features/operations/PriceDiscountPage";
 import InventoryReceiptsPage from "../features/inventory-receipts/page/InventoryReceiptsPage";
 import StockCardPage from "../features/inventory-receipts/page/StockCardPage";
+import DailyStockReportPage from "../features/operations/DailyStockReportPage";
 import {
   ShipCharterOrderDetailPage,
   ShipCharterOrderFormPage,
@@ -143,7 +147,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "/purchase-orders/:id",
-                element: <RetailPurchaseDetailPage />,
+                element: <RouteGuard need={PERMS.PURCHASES_VIEW}><RetailPurchaseDetailPage /></RouteGuard>,
               },
             ],
             // element: <PurchaseOrdersPage />,
@@ -250,6 +254,27 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/sales/quotas",
+            element: (
+              <RouteGuard need={PERMS.SALES_VIEW}>
+                <SalesQuotasPage />
+              </RouteGuard>
+            ),
+          },
+          {
+            path: "/sales/invoice-register",
+            element: (
+              <RouteGuard
+                need={(ctx) =>
+                  ctx.permissions.has(PERMS.SALES_INVOICE_VIEW) ||
+                  ctx.permissions.has(PERMS.SALES_INVOICE_ISSUE)
+                }
+              >
+                <SalesInvoiceRegisterPage />
+              </RouteGuard>
+            ),
+          },
+          {
             path: "/sales/reports",
             element: (
               <RouteGuard need={PERMS.SALES_PROFITABILITY_VIEW}>
@@ -308,68 +333,76 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/sales/consignment-statements",
+            element: (
+              <RouteGuard need={PERMS.SALES_VIEW}>
+                <ConsignmentStatementsPage />
+              </RouteGuard>
+            ),
+          },
+          {
             path: "/commercial-purchases/lots",
-            element: <CommercialLotPurchasesPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><CommercialLotPurchasesPage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/lots/create",
-            element: <CommercialLotPurchaseCreatePage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><CommercialLotPurchaseCreatePage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/lots/:id/edit",
-            element: <CommercialLotPurchaseCreatePage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><CommercialLotPurchaseCreatePage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/lots/:id",
-            element: <CommercialLotPurchaseDetailPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><CommercialLotPurchaseDetailPage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/retail",
-            element: <PurchaseOrdersPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><PurchaseOrdersPage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/retail/create",
-            element: <RetailPurchaseCreatePage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><RetailPurchaseCreatePage /></RouteGuard>,
           },
           {
             path: "/commercial-purchases/retail/:id/edit",
-            element: <RetailPurchaseCreatePage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><RetailPurchaseCreatePage /></RouteGuard>,
           },
           {
             path: "/purchase/platts-prices",
-            element: <PlattsPricesPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><PlattsPricesPage /></RouteGuard>,
           },
           {
             path: "/purchase/vcb-rates",
-            element: <VcbRatesPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><VcbRatesPage /></RouteGuard>,
           },
           {
             path: "/purchase/environment-taxes",
-            element: <EnvironmentTaxesPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><EnvironmentTaxesPage /></RouteGuard>,
           },
           {
             path: "/purchase/tax-rates",
-            element: <TaxRatesPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><TaxRatesPage /></RouteGuard>,
           },
           {
             path: "/purchase-terms",
-            element: <TermPurchaseOrdersPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><TermPurchaseOrdersPage /></RouteGuard>,
           },
           {
             path: "/purchase-terms/:id",
-            element: <TermPurchaseOrderDetailPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><TermPurchaseOrderDetailPage /></RouteGuard>,
           },
           {
             path: "/purchase-terms/create",
-            element: <TermPurchaseOrderCreatePage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><TermPurchaseOrderCreatePage /></RouteGuard>,
           },
           {
             path: "/purchase-invoices/create",
-            element: <PurchaseInvoiceUpsertPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><PurchaseInvoiceUpsertPage /></RouteGuard>,
           },
           {
             path: "/purchase-invoices/:id",
-            element: <PurchaseInvoiceDetailPage />,
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><PurchaseInvoiceDetailPage /></RouteGuard>,
           },
           { path: "inventory", element: <InventoryAvailabilityPage /> },
           {
@@ -417,6 +450,7 @@ export const router = createBrowserRouter([
           { path: "operations/inventory-availability", element: <InventoryAvailabilityPage /> },
           { path: "operations/inventory-receipts", element: <InventoryReceiptsPage /> },
           { path: "operations/stock-card", element: <StockCardPage /> },
+          { path: "operations/daily-stock-report", element: <DailyStockReportPage /> },
           { path: "operations/inventory-accounting", element: <InventoryAccountingPage /> },
           {
             path: "operations/daily-stock-reconciliation",
@@ -458,43 +492,43 @@ export const router = createBrowserRouter([
           },
           {
             path: "/banking",
-            element: <BankingDashboardPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingDashboardPage /></RouteGuard>,
           },
           {
             path: "/banking/payment-approvals",
-            element: <BankingPaymentsPage />,
+            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.BANKING_VIEW) || ctx.permissions.has(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE)}><BankingPaymentsPage /></RouteGuard>,
           },
           {
             path: "/banking/receipts",
-            element: <BankingReceiptsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReceiptsPage /></RouteGuard>,
           },
           {
             path: "/banking/payments",
-            element: <BankingPaymentsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingPaymentsPage /></RouteGuard>,
           },
           {
             path: "/banking/statements",
-            element: <BankingStatementsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingStatementsPage /></RouteGuard>,
           },
           {
             path: "/banking/term-batches",
-            element: <BankingPaymentsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingPaymentsPage /></RouteGuard>,
           },
           {
             path: "/banking/reports",
-            element: <BankingReportsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReportsPage /></RouteGuard>,
           },
           {
             path: "/bank-accounts",
-            element: <BankAccountsPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankAccountsPage /></RouteGuard>,
           },
           {
             path: "/bank-import-templates",
-            element: <BankImportTemplatesPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankImportTemplatesPage /></RouteGuard>,
           },
           {
             path: "/bank-purposes",
-            element: <BankPurposesPage />,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankPurposesPage /></RouteGuard>,
           },
           { path: "employees", element: <UsersList /> },
           { path: "employees/:id", element: <UserDetail /> },

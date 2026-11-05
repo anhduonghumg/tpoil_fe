@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Button, Col, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Upload } from "antd";
+import { Alert, Button, Col, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Pagination, Row, Select, Space, Table, Upload } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { CloseOutlined, EditOutlined, EyeOutlined, MoreOutlined, PrinterOutlined, StopOutlined, UploadOutlined } from "@ant-design/icons";
+import { CloseOutlined, EditOutlined, EyeOutlined, FilterOutlined, MoreOutlined, PrinterOutlined, SearchOutlined, StopOutlined, UploadOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { bankingKeys, useBankAccountsOptions, usePaymentPlanAction, usePaymentPlanRequests } from "../hooks";
 import { useRecordCommercialLotPayment } from "../../commercial-lots/hooks";
 import type { PaymentPlanLine, PaymentPlanRequest } from "../types";
 import { uploadFile } from "../../../shared/api/uploads";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import "../../../shared/ui/data-grid.css";
 import { COMMERCIAL_REQUEST_STATUS, dateText, formatMoney, stack, statusTag } from "../lib/format";
 import { PaymentPlanDrawer, type PaymentPlanDrawerMode } from "./PaymentPlanDrawer";
@@ -33,6 +36,9 @@ const lineLabel = (line: PaymentPlanLine, index: number) =>
   `Đợt ${index + 1} · ${dateText(line.plannedDate)} · còn ${formatMoney(line.remainingAmount)} đ · ${line.bankAccount ? `${line.bankAccount.bankCode} ${line.bankAccount.accountNo}` : ""} · ${line.method === "DISBURSEMENT" ? "Giải ngân" : "Chuyển khoản"}`;
 
 export function CommercialPaymentRequestsPanel({ view = "payment", toolbarLeft }: { view?: "approval" | "payment"; toolbarLeft?: React.ReactNode }) {
+  const mobile = useIsMobile();
+  const [mobilePage, setMobilePage] = useState(1);
+  const [activeTool, setActiveTool] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const requestsQuery = usePaymentPlanRequests();
   const bankAccountsQuery = useBankAccountsOptions();
@@ -186,14 +192,34 @@ export function CommercialPaymentRequestsPanel({ view = "payment", toolbarLeft }
 
   return (
     <>
-      <div className="table-filter-toolbar">
+      {mobile ? <div>{toolbarLeft}</div> : <div className="table-filter-toolbar">
         <div className="table-filter-toolbar-left">
           {toolbarLeft}
           <Input.Search size="small" allowClear value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="Số đề nghị, đơn hàng, NCC, hóa đơn" className="page-shell-search" />
           {statusOptions.length > 1 ? <Select size="small" allowClear value={statusFilter} onChange={setStatusFilter} placeholder="Trạng thái" style={{ width: 170 }} options={statusOptions} /> : null}
         </div>
-      </div>
-      <Table<PaymentPlanRequest>
+      </div>}
+      {requestsQuery.isError && <Alert type="error" showIcon message="Không tải được đề nghị thanh toán" />}
+      {mobile ? <>
+        <MobileActiveFilters items={[
+          keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setMobilePage(1); } } : null,
+          statusFilter ? { key: "status", label: statusOptions.find((item) => item.value === statusFilter)?.label ?? statusFilter, onClear: () => { setStatusFilter(undefined); setMobilePage(1); } } : null,
+        ]} />
+        {requestsQuery.data && (rows.length ? <MobileList>{rows.slice((mobilePage - 1) * 20, mobilePage * 20).map((row) => {
+          const action = columns.find((column) => column.key === "actions") as any;
+          return <MobileListItem key={row.id} title={row.purchaseOrder.orderNo} status={statusTag(COMMERCIAL_REQUEST_STATUS, row.status)}
+            description={<><span>{row.purchaseOrder.supplier.name}</span><span>{row.requestNo} · {dateText(row.requestDate)}</span></>}
+            moreLabel={`Thao tác ${row.requestNo}`} detailsTitle={row.requestNo} details={<Space direction="vertical">{action?.render?.(undefined, row, 0)}
+              {row.payments.map((payment: any) => <div key={payment.id}><span>{dateText(payment.paidAt)} · {formatMoney(payment.amountVnd)} đ </span>{payment.proofFileUrl && <a href={payment.proofFileUrl} target="_blank" rel="noreferrer">Chứng từ</a>}{view === "payment" && <Button size="small" type="link" danger onClick={() => setUndo({ title: "Xóa lần chi ghi nhận sai", description: `Xóa lần chi ${formatMoney(payment.amountVnd)} đ ngày ${dateText(payment.paidAt)}. Công nợ phải trả của hóa đơn được hoàn lại và đợt quay về chưa chi. Lần chi đang ghép sao kê thì phải gỡ ghép trước.`, okText: "Xóa lần chi", successText: "Đã xóa lần chi và hoàn lại công nợ", route: "commercialPayments.removePayment", params: { id: row.purchaseOrderId, requestId: row.id, paymentId: payment.id } })}>Xóa</Button>}</div>)}
+            </Space>}><MobileListValues items={[{ label: "Còn phải trả", value: `${formatMoney(row.remainingAmount)} đ` }, { label: "Đã trả", value: `${formatMoney(row.paidAmount)} đ` }, { label: "Hóa đơn", value: row.supplierInvoice?.invoiceNo || "Đơn TE" }]} /></MobileListItem>;
+        })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có đề nghị cần xử lý" />)}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+          { key: "search", label: "Tìm đề nghị", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm đề nghị" allowClear value={keyword} onChange={(event) => { setKeyword(event.target.value); setMobilePage(1); }} onSearch={() => setActiveTool(null)} /> },
+          { key: "filter", label: "Lọc trạng thái", icon: <FilterOutlined />, active: Boolean(statusFilter), content: <Select size="small" aria-label="Trạng thái" allowClear placeholder="Tất cả trạng thái" value={statusFilter} style={{ width: "100%" }} options={statusOptions} onChange={(value) => { setStatusFilter(value); setMobilePage(1); setActiveTool(null); }} /> },
+        ]} summary={mobileListSummary(requestsQuery, rows.length, Boolean(keyword || statusFilter))}
+          pagination={rows.length > 20 ? <Pagination size="small" simple current={mobilePage} pageSize={20} total={rows.length} onChange={setMobilePage} /> : null} />
+      </> : <CommonTable<PaymentPlanRequest>
+        tableKey={`banking-commercial-payment:${view}`}
         className="data-grid"
         rowKey="id" size="small" loading={requestsQuery.isLoading} columns={columns} dataSource={rows} scroll={{ x: 1100 }}
         expandable={{
@@ -240,7 +266,7 @@ export function CommercialPaymentRequestsPanel({ view = "payment", toolbarLeft }
         }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={view === "approval" ? "Không có đề nghị mua hàng chờ phê duyệt" : "Không có đề nghị mua hàng cần xử lý"} /> }}
         pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
-      />
+      />}
 
       <UndoReasonModal request={undo} onClose={() => setUndo(null)} />
 
@@ -326,7 +352,7 @@ export function CommercialPaymentRequestsPanel({ view = "payment", toolbarLeft }
           <Form.Item name="proofFileUrl" hidden rules={isDirectDisbursement ? [{ required: true, message: "Tải giấy báo giải ngân" }] : []}><Input /></Form.Item>
           <Form.Item name="proofFileName" hidden><Input /></Form.Item>
           <Form.Item label={isDirectDisbursement ? "Giấy báo giải ngân *" : "UNC hoặc giấy báo nợ"}>
-            <Upload maxCount={1} beforeUpload={async (file) => { try { const url = await uploadFile(file, `commercial-lot-payments/${paymentRequest?.requestNo ?? "payment"}`, file.name); paymentForm.setFieldsValue({ proofFileUrl: url, proofFileName: file.name }); notify.success(isDirectDisbursement ? "Đã tải giấy báo giải ngân" : "Đã tải chứng từ thanh toán"); } catch (error: any) { notify.error(error?.message || "Không tải được chứng từ"); } return false; }}>
+            <Upload maxCount={1} beforeUpload={async (file) => { try { const url = await uploadFile(file, `commercial-lot-payments/${paymentRequest?.requestNo ?? "payment"}`, file.name); paymentForm.setFieldsValue({ proofFileUrl: url, proofFileName: file.name }); notify.success(isDirectDisbursement ? "Đã tải giấy báo giải ngân" : "Đã tải chứng từ thanh toán"); } catch (error: any) { notifyApiError(error, "Không tải được chứng từ"); } return false; }}>
               <Button size="small" icon={<UploadOutlined />}>Tải chứng từ</Button>
             </Upload>
           </Form.Item>

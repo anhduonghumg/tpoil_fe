@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { Alert, Button, DatePicker, Drawer, Empty, Select, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DownloadOutlined } from "@ant-design/icons";
+import { DownloadOutlined, FilterOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
 import { Link } from "react-router-dom";
@@ -32,6 +35,8 @@ function staleness(lastTransactionDate: string | null, asOf: string) {
 }
 
 export function BankCashPositionPanel() {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf("month"), dayjs().endOf("day")]);
   const [upcomingDays, setUpcomingDays] = useState(7);
   const [bankFilter, setBankFilter] = useState<string>();
@@ -166,7 +171,7 @@ export function BankCashPositionPanel() {
         })}
       </div>
 
-      <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
+      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
         <div className="table-filter-toolbar-left">
           <RangePicker
             size="small"
@@ -187,9 +192,30 @@ export function BankCashPositionPanel() {
         <div className="table-filter-toolbar-right">
           <Button size="small" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!data?.accounts.length}>Xuất Excel</Button>
         </div>
-      </div>
+      </div>}
 
-      <Table<CashAccountRow>
+      {query.isError && <Alert type="error" showIcon message="Không tải được số dư ngân hàng" />}
+      {mobile ? <>
+        <MobileActiveFilters items={[
+          { key: "range", label: `Kỳ: ${range[0].format("DD/MM/YYYY")} – ${range[1].format("DD/MM/YYYY")}`, onClear: () => setRange([dayjs().startOf("month"), dayjs().endOf("day")]) },
+          upcomingDays !== 7 ? { key: "days", label: `Sắp chi ${upcomingDays} ngày`, onClear: () => setUpcomingDays(7) } : null,
+          bankFilter ? { key: "bank", label: `Ngân hàng: ${bankFilter}`, onClear: () => setBankFilter(undefined) } : null,
+        ]} />
+        {data ? accounts.length ? <MobileList>{accounts.map((row) => <MobileListItem key={row.bankAccountId}
+          title={`${row.bankCode} · ${row.accountNo}`} description={<><span>{row.hasOpening ? row.accountName || "—" : "Chưa có số dư đầu kỳ"}</span><span>{staleness(row.lastTransactionDate, data.asOf).text}</span></>}
+          moreLabel={`Sổ tài khoản ${row.accountNo}`} detailsTitle={row.accountNo} details={<Button size="small" onClick={() => setLedgerAccount(row)}>Xem sổ chi tiết</Button>}>
+          <MobileListValues items={[{ label: "Hiện có", value: `${formatMoney(row.current)} đ` }, { label: "Còn lại dự kiến", value: `${formatMoney(row.projected)} đ` }, { label: "Tiền vào", value: `${formatMoney(row.periodIncoming)} đ` }, { label: "Tiền ra", value: `${formatMoney(row.periodOutgoing)} đ` }, { label: "Sắp chi", value: `${formatMoney(row.upcomingTransfer)} đ` }, { label: "Chưa đối soát", value: row.pendingReconciliation }]} />
+        </MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tài khoản ngân hàng nào đang dùng" /> : null}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[{ key: "filter", label: "Lọc báo cáo", icon: <FilterOutlined />, active: Boolean(bankFilter) || upcomingDays !== 7, content: <div>
+          <RangePicker size="small" allowClear={false} format="DD/MM/YYYY" value={range} onChange={(value) => { if (value?.[0] && value?.[1]) setRange([value[0], value[1]]); }} />
+          <Select size="small" aria-label="Số ngày sắp chi" value={upcomingDays} onChange={setUpcomingDays} options={UPCOMING_OPTIONS} style={{ width: "100%", marginTop: 8 }} />
+          <Select size="small" aria-label="Ngân hàng" allowClear placeholder="Tất cả ngân hàng" value={bankFilter} onChange={setBankFilter} options={(data?.banks ?? []).map((bank) => ({ value: bank.bankCode, label: bank.bankCode }))} style={{ width: "100%", marginTop: 8 }} />
+          <Button size="small" type="primary" onClick={() => setActiveTool(null)} style={{ marginTop: 8 }}>Đóng</Button>
+        </div> }]}
+          actions={<Button size="small" type="text" aria-label="Xuất Excel" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!data?.accounts.length} />}
+          summary={mobileListSummary(query, accounts.length, Boolean(bankFilter))} />
+      </> : <CommonTable<CashAccountRow>
+        tableKey="banking-cash-position"
         className="data-grid"
         size="small"
         rowKey="bankAccountId"
@@ -214,7 +240,7 @@ export function BankCashPositionPanel() {
             </Table.Summary.Row>
           ) : null
         }
-      />
+      />}
 
       <CashLedgerDrawer account={ledgerAccount} period={period} onClose={() => setLedgerAccount(null)} />
     </>

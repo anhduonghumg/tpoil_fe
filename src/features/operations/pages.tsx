@@ -795,6 +795,9 @@ type MatrixMetric =
   | "total"
   | "actual"
   | "sellable"
+  | "issuable"
+  | "consigned"
+  | "awaitingRelease"
   | "held"
   | "expected"
   | "exportable"
@@ -857,6 +860,9 @@ function releaseQtyOf(row: any, code: "TP" | "NCC" | "UNCLASSIFIED") {
 function metricValue(row: any, metric: MatrixMetric) {
   if (metric === "actual") return numberOf(row.actualQty);
   if (metric === "sellable") return numberOf(row.sellableQty);
+  if (metric === "issuable") return numberOf(row.issuableQty);
+  if (metric === "consigned") return numberOf(row.customerConsignedQty);
+  if (metric === "awaitingRelease") return numberOf(row.awaitingIssueReleaseQty);
   if (metric === "held") return numberOf(row.heldQty);
   if (metric === "expected") return numberOf(row.expectedQty);
   if (metric === "total") {
@@ -1151,6 +1157,9 @@ function businessMatrixMetric(report: string): MatrixMetric {
   if (report === "quantity") return "accountingQty";
   if (report === "value") return "accountingValue";
   if (report === "sellable") return "sellable";
+  if (report === "issuable") return "issuable";
+  if (report === "consigned") return "consigned";
+  if (report === "awaitingRelease") return "awaitingRelease";
   if (report === "held") return "held";
   if (report === "expected") return "expected";
   return "actual";
@@ -1160,8 +1169,11 @@ const inventoryReportLabels: Record<string, string> = {
   quantity: "Ma trận tồn kế toán theo số lượng",
   value: "Ma trận tồn kế toán theo giá trị",
   actual: "Ma trận tồn thực tế",
-  sellable: "Ma trận tồn có thể bán",
-  held: "Ma trận tồn đang giữ/khóa",
+  sellable: "Ma trận tồn được bán",
+  issuable: "Ma trận tồn được xuất",
+  consigned: "Ma trận hàng khách gửi",
+  awaitingRelease: "Ma trận hàng chờ mở xuất",
+  held: "Ma trận tồn không được bán",
   expected: "Ma trận hàng dự kiến",
   detail: "Chi tiết tồn kho",
 };
@@ -1221,8 +1233,14 @@ async function exportInventoryToExcel(
         "Mặt hàng",
         "Mã rút",
         "Tồn thực tế",
-        "Có thể bán",
-        "Đang giữ/khóa",
+        "Khả dụng",
+        "Chờ mở xuất",
+        "Đã giữ cho đơn",
+        "Hàng khách gửi",
+        "Bị khóa",
+        "Được bán",
+        "Được xuất",
+        "Nợ khách chờ bù",
         "Hàng dự kiến",
       ];
       sheet.mergeCells(1, 1, 1, headers.length);
@@ -1255,8 +1273,14 @@ async function exportInventoryToExcel(
           item.product?.code ?? item.product?.name ?? "Chưa xác định",
           releaseCodeLabel(item),
           numberOf(item.actualQty),
+          numberOf(item.availableQty),
+          numberOf(item.awaitingIssueReleaseQty),
+          numberOf(item.reservedOrderQty),
+          numberOf(item.customerConsignedQty),
+          numberOf(item.blockedQty),
           numberOf(item.sellableQty),
-          numberOf(item.heldQty),
+          numberOf(item.issuableQty),
+          numberOf(item.awaitingBackfillQty),
           numberOf(item.expectedQty),
         ]);
         row.eachCell((cell, index) => {
@@ -1266,10 +1290,10 @@ async function exportInventoryToExcel(
             horizontal: index >= 6 ? "right" : "left",
           };
         });
-        for (let column = 6; column <= 9; column += 1)
+        for (let column = 6; column <= 15; column += 1)
           row.getCell(column).numFmt = "#,##0";
       });
-      [20, 22, 20, 24, 12, 16, 16, 16, 16].forEach((width, index) => {
+      [20, 22, 20, 24, 12, 14, 14, 14, 14, 14, 12, 14, 14, 14, 14].forEach((width, index) => {
         sheet.getColumn(index + 1).width = width;
       });
     } else {
@@ -1943,7 +1967,7 @@ const BusinessInventoryMatrix: React.FC<{
       <InventoryDetailTable
         rows={rows}
         loading={loading}
-        scrollX={1100}
+        scrollX={1500}
         columns={[
           {
             title: "Nguồn",
@@ -1962,26 +1986,59 @@ const BusinessInventoryMatrix: React.FC<{
           },
           { title: "Sản phẩm", render: (_: any, x: any) => x.product?.name },
           {
+            // Tồn thực = khả dụng + chờ mở xuất + đã giữ cho đơn + hàng khách gửi + bị khóa.
             title: "Tồn thực tế",
             align: "right",
             render: (_: any, x: any) => n(x.actualQty),
           },
           {
-            title: "Có thể bán",
+            title: <Tooltip title="Bán được, xuất được">Khả dụng</Tooltip>,
             align: "right",
-            render: (_: any, x: any) => n(x.sellableQty),
+            render: (_: any, x: any) => n(x.availableQty),
           },
           {
-            // Lượng các đơn bán đang chờ bù tại kho này; tồn bán được ưu tiên bù cho chúng.
+            title: <Tooltip title="Bán được, chưa xuất được — chờ quản lý kho mở xuất (hoặc chờ HĐ NCC với hàng mua thường)">Chờ mở xuất</Tooltip>,
+            align: "right",
+            render: (_: any, x: any) => (numberOf(x.awaitingIssueReleaseQty) > 0 ? n(x.awaitingIssueReleaseQty) : "—"),
+          },
+          {
+            title: <Tooltip title="Đơn đã duyệt, chờ xuất kho — không bán cho đơn khác">Đã giữ cho đơn</Tooltip>,
+            align: "right",
+            render: (_: any, x: any) =>
+              numberOf(x.reservedOrderAwaitingReleaseQty) > 0 ? (
+                <Tooltip title={`Trong đó ${n(x.reservedOrderAwaitingReleaseQty)} nằm trên hàng chờ mở xuất, chưa xuất được`}>
+                  {n(x.reservedOrderQty)}*
+                </Tooltip>
+              ) : (
+                n(x.reservedOrderQty)
+              ),
+          },
+          {
+            title: <Tooltip title="Đơn lô khách chưa rút — không bán, không xuất cho đơn khác (trừ khi được duyệt bán vượt)">Hàng khách gửi</Tooltip>,
+            align: "right",
+            render: (_: any, x: any) => n(x.customerConsignedQty),
+          },
+          {
+            title: "Bị khóa",
+            align: "right",
+            render: (_: any, x: any) => (numberOf(x.blockedQty) > 0 ? n(x.blockedQty) : "—"),
+          },
+          {
+            title: <Tooltip title="Khả dụng + chờ mở xuất">Được bán</Tooltip>,
+            align: "right",
+            render: (_: any, x: any) => <strong>{n(x.sellableQty)}</strong>,
+          },
+          {
+            title: <Tooltip title="Khả dụng + đã giữ cho đơn trên hàng đã mở xuất">Được xuất</Tooltip>,
+            align: "right",
+            render: (_: any, x: any) => <strong>{n(x.issuableQty)}</strong>,
+          },
+          {
+            // Hàng khách gửi đã cho mượn (bán vượt) mà chưa bù — nằm ngoài bồn, không cộng vào tồn thực.
             // Con số của cả kho × mặt hàng, hiện ở dòng lô cũ nhất.
-            title: "Chờ bù đơn bán",
+            title: <Tooltip title="Hàng khách gửi đã cho mượn (bán vượt), chưa có hàng bù">Nợ khách chờ bù</Tooltip>,
             align: "right",
             render: (_: any, x: any) => (Number(x.awaitingBackfillQty ?? 0) > 0 ? n(x.awaitingBackfillQty) : "—"),
-          },
-          {
-            title: "Đang giữ/khóa",
-            align: "right",
-            render: (_: any, x: any) => n(x.heldQty),
           },
           {
             title: "Hàng dự kiến",
@@ -2104,10 +2161,12 @@ export const InventoryAvailabilityPage: React.FC<MatrixTabProps> = ({ embedded }
         axis={axis}
         onAxisChange={setAxis}
         reportOptions={[
-          { value: "actual", label: "Ma trận tồn thực tế" },
-          { value: "sellable", label: "Ma trận tồn có thể bán" },
-          { value: "held", label: "Ma trận đang giữ/khóa" },
-          { value: "expected", label: "Ma trận hàng dự kiến" },
+          { value: "actual", label: "Tồn thực tế" },
+          { value: "sellable", label: "Tồn được bán" },
+          { value: "issuable", label: "Tồn được xuất" },
+          { value: "consigned", label: "Hàng khách gửi" },
+          { value: "awaitingRelease", label: "Hàng chờ mở xuất" },
+          { value: "expected", label: "Hàng dự kiến" },
           { value: "detail", label: "Chi tiết theo dòng" },
         ]}
       />
@@ -2155,7 +2214,7 @@ export const CustomerHeldInventoryPage: React.FC<MatrixTabProps> = ({ embedded }
       setExporting(true);
       const exported = await exportInventoryToExcel(filters.filteredRows, "held", {
         fileName: "ton-giu-theo-khach-hang",
-        title: "Ma trận tồn đang giữ cho khách",
+        title: "Ma trận hàng khách gửi",
         axis,
         partyLabel: "Khách hàng",
       });
@@ -2168,7 +2227,7 @@ export const CustomerHeldInventoryPage: React.FC<MatrixTabProps> = ({ embedded }
   };
   return (
     <>
-      {embedded ? null : <PageTitle title="Tồn đang giữ theo khách hàng" />}
+      {embedded ? null : <PageTitle title="Hàng khách gửi theo khách hàng" />}
       <MatrixFilterBar
         report="held"
         onReportChange={() => undefined}
@@ -2180,7 +2239,7 @@ export const CustomerHeldInventoryPage: React.FC<MatrixTabProps> = ({ embedded }
         onAxisChange={setAxis}
         partyAxisLabel="Khách hàng"
         reportOptions={[
-          { value: "held", label: "Ma trận tồn đang giữ cho khách" },
+          { value: "held", label: "Hàng khách gửi" },
         ]}
       />
       {!query.isLoading && filters.filteredRows.length === 0 ? (
@@ -2230,8 +2289,8 @@ export const InventoryAccountingPage: React.FC<MatrixTabProps> = ({ embedded }) 
         axis={axis}
         onAxisChange={setAxis}
         reportOptions={[
-          { value: "quantity", label: "Ma trận số lượng" },
-          { value: "value", label: "Ma trận giá trị" },
+          { value: "quantity", label: "Số lượng" },
+          { value: "value", label: "Giá trị" },
           { value: "detail", label: "Chi tiết theo dòng" },
         ]}
       />

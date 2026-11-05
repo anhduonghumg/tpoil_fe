@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Button, DatePicker, Select, Table, Tag } from "antd";
-import { ArrowDownOutlined, ArrowUpOutlined, ClockCircleOutlined, DownloadOutlined, SwapOutlined } from "@ant-design/icons";
+import { Alert, Button, DatePicker, Empty, Select, Table, Tag } from "antd";
+import { ArrowDownOutlined, ArrowUpOutlined, ClockCircleOutlined, DownloadOutlined, FilterOutlined, SwapOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
 import { useBankAccountsOptions, useBankTransactions } from "../hooks";
@@ -18,6 +21,8 @@ type AccountRow = { key: string; account: string; incoming: number; outgoing: nu
 
 /* embedded: nằm trong một tab của trang báo cáo, nên bỏ khung trang và tiêu đề riêng. */
 export function BankingReportPanel({ embedded = false }: { embedded?: boolean }) {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf("month"), dayjs().endOf("day")]);
   const [bankAccountId, setBankAccountId] = useState<string>();
   const accountsQuery = useBankAccountsOptions();
@@ -85,7 +90,7 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
           actions={exportButton}
         />
       )}
-      <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
+      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
         <div className="table-filter-toolbar-left">
           <RangePicker
             size="small"
@@ -111,7 +116,8 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
           />
         </div>
         {embedded ? <div className="table-filter-toolbar-right">{exportButton}</div> : null}
-      </div>
+      </div>}
+      {query.isError && <Alert type="error" showIcon message="Không tải được báo cáo dòng tiền" />}
       {total > rows.length ? (
         <Alert type="warning" showIcon message={`Kỳ này có ${total} giao dịch, báo cáo đang tính trên ${rows.length} giao dịch mới nhất. Thu hẹp khoảng ngày để số liệu đầy đủ.`} />
       ) : null}
@@ -123,7 +129,23 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
           { key: "pending", label: "Chưa đối soát", value: summary.pending, hint: `trên ${rows.length} giao dịch`, icon: <ClockCircleOutlined />, color: "#b7791f", warning: summary.pending > 0 },
         ]}
       />
-      <Table<AccountRow>
+      {mobile ? <>
+        <MobileActiveFilters items={[
+          { key: "range", label: `Kỳ: ${range[0].format("DD/MM/YYYY")} – ${range[1].format("DD/MM/YYYY")}`, onClear: () => setRange([dayjs().startOf("month"), dayjs().endOf("day")]) },
+          bankAccountId ? { key: "account", label: `Tài khoản: ${((accountsQuery.data ?? []) as any[]).find((item) => item.id === bankAccountId)?.accountNo ?? bankAccountId}`, onClear: () => setBankAccountId(undefined) } : null,
+        ]} />
+        {query.data ? byAccount.length ? <MobileList>{byAccount.map((row) => <MobileListItem key={row.key} title={row.account}
+          description={<span>{row.count} giao dịch · {row.pending} chưa đối soát</span>}>
+          <MobileListValues items={[{ label: "Tiền vào", value: `${formatMoney(row.incoming)} đ` }, { label: "Tiền ra", value: `${formatMoney(row.outgoing)} đ` }, { label: "Thuần", value: `${formatMoney(row.incoming - row.outgoing)} đ` }]} />
+        </MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có giao dịch trong kỳ" /> : null}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[{ key: "filter", label: "Lọc báo cáo", icon: <FilterOutlined />, active: Boolean(bankAccountId), content: <div>
+          <RangePicker size="small" allowClear={false} format="DD/MM/YYYY" value={range} onChange={(value) => { if (value?.[0] && value?.[1]) setRange([value[0], value[1]]); }} />
+          <Select size="small" aria-label="Tài khoản ngân hàng" allowClear placeholder="Tất cả tài khoản" value={bankAccountId} onChange={setBankAccountId} style={{ width: "100%", marginTop: 8 }} options={((accountsQuery.data ?? []) as any[]).map((item) => ({ value: item.id, label: accountText(item) }))} />
+          <Button size="small" type="primary" onClick={() => setActiveTool(null)} style={{ marginTop: 8 }}>Đóng</Button>
+        </div> }]} actions={<Button size="small" type="text" aria-label="Xuất Excel" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!rows.length} />}
+          summary={mobileListSummary(query, byAccount.length, Boolean(bankAccountId))} />
+      </> : <CommonTable<AccountRow>
+        tableKey="banking-cash-flow"
         className="data-grid"
         size="small"
         rowKey="key"
@@ -131,11 +153,11 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
         dataSource={byAccount}
         pagination={false}
         columns={[
-          { title: "Tài khoản", dataIndex: "account" },
+          { title: "Tài khoản", dataIndex: "account", width: 240 },
           { title: "Số GD", dataIndex: "count", align: "right", width: 90 },
           { title: "Tiền vào", dataIndex: "incoming", align: "right", width: 160, render: num },
           { title: "Tiền ra", dataIndex: "outgoing", align: "right", width: 160, render: num },
-          { title: "Thuần", align: "right", width: 160, render: (_value, row) => <span className="data-grid-num" style={{ color: row.incoming - row.outgoing < 0 ? "#c0392b" : undefined }}>{formatMoney(row.incoming - row.outgoing)}</span> },
+          { title: "Thuần", key: "net", align: "right", width: 160, render: (_value, row) => <span className="data-grid-num" style={{ color: row.incoming - row.outgoing < 0 ? "#c0392b" : undefined }}>{formatMoney(row.incoming - row.outgoing)}</span> },
           { title: "Chưa đối soát", dataIndex: "pending", align: "center", width: 120, render: (value) => <Tag color={value ? "orange" : "green"}>{value}</Tag> },
         ]}
         summary={() =>
@@ -150,7 +172,7 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
             </Table.Summary.Row>
           ) : null
         }
-      />
+      />}
     </Shell>
   );
 }

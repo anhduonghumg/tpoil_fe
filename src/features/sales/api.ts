@@ -19,6 +19,9 @@ import type {
   CreateWithdrawalPayload,
   CustomerBalance,
   CustomerStockResult,
+  ConsignmentStatementList,
+  SalesInvoiceRegisterQuery,
+  SalesInvoiceRegisterResult,
   DeliveryFifoSuggestion,
   DiscountAffectedOrders,
   DiscountBoard,
@@ -56,6 +59,8 @@ import type {
   SalesEntityAlias,
   SalesOrder,
   SalesOrderAdjustment,
+  CreateInvoiceCorrectionInput,
+  InvoiceCorrectionResult,
   AdjustmentInvoiceDraftResult,
   SalesWithdrawalPage,
   SalesOrderCheckResult,
@@ -143,6 +148,12 @@ export const SalesOrderAdjustmentsApi = {
     apiCall<ApiResponse<SalesOrderAdjustment>>("salesOrderAdjustments.create", {
       data: payload,
     }).then(unwrap<SalesOrderAdjustment>),
+
+  /** "Xử lý hóa đơn": lập HĐ điều chỉnh / thay thế; đổi tiền thì thành phiếu DCBH chờ duyệt. */
+  fromInvoice: (payload: CreateInvoiceCorrectionInput) =>
+    apiCall<ApiResponse<InvoiceCorrectionResult>>("salesOrderAdjustments.fromInvoice", {
+      data: payload,
+    }).then(unwrap<InvoiceCorrectionResult>),
 
   approve: (id: string, note?: string) =>
     apiCall<ApiResponse<SalesOrderAdjustment>>("salesOrderAdjustments.approve", {
@@ -663,6 +674,12 @@ export const SalesInvoicesApi = {
       unwrap<SalesInvoice>,
     ),
 
+  /** Đổi mã lý do CQT của hóa đơn điều chỉnh / thay thế còn nháp hoặc phát hành lỗi. */
+  updateReasonCode: (id: string, reasonCode: number) =>
+    apiCall<ApiResponse<SalesInvoice>>("salesInvoices.updateReasonCode", { params: { id }, data: { reasonCode } }).then(
+      unwrap<SalesInvoice>,
+    ),
+
   createAdjustments: (salesOrderAdjustmentId: string) =>
     apiCall<ApiResponse<AdjustmentInvoiceDraftResult>>("salesInvoices.createAdjustments", {
       data: { salesOrderAdjustmentId },
@@ -944,6 +961,18 @@ export const CustomerStockApi = {
   list: (query: { customerPartyId?: string; productId?: string }) =>
     apiCall<ApiResponse<CustomerStockResult>>("salesCustomerStock.list", { query }).then(
       unwrap<CustomerStockResult>,
+    ),
+  /** Bảng kê giao nhận kiêm đối chiếu hàng gửi của mọi khách có phát sinh trong tháng (YYYY-MM). */
+  statements: (month: string) =>
+    apiCall<ApiResponse<ConsignmentStatementList>>("salesCustomerStock.statements", { query: { month } }).then(
+      unwrap<ConsignmentStatementList>,
+    ),
+};
+
+export const SalesInvoiceRegisterApi = {
+  list: (query: SalesInvoiceRegisterQuery) =>
+    apiCall<ApiResponse<SalesInvoiceRegisterResult>>("salesInvoiceRegister.list", { query }).then(
+      unwrap<SalesInvoiceRegisterResult>,
     ),
 };
 

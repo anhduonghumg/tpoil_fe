@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Badge, Button, DatePicker, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Tabs } from "antd";
-import { DeleteOutlined, ImportOutlined, PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { Alert, Badge, Button, DatePicker, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Tabs } from "antd";
+import { DeleteOutlined, FilterOutlined, ImportOutlined, PlusOutlined, SearchOutlined, SyncOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { MobileActiveFilters, MobileListToolbar } from "../../../shared/ui/MobileList";
+import { useIsMobile } from "../../../shared/ui/mobile";
 import type { Dayjs } from "dayjs";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -40,6 +42,9 @@ const MATCH_OPTIONS: { value: BankTxnMatchStatus; label: string }[] = [
 ];
 
 export default function BankingStatementsPage() {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // Mặc định mở hàng đợi tiền ra: việc cần làm ngay sau khi import sao kê.
@@ -78,7 +83,7 @@ export default function BankingStatementsPage() {
     toDate: more.range?.[1]?.format("YYYY-MM-DD"),
   }), [page, pageSize, bankAccountId, keyword, direction, matchStatus, more]);
 
-  const { data, isLoading, isFetching, refetch } = useBankTransactions(query);
+  const { data, isLoading, isFetching, isError, refetch } = useBankTransactions(query);
   const bulkQuickMatchMutation = useBulkQuickMatchBankTransactions();
   const deleteOneMut = useDeleteBankTransaction();
   const deleteManyMut = useDeleteMultipleBankTransactions();
@@ -162,6 +167,7 @@ export default function BankingStatementsPage() {
         setMore(values);
         resetPage();
         setFilterOpen(false);
+        setActiveTool(null);
       }}
     >
       <Form.Item name="range" label="Khoảng ngày giao dịch">
@@ -220,7 +226,7 @@ export default function BankingStatementsPage() {
         <GeneralPaymentReconciliationPanel />
       ) : (
         <>
-          <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
+          {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
             <div className="table-filter-toolbar-left">
               <Input.Search
                 size="small"
@@ -259,8 +265,15 @@ export default function BankingStatementsPage() {
               <FilterButton count={moreCount} open={filterOpen} onOpenChange={setFilterOpen} content={filterPanel} />
               <RefreshButton loading={isFetching} onClick={() => refetch()} />
             </div>
-          </div>
-          <FilterTags items={filterTags} />
+          </div>}
+          {mobile ? <MobileActiveFilters items={[
+            keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); resetPage(); } } : null,
+            bankAccountId ? { key: "account", label: `Tài khoản: ${accountText(accounts.find((item) => item.id === bankAccountId))}`, onClear: () => { setBankAccountId(undefined); resetPage(); } } : null,
+            direction ? { key: "direction", label: direction === "IN" ? "Tiền vào" : "Tiền ra", onClear: () => { setDirection(""); resetPage(); } } : null,
+            matchStatus ? { key: "match", label: MATCH_OPTIONS.find((item) => item.value === matchStatus)?.label ?? matchStatus, onClear: () => { setMatchStatus(undefined); resetPage(); } } : null,
+            ...filterTags,
+          ]} /> : <FilterTags items={filterTags} />}
+          {isError && <Alert type="error" showIcon message="Không tải được giao dịch sao kê" />}
 
           {selectedRowKeys.length ? (
             <div className="banking-bulkbar">
@@ -283,6 +296,7 @@ export default function BankingStatementsPage() {
           ) : null}
 
           <StatementTable
+            mobile={mobile}
             data={rows}
             loading={isLoading || bulkQuickMatchMutation.isPending || deleteOneMut.isPending}
             page={meta?.page || page}
@@ -294,6 +308,16 @@ export default function BankingStatementsPage() {
             onChangeSelectedRowKeys={setSelectedRowKeys}
             onDeleteOne={handleDeleteOne}
           />
+          {mobile && <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+            { key: "search", label: "Tìm giao dịch", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm giao dịch" allowClear value={searchDraft} onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); resetPage(); } }} onSearch={(value) => { setKeyword(value.trim()); resetPage(); setActiveTool(null); }} /> },
+            { key: "filter", label: "Lọc giao dịch", icon: <FilterOutlined />, active: Boolean(bankAccountId || direction || matchStatus || moreCount), content: <Space direction="vertical" style={{ width: "100%" }}>
+              <Select size="small" aria-label="Tài khoản" allowClear placeholder="Tất cả tài khoản" value={bankAccountId} onChange={(value) => { setBankAccountId(value); resetPage(); }} style={{ width: "100%" }} options={accounts.map((item) => ({ value: item.id, label: accountText(item) }))} />
+              <Select size="small" aria-label="Chiều giao dịch" value={direction} onChange={(value) => { setDirection(value); resetPage(); }} style={{ width: "100%" }} options={[{ value: "", label: "Tất cả" }, { value: "IN", label: "Tiền vào" }, { value: "OUT", label: "Tiền ra" }]} />
+              <Select size="small" aria-label="Trạng thái khớp" allowClear placeholder="Trạng thái khớp" value={matchStatus} onChange={(value) => { setMatchStatus(value); resetPage(); }} style={{ width: "100%" }} options={MATCH_OPTIONS} />{filterPanel}
+            </Space> },
+          ]} actions={<Button size="small" type="text" aria-label="Tải lại" icon={<SyncOutlined />} onClick={() => refetch()} />}
+            summary={isLoading && !data ? "Đang tải…" : isError && !data ? "Chưa tải được" : `${keyword || bankAccountId || direction || matchStatus || moreCount ? "Kết quả" : "Toàn bộ"}: ${meta?.total ?? 0}`}
+            pagination={(meta?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={meta?.total ?? 0} onChange={setPage} /> : null} />}
         </>
       )}
 

@@ -1,8 +1,7 @@
-import { Table, Typography } from "antd";
+import { Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { TermPricingSheetRow } from "../types";
-
-const { Text } = Typography;
 
 function money(v?: number | null, digits = 0) {
   if (v === null || v === undefined) return "";
@@ -18,93 +17,51 @@ type Props = {
   loading?: boolean;
 };
 
+/** Bảng chi tiết các dòng của một bảng giá, theo bảng common (data-grid). */
 export default function TermPricingSheetTable({ rows, loading }: Props) {
+  const muted = (value?: string | null) =>
+    value ? (
+      <Tooltip title={value}>
+        <span className="data-grid-sub-inline data-grid-clip">{value}</span>
+      </Tooltip>
+    ) : null;
+
   const columns: ColumnsType<TermPricingSheetRow> = [
-    {
-      title: "STT",
-      dataIndex: "rowNo",
-      width: 70,
-      align: "center",
-      fixed: "left",
-    },
+    { title: "STT", dataIndex: "rowNo", width: 56, align: "center", fixed: "left" },
     {
       title: "Nội dung",
       dataIndex: "label",
-      width: 360,
-      render(value, row) {
-        return (
-          <Text
-            strong={row.isBold}
-            style={{
-              color: row.isHighlighted ? "#1677ff" : undefined,
-            }}
-          >
-            {value}
-          </Text>
-        );
-      },
+      width: 300,
+      render: (value, row) => (
+        <span className={`data-grid-clip ${row.isBold ? "data-grid-strong" : ""}`} style={{ color: row.isHighlighted ? "#1677ff" : undefined }} title={value}>
+          {value}
+        </span>
+      ),
     },
     {
       title: "Giá trị",
-      width: 220,
+      key: "value",
+      width: 170,
       align: "right",
-      render(_, row) {
-        const digits = row.unit?.includes("USD") ? 6 : 0;
-
-        return (
-          <Text
-            strong={row.isBold}
-            style={{
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {money(row.calculatedValue, digits)}
-          </Text>
-        );
-      },
+      render: (_, row) => (
+        <span className={`data-grid-num ${row.isBold ? "data-grid-strong" : ""}`}>
+          {money(row.calculatedValue, row.unit?.includes("USD") ? 6 : 0)}
+        </span>
+      ),
     },
-    {
-      title: "ĐVT",
-      dataIndex: "unit",
-      width: 120,
-    },
-    {
-      title: "Công thức",
-      dataIndex: "formula",
-      width: 320,
-      render(value) {
-        return value ? <Text type="secondary">{value}</Text> : null;
-      },
-    },
-    {
-      title: "Ghi chú",
-      dataIndex: "note",
-      width: 260,
-      render(value) {
-        return value ? <Text type="secondary">{value}</Text> : null;
-      },
-    },
+    { title: "ĐVT", dataIndex: "unit", width: 100, render: (value) => <span className="data-grid-clip">{value}</span> },
+    { title: "Công thức", dataIndex: "formula", width: 280, render: muted },
+    { title: "Ghi chú", dataIndex: "note", width: 220, render: muted },
   ];
 
   return (
-    <Table<TermPricingSheetRow>
+    <CommonTable<TermPricingSheetRow>
+      tableKey="purchase-term-pricing-sheet"
       rowKey="id"
-      size="small"
       loading={loading}
       columns={columns}
       dataSource={rows || []}
-      bordered
       pagination={false}
-      sticky
-      scroll={{
-        x: 1200,
-        y: "calc(100vh - 320px)",
-      }}
-      rowClassName={(row) => {
-        if (row.isHighlighted) return "term-sheet-row-highlight";
-        if (row.isResult) return "term-sheet-row-result";
-        return "";
-      }}
     />
   );
 }

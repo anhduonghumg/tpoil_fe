@@ -213,7 +213,7 @@ export const WarehouseTransferFormPage: React.FC = () => {
         title={id ? "Sửa phiếu chuyển kho" : "Tạo chuyển kho"}
         subtitle={salesOrderId
           ? "Phiếu gắn đơn bán chuyển đúng các lô đang giữ và mã TP/NCC sang kho mới; kho trên đơn đổi sau khi xác nhận đã nhận hàng."
-          : "Phiếu chuyển kho thông thường dùng tồn có thể bán tại kho xuất."}
+          : "Phiếu chuyển kho thông thường dùng tồn khả dụng (được bán, được xuất) tại kho xuất."}
         actions={<Button size="small" icon={<ArrowLeftOutlined />} onClick={back}>Quay lại</Button>}
       />
       <Card className="road-detail-card" size="small">

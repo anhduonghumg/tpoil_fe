@@ -1,5 +1,9 @@
-import { useMemo, useState } from "react";
-import { Alert, Button, Checkbox, Input, Modal, Select, Table, Tooltip } from "antd";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, Checkbox, Empty, Input, Modal, Pagination, Select, Space, Tooltip } from "antd";
+import { FilterOutlined, SearchOutlined, SyncOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { useIsMobile } from "../../../shared/ui/mobile";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -30,6 +34,10 @@ function matchLabel(match: PaymentMatch) {
  * bảng kê TERM), nhận ra chuyển nội bộ và ghép cặp với dòng đối ứng ở tài khoản kia.
  */
 export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankTransactionItem) => void }) {
+  const mobile = useIsMobile();
+  const [mobilePage, setMobilePage] = useState(1);
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const [group, setGroup] = useState<Group>("matched");
   const [bankAccountId, setBankAccountId] = useState<string>();
   const [keyword, setKeyword] = useState("");
@@ -75,6 +83,7 @@ export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankT
   };
 
   const visible = groups[group];
+  useEffect(() => setMobilePage(1), [group, keyword, bankAccountId]);
   const selectedRows = visible.filter((row) => selectedKeys.includes(row.id));
 
   const runMatches = async (list: BankTransactionItem[]) => {
@@ -294,7 +303,7 @@ export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankT
           { key: "done", label: "Đã xử lý", value: groups.done.length, hint: "Đã khớp hoặc đã bỏ qua", onClick: () => { setGroup("done"); setSelectedKeys([]); } },
         ]}
       />
-      <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
+      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
         <div className="table-filter-toolbar-left">
           <Input.Search size="small" allowClear placeholder="Nội dung, mã đơn, người nhận" onSearch={setKeyword} onChange={(event) => { if (!event.target.value) setKeyword(""); }} className="page-shell-search" />
           <Select
@@ -311,7 +320,12 @@ export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankT
           {recognitionQuery.isFetching ? <span className="banking-hint">Đang nhận diện…</span> : null}
           <RefreshButton loading={txQuery.isFetching} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} />
         </div>
-      </div>
+      </div>}
+      {mobile && <MobileActiveFilters items={[
+        keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); } } : null,
+        bankAccountId ? { key: "account", label: `Tài khoản: ${accountText((accountsQuery.data ?? []).find((item: any) => item.id === bankAccountId))}`, onClear: () => setBankAccountId(undefined) } : null,
+      ]} />}
+      {txQuery.isError && <Alert type="error" showIcon message="Không tải được giao dịch tiền ra" />}
 
       {group === "internal" && undeclared.length ? (
         <Alert
@@ -353,7 +367,29 @@ export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankT
         </div>
       ) : null}
 
-      <Table
+      {mobile ? <>
+        {txQuery.data && (visible.length ? <MobileList>{visible.slice((mobilePage - 1) * 30, mobilePage * 30).map((row) => {
+          const recognition = recognitionById.get(row.id);
+          const match = matchOf(row);
+          const blocked = match?.type === "TERM_BATCH_ITEM" && !match.hasUnc;
+          return <MobileListItem key={row.id} title={recognition?.party?.partyName || row.counterpartyName || recognition?.payerName || "Chưa rõ người nhận"}
+            description={<><span>{dayjs(row.txnDate).format("DD/MM/YYYY HH:mm")} · {accountText(row.bankAccount)}</span><span>{row.description || "—"}</span></>}
+            moreLabel={`Thao tác giao dịch ${row.id}`} detailsTitle="Giao dịch" details={<Space direction="vertical" style={{ width: "100%" }}>
+              {(group === "matched" || group === "internal") && <Checkbox checked={selectedKeys.includes(row.id)} onChange={(event) => setSelectedKeys((keys) => event.target.checked ? [...keys, row.id] : keys.filter((key) => key !== row.id))}>Chọn để xử lý hàng loạt</Checkbox>}
+              {group === "matched" && <><Select size="small" aria-label="Chọn hồ sơ chi" value={match ? matchKey(match) : undefined} onChange={(value) => setPicked((state) => ({ ...state, [row.id]: value }))} style={{ width: "100%" }} options={(recognition?.paymentMatches ?? []).map((item) => ({ value: matchKey(item), label: `${item.orderNo} · ${matchLabel(item)}` }))} /><Button size="small" type="primary" disabled={!match || blocked} loading={applyMatch.isPending} onClick={() => confirmMatches([row])}>{match?.type === "COMMERCIAL_REQUEST" ? "Ghi nhận" : "Khớp"}</Button>{blocked && <span>Chưa có UNC cho bảng kê</span>}</>}
+              {group === "internal" && <><RecognitionTag recognition={recognition} /><span>{recognition?.pairedTransaction ? `Đối ứng: ${recognition.pairedTransaction.bankCode} · ${recognition.pairedTransaction.accountNo}` : "Chưa thấy dòng đối ứng"}</span></>}
+              {group === "other" && <><RecognitionTag recognition={recognition} /><Button size="small" onClick={() => onOpenDetail(row)}>Xử lý</Button></>}
+              {group === "done" && (row.reconciliationStatus === "IGNORED" ? <Button size="small" loading={restore.isPending} onClick={() => restore.mutate(row.id)}>Khôi phục</Button> : <span>Đã khớp hồ sơ chi</span>)}
+            </Space>}><MobileListValues items={[{ label: "Tiền ra", value: `${formatMoney(row.amount)} đ` }, { label: "Còn lại", value: `${formatMoney(row.remainingAmount)} đ` }]} /></MobileListItem>;
+        })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có giao dịch trong nhóm này" />)}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+          { key: "search", label: "Tìm giao dịch", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm giao dịch tiền ra" allowClear value={searchDraft} onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) setKeyword(""); }} onSearch={(value) => { setKeyword(value.trim()); setActiveTool(null); }} /> },
+          { key: "filter", label: "Lọc tài khoản", icon: <FilterOutlined />, active: Boolean(bankAccountId), content: <Select size="small" aria-label="Tài khoản" allowClear placeholder="Tất cả tài khoản" value={bankAccountId} onChange={(value) => { setBankAccountId(value); setActiveTool(null); }} style={{ width: "100%" }} options={((accountsQuery.data ?? []) as any[]).map((item) => ({ value: item.id, label: accountText(item) }))} /> },
+        ]} actions={<Button size="small" type="text" aria-label="Tải lại" icon={<SyncOutlined />} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} />}
+          summary={txQuery.isPending ? "Đang tải…" : txQuery.isError ? "Chưa tải được" : `Trong danh sách đã tải: ${visible.length}`}
+          pagination={visible.length > 30 ? <Pagination size="small" simple current={mobilePage} pageSize={30} total={visible.length} onChange={setMobilePage} /> : null} />
+      </> : <CommonTable<BankTransactionItem>
+        tableKey={`banking-outgoing:${group}`}
         className="data-grid"
         rowKey="id"
         size="small"
@@ -367,7 +403,7 @@ export function OutgoingQueuePanel({ onOpenDetail }: { onOpenDetail: (row: BankT
           emptyText:
             group === "matched" ? "Không có tiền ra nào khớp được hồ sơ chi theo mã đơn" : group === "internal" ? "Không có chuyển nội bộ / phí chờ xác nhận" : group === "done" ? "Chưa có tiền ra đã xử lý" : "Không còn tiền ra chưa rõ hồ sơ",
         }}
-      />
+      />}
 
     </>
   );

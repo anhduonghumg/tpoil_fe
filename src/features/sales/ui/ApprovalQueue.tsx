@@ -53,6 +53,7 @@ import type {
 import { ApprovalTypeTag, formatMoney, formatQty, OrderKindTag } from "./labels";
 import { InternalSalesOrderModal } from "./InternalSalesOrderModal";
 import { HoldSourceCell } from "./HoldSourceModal";
+import { QuotaOverrideCell } from "./QuotaOverrideCell";
 import "../sales.css";
 
 const STATUS_TABS: Array<{ value: SalesApprovalStatus; label: string }> = [
@@ -156,6 +157,18 @@ function isDecidable(request: SalesApprovalRequest) {
 }
 
 const isActionable = (group: QueueGroup) => group.decidable.length > 0;
+
+/** Đặt ô xin / duyệt vượt hạn mức bán lên trên nội dung ô khi dòng đơn chờ duyệt vượt hạn mức. */
+function withQuotaCell(row: { line?: ApprovalOrderLine | null; group: QueueGroup }, base: React.ReactNode) {
+  const order = row.group.head.salesOrder;
+  if (!row.line?.quotaExceeded || !order || order.status !== "PENDING_REVIEW") return base;
+  return (
+    <div style={{ display: "grid", gap: 2 }}>
+      <QuotaOverrideCell order={order} exceeded={row.line.quotaExceeded} />
+      {base}
+    </div>
+  );
+}
 
 function violationsOf(request: SalesApprovalRequest) {
   return request.reasonDetail?.violations ?? [];
@@ -614,7 +627,8 @@ export function ApprovalQueue({
       key: "supplierCode",
        // Ưu tiên phần giá/CK/CPVC nằm cùng khung; mã dài vẫn xem được qua tooltip.
        width: 120,
-      render: (_, { line, group }) => {
+      // Đơn vượt hạn mức bán (lúc khan hàng): ô xin / duyệt vượt đứng trên ô nguồn hàng.
+      render: (_, row) => withQuotaCell(row, (({ line, group }: typeof row) => {
         if (!line) return "—";
         if (group.head.salesOrder?.kind === "DAY_TRADE") {
           return <Tooltip title="Nhà cung cấp và mã TP/NCC được chọn trên đơn mua đối ứng"><Tag>Chọn ở đơn mua</Tag></Tooltip>;
@@ -635,12 +649,15 @@ export function ApprovalQueue({
         // nhưng chưa xuất kho/hóa đơn. Hàng chuyển sang đơn này khi đơn được duyệt xong.
         const holdPlans = line.holdPlans ?? [];
         const shortageQty = Number(preview?.shortageQty ?? 0);
+        // Sale thấy ô này để xin bán vượt; người duyệt thấy để duyệt / chọn hàng mượn.
+        const order = group.head.salesOrder;
         if (
           (holdPlans.length > 0 || shortageQty > 0) &&
-          isActionable(group) &&
+          order &&
+          order.status === "PENDING_REVIEW" &&
           !group.head.withdrawalRequest
         ) {
-          return <HoldSourceCell line={line} shortageQty={shortageQty} plans={holdPlans} />;
+          return <HoldSourceCell line={line} order={order} shortageQty={shortageQty} plans={holdPlans} />;
         }
         const fifoCodes = [
           ...new Set((preview?.fifoAllocations ?? []).map((allocation) => allocation.supplierCode)),
@@ -719,7 +736,7 @@ export function ApprovalQueue({
             />
           </Tooltip>
         );
-      },
+      })(row)),
     },
     {
       title: "Đơn giá",

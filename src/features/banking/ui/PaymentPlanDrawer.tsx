@@ -146,7 +146,7 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
 
   const buildPayload = (): SavePaymentPlanPayload | null => {
     for (const [index, row] of rows.entries()) {
-      const label = `Đợt ${index + 1}`;
+      const label = `Khoản ${index + 1}`;
       if (!row.plannedDate) return fail(`${label}: chưa chọn ngày dự kiến`);
       if (!row.amountVnd || row.amountVnd <= 0) return fail(`${label}: chưa nhập số tiền`);
       if (row.amountVnd < row.paidAmount) return fail(`${label}: số tiền không được nhỏ hơn số đã chi (${formatMoney(row.paidAmount)} đ)`);
@@ -154,7 +154,7 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
       if (!row.bankAccountId) return fail(`${label}: chưa chọn tài khoản chuyển`);
       if (row.method === "DISBURSEMENT" && !row.lenderBankName?.trim()) return fail(`${label}: giải ngân cần ngân hàng cho vay`);
     }
-    if (Math.round(difference) !== 0) return fail(`Tổng các đợt phải bằng số tiền đề nghị (đang lệch ${formatMoney(difference)} đ)`);
+    if (Math.round(difference) !== 0) return fail(`Tổng các khoản phải bằng số tiền đề nghị (đang lệch ${formatMoney(difference)} đ)`);
     return {
       note: note.trim() || undefined,
       lines: rows.map((row) => ({
@@ -204,7 +204,7 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
   const busy = savePlan.isPending || planAction.isPending;
   const canLinkDisbursement = mode === "view" && request?.plan?.status === "APPROVED" && rows.some((row) => row.method === "DISBURSEMENT");
   const columns: ColumnsType<Row> = [
-    { title: "Đợt", key: "index", width: 46, align: "center", render: (_, __, index) => index + 1 },
+    { title: "Khoản", key: "index", width: 60, align: "center", render: (_, __, index) => index + 1 },
     {
       title: "Ngày dự kiến", key: "plannedDate", width: 128,
       render: (_, row) => editable
@@ -298,7 +298,7 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
       ? [{
           title: "", key: "remove", width: 40, align: "center" as const,
           render: (_: unknown, row: Row) => (
-            <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Xóa đợt" disabled={rows.length === 1 || isLocked(row)} onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} />
+            <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Xóa khoản" disabled={rows.length === 1 || isLocked(row)} onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} />
           ),
         }]
       : []),
@@ -349,9 +349,9 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
           <Table<Row> className="data-grid" rowKey="key" size="small" pagination={false} columns={columns} dataSource={rows} scroll={{ x: 1000 }} />
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-            {editable ? <Button size="small" icon={<PlusOutlined />} onClick={addRow}>Thêm đợt</Button> : <span />}
+            {editable ? <Button size="small" icon={<PlusOutlined />} onClick={addRow}>Chia thêm khoản</Button> : <span />}
             <Space size={16}>
-              <span>Tổng các đợt: <b>{formatMoney(planned)} đ</b></span>
+              <span>Tổng các khoản:<b>{formatMoney(planned)} đ</b></span>
               {Math.round(difference) !== 0 ? <span style={{ color: "#c0392b" }}>Lệch {formatMoney(difference)} đ so với đề nghị</span> : <span style={{ color: "#1f8a4c" }}>Khớp số tiền đề nghị</span>}
             </Space>
           </div>

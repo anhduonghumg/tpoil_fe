@@ -20,6 +20,8 @@ export function useDepartmentWorkspaces(opts?: { enabled?: boolean }) {
     gcTime: 24 * 60 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
+    // Backend chưa có API phân hệ: lỗi thì dùng cấu hình mặc định, không phải lỗi cần báo.
+    meta: { silentError: true },
   });
 }
 
@@ -32,6 +34,8 @@ export function useCurrentWorkspace(opts?: { enabled?: boolean }) {
     gcTime: 24 * 60 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
+    // Backend chưa có API phân hệ: lỗi thì dùng cấu hình mặc định, không phải lỗi cần báo.
+    meta: { silentError: true },
   });
 }
 
@@ -47,6 +51,8 @@ export function useWorkspaceMenu(
     gcTime: 24 * 60 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
+    // Backend chưa có API phân hệ: lỗi thì dùng cấu hình mặc định, không phải lỗi cần báo.
+    meta: { silentError: true },
   });
 }
 
@@ -62,5 +68,7 @@ export function useWorkspaceDashboard(
     gcTime: 10 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
+    // Backend chưa có API phân hệ: lỗi thì dùng cấu hình mặc định, không phải lỗi cần báo.
+    meta: { silentError: true },
   });
 }

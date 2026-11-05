@@ -1,5 +1,7 @@
 import React from "react";
-import { Button, Dropdown, Space, Table, Tooltip } from "antd";
+import { Button, Checkbox, Dropdown, Empty, Space, Tooltip } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileList, MobileListItem, MobileListValues } from "../../../shared/ui/MobileList";
 import type { ColumnsType } from "antd/es/table";
 import type { TableRowSelection } from "antd/es/table/interface";
 import { DeleteOutlined, MoreOutlined } from "@ant-design/icons";
@@ -10,6 +12,7 @@ import "../../../shared/ui/data-grid.css";
 type Props = {
   data: BankTransactionItem[];
   loading?: boolean;
+  mobile?: boolean;
   page: number;
   pageSize: number;
   total: number;
@@ -26,6 +29,7 @@ export function canDeleteBankTransaction(row: BankTransactionItem) {
 
 export function StatementTable({
   data,
+  mobile,
   loading,
   page,
   pageSize,
@@ -121,8 +125,16 @@ export function StatementTable({
     getCheckboxProps: (record) => ({ disabled: !canDeleteBankTransaction(record) }),
   };
 
+  if (mobile) return data.length ? <MobileList>{data.map((row) => <MobileListItem key={row.id} title={row.counterpartyName || row.description || "Giao dịch"}
+    status={statusTag(MATCH_STATUS, row.matchStatus)} description={<><span>{dateText(row.txnDate)} · {accountText(row.bankAccount)}</span><span>{row.description || "—"}</span></>}
+    moreLabel={`Thao tác giao dịch ${row.id}`} detailsTitle="Giao dịch" details={<Space direction="vertical">
+      <Checkbox checked={selectedRowKeys.includes(row.id)} disabled={!canDeleteBankTransaction(row)} onChange={(event) => onChangeSelectedRowKeys?.(event.target.checked ? [...selectedRowKeys, row.id] : selectedRowKeys.filter((key) => key !== row.id))}>Chọn giao dịch</Checkbox>
+      <Button size="small" onClick={() => onOpenMatch(row)}>Đối soát / xem</Button>
+      <Button size="small" danger disabled={!canDeleteBankTransaction(row)} onClick={() => onDeleteOne(row)}>Xóa giao dịch</Button>
+    </Space>}><MobileListValues items={[{ label: "Số tiền", value: <SignedAmount direction={row.direction} value={row.amount} /> }, { label: "Còn lại", value: `${formatMoney(row.remainingAmount)} đ` }, { label: "Xác nhận", value: row.isConfirmed ? "Đã xác nhận" : "Chưa xác nhận" }]} /></MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có giao dịch" />;
   return (
-    <Table
+    <CommonTable<BankTransactionItem>
+      tableKey="banking-statements-all"
       className="data-grid"
       size="small"
       rowKey="id"

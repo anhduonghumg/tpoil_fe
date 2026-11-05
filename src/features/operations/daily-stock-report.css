@@ -1,0 +1,39 @@
+/* Hai phần chính: của khách/của mình và số dư từng khách. */
+.daily-stock-heading {
+  margin: 14px 0 6px;
+  color: #172033;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.daily-stock-header,
+.daily-stock-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.daily-stock-header { justify-content: space-between; }
+.daily-stock-tools > span,
+.daily-stock-caption,
+.daily-stock-formula { font-size: 12px; color: #64748b; }
+.daily-stock-formula { margin-top: 6px; }
+.daily-stock-note { color: #ad4e00; font-size: 12px; white-space: normal; }
+.daily-stock-negative { color: #cf1322; }
+
+.data-grid .ant-table-tbody > tr > td.daily-stock-key-column,
+.data-grid .ant-table-thead > tr > th.daily-stock-key-column,
+.data-grid .ant-table-summary td.daily-stock-key-column {
+  background: #fff7e6 !important;
+}
+
+.data-grid .ant-table-summary .daily-stock-total > td {
+  background: #f5f7fa;
+  font-weight: 700;
+}
+
+.daily-stock-details { display: grid; gap: 10px; min-width: 0; max-width: 100%; }
+.daily-stock-source { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.daily-stock-source > div { min-width: 0; overflow-wrap: anywhere; }
+.daily-stock-source > .data-grid-num { flex-shrink: 0; }

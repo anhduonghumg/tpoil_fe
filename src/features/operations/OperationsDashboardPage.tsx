@@ -94,7 +94,7 @@ export default function OperationsDashboardPage() {
     { label: "Công việc đang xử lý", value: activeWork, hint: "Tàu, xe và chuyển kho", icon: <RocketOutlined />, tone: "blue" },
     { label: "Cảnh báo hồ sơ tàu", value: shipRisks, hint: "Bảo hiểm, giám định, đại lý", icon: <FileProtectOutlined />, tone: shipRisks ? "red" : "green" },
     { label: "Chuyến xe đang chạy", value: road.runningTrips, hint: `${numberLabel(road.todayTrips)} chuyến trong ngày`, icon: <TruckOutlined />, tone: "green" },
-    { label: "Tồn kho có thể bán", value: warehouse.sellableQty, hint: `${numberLabel(warehouse.reservedQty)} đang giữ`, icon: <DatabaseOutlined />, tone: "violet" },
+    { label: "Tồn kho được bán", value: warehouse.sellableQty, hint: `${numberLabel(warehouse.issuableQty)} được xuất`, icon: <DatabaseOutlined />, tone: "violet" },
   ];
 
   const shipSignals: Signal[] = [
@@ -112,16 +112,16 @@ export default function OperationsDashboardPage() {
   ];
 
   const inventoryTotal = Math.max(
-    numberValue(warehouse.availableQty),
-    numberValue(warehouse.reservedQty),
-    numberValue(warehouse.sellableQty),
+    numberValue(warehouse.physicalQty),
     numberValue(warehouse.inTransitQty),
     1,
   );
+  // Cùng định nghĩa với màn Tồn kho kinh doanh: được bán / được xuất / hàng khách gửi / tồn thực.
   const inventoryRows = [
-    { label: "Khả dụng", value: numberValue(warehouse.availableQty), color: "#2b6cb0" },
-    { label: "Đã giữ", value: numberValue(warehouse.reservedQty), color: "#d58b20" },
-    { label: "Có thể bán", value: numberValue(warehouse.sellableQty), color: "#17866b" },
+    { label: "Được bán", value: numberValue(warehouse.sellableQty), color: "#17866b" },
+    { label: "Được xuất", value: numberValue(warehouse.issuableQty), color: "#2b6cb0" },
+    { label: "Hàng khách gửi", value: numberValue(warehouse.customerConsignedQty), color: "#d58b20" },
+    { label: "Tồn thực", value: numberValue(warehouse.physicalQty), color: "#475569" },
     { label: "Đang vận chuyển", value: numberValue(warehouse.inTransitQty), color: "#7654a8" },
   ];
 

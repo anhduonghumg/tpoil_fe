@@ -6,7 +6,7 @@ import { CustomerSelect } from "../../../shared/ui/CustomerSelect";
 import { useContractTypeOptions } from "../../../shared/hook/seContractTypeOptions";
 import { ContractsApi } from "../../contracts/api";
 import { uploadFile } from "../../../shared/api/uploads";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import type { SupplierLocation, WarehouseRentalContract } from "../types";
 
 type FormValues = {
@@ -127,7 +127,7 @@ export const WarehouseRentalContractModal: React.FC<Props> = ({
       onSaved();
       onClose();
     } catch (error: any) {
-      notify.error(error?.message || "Không thể lưu hợp đồng kho.");
+      notifyApiError(error, "Không thể lưu hợp đồng kho.");
     } finally {
       setSaving(false);
     }

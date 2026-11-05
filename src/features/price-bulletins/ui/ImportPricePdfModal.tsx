@@ -18,7 +18,7 @@ import {
   LoadingOutlined,
 } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 import {
   useImportPdfCommit,
@@ -164,7 +164,7 @@ export const PriceImportPdfModal: React.FC<{
       onClose();
       setRunId(undefined);
     } catch (e: any) {
-      notify.error(e.message || "Lỗi khi lưu bảng giá");
+      notifyApiError(e, "Lỗi khi lưu bảng giá");
     }
   };
 

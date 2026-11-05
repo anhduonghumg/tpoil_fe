@@ -7,7 +7,7 @@ import { ContractTypeTable } from "../ui/ContractTypeTable";
 import ContractTypeUpsertOverlay from "../ui/ContractTypeUpsertOverlay";
 import type { ContractTypeListQuery } from "../types";
 import { ContractTypesApi } from "../api";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { confirmDialog } from "../../../shared/lib/confirm";
 import { useDeleteContractType } from "../hooks";
 
@@ -52,7 +52,7 @@ export default function ContractTypesPage() {
             notify.error("Lỗi xóa loại hợp đồng");
           }
         } catch (e: any) {
-          notify.error(e?.message || "Lỗi xóa loại hợp đồng");
+          notifyApiError(e, "Lỗi xóa loại hợp đồng");
         }
       }
     );

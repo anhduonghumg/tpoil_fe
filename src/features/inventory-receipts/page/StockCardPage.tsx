@@ -5,13 +5,18 @@ import {
   DatePicker,
   Empty,
   Form,
+  Pagination,
   Select,
+  Skeleton,
   Space,
-  Table,
   Tag,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { FilterOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import { useQuery } from "@tanstack/react-query";
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
@@ -64,6 +69,9 @@ function formatDateRange(range: [Dayjs, Dayjs] | null) {
  * tồn ra đúng con số đó" khi đối chiếu với đo bồn thực tế.
  */
 export default function StockCardPage() {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const navigate = useNavigate();
   const [selectedReceiptId, setSelectedReceiptId] = useState<string>();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -100,6 +108,7 @@ export default function StockCardPage() {
     value: item.id,
     label: `${item.code ?? ""} - ${item.name}`,
   }));
+  const quantityUnit = (productsQuery.data ?? []).find((item) => item.id === query.productId)?.uom ?? "";
   const labelOf = (options: { value: string; label: string }[], id?: string) =>
     options.find((item) => item.value === id)?.label ?? id ?? "";
 
@@ -124,6 +133,8 @@ export default function StockCardPage() {
       ...formatDateRange(range),
     });
     setFilterOpen(false);
+    setActiveTool(null);
+    setPage(1);
   };
 
   const clearFilters = () => {
@@ -132,6 +143,8 @@ export default function StockCardPage() {
     setDates(defaultRange);
     setQuery(formatDateRange(defaultRange));
     setFilterOpen(false);
+    setActiveTool(null);
+    setPage(1);
   };
 
   const filterPanel = (
@@ -282,16 +295,16 @@ export default function StockCardPage() {
 
   return (
     <div className="inventory-receipts-page">
-      <div className="inventory-receipts-heading">
+      {!mobile && <div className="inventory-receipts-heading">
         <Typography.Title level={4} style={{ margin: 0 }}>
           Thẻ kho
         </Typography.Title>
         <Typography.Text type="secondary">
           Sổ chi tiết của một kho và một mặt hàng: tồn đầu kỳ, từng lần hàng vào ra, tồn cuối kỳ.
         </Typography.Text>
-      </div>
+      </div>}
 
-      <FilterToolbar
+      {!mobile && <FilterToolbar
         right={
           <Space size={6}>
             <FilterButton
@@ -312,13 +325,14 @@ export default function StockCardPage() {
             <RefreshButton loading={stockCard.isFetching} onClick={() => stockCard.refetch()} />
           </Space>
         }
-      />
+      />}
 
-      <FilterTags items={filterTags} />
+      {mobile ? <MobileActiveFilters items={filterTags.map((item) => ({ ...item, onClear: () => { item.onClear(); setPage(1); } }))} /> : <FilterTags items={filterTags} />}
+      {stockCard.isError && <Alert type="error" showIcon message="Không tải được thẻ kho." action={<Button size="small" onClick={() => stockCard.refetch()}>Thử lại</Button>} />}
 
       {!query.warehouseId || !query.productId ? (
         <Empty description="Chọn kho và mặt hàng để xem thẻ kho" />
-      ) : (
+      ) : stockCard.isPending && !stockCard.data ? <Skeleton active paragraph={{ rows: 4 }} /> : stockCard.data ? (
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
           <div className="inventory-stock-card-summary">
             <div><span>Tồn đầu</span><strong>{formatQty(stockCard.data?.openingActualQty)}</strong></div>
@@ -333,7 +347,17 @@ export default function StockCardPage() {
               message="Thẻ kho có trên 1.000 dòng; vui lòng thu hẹp khoảng ngày."
             />
           ) : null}
-          <Table<StockCardEntry>
+          {mobile ? stockCard.data.items.length ? <MobileList>{stockCard.data.items.slice((page - 1) * 30, page * 30).map((row) => {
+            const source = row.source;
+            const open = source?.type === "GOODS_RECEIPT" ? () => setSelectedReceiptId(source.id) : source?.type === "SALES_DELIVERY" ? () => navigate("/sales/deliveries") : source?.type === "SALES_RETURN" ? () => navigate("/sales/deliveries?tab=RETURNS") : source?.type === "WAREHOUSE_TRANSFER" ? () => navigate(`/operations/warehouse-transfers/${source.id}`) : undefined;
+            const meta = POSTING_KIND_META[row.posting.kind];
+            return <MobileListItem key={row.id} title={row.documentNo} status={<Tag color={meta?.color}>{meta?.label ?? row.posting.kind}</Tag>}
+              description={<><span>{dayjs(row.effectiveAt).format("DD/MM/YYYY HH:mm")}</span><span>Lô: {row.lot?.lotNo ?? "—"} · Chủ hàng: {row.owner.code ?? ""} {row.owner.name}</span></>}
+              moreLabel={`Chứng từ ${row.documentNo}`} details={open ? <Button size="small" onClick={open}>Xem chứng từ</Button> : undefined}>
+              <MobileListValues items={[{ label: Number(row.actualQtyDelta) >= 0 ? "Nhập" : "Xuất / giảm", value: `${formatQty(Math.abs(Number(row.actualQtyDelta)))} ${quantityUnit}` }, { label: "Tồn cuối", value: `${formatQty(row.runningActualQty)} ${quantityUnit}` }]} />
+            </MobileListItem>;
+          })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có bút toán trong kỳ" /> : <CommonTable<StockCardEntry>
+            tableKey="operations:stock-card"
             className="data-grid"
             rowKey="id"
             size="small"
@@ -344,9 +368,15 @@ export default function StockCardPage() {
             columns={columns}
             dataSource={stockCard.data?.items ?? []}
             pagination={{ pageSize: 30, hideOnSinglePage: true }}
-          />
+          />}
         </Space>
-      )}
+      ) : null}
+
+      {mobile && <MobileListToolbar openTool={activeTool} onToolChange={(tool) => { setActiveTool(tool); if (tool === "filter") filterForm.setFieldsValue({ warehouseId: query.warehouseId, productId: query.productId, dates }); }}
+        tools={[{ key: "filter", label: "Chọn kho, mặt hàng và kỳ", icon: <FilterOutlined />, active: Boolean(query.warehouseId || query.productId || dates), content: filterPanel }]}
+        actions={<RefreshButton loading={stockCard.isFetching} onClick={() => stockCard.refetch()} />}
+        summary={!query.warehouseId || !query.productId ? "Chưa chọn kho và mặt hàng" : mobileListSummary(stockCard, stockCard.data?.items.length ?? 0, true)}
+        pagination={(stockCard.data?.items.length ?? 0) > 30 ? <Pagination size="small" simple current={page} pageSize={30} total={stockCard.data?.items.length ?? 0} disabled={stockCard.isFetching} onChange={setPage} /> : null} />}
 
       <ReceiptDetailModal
         receiptId={selectedReceiptId}

@@ -118,7 +118,8 @@ function parseVietnameseNumber(value?: string): number {
 function formatVietnameseNumber(value: number | string | null | undefined, info?: { userTyping: boolean; input: string }): string {
   if (info?.userTyping) return info.input;
   if (value === null || value === undefined || value === "") return "";
-  const num = typeof value === "string" ? parseVietnameseNumber(value) : Number(value);
+  // antd truyền chuỗi số máy ("3.05"); đọc bằng Number, không bỏ dấu chấm như chữ tiếng Việt.
+  const num = Number(value);
   if (!Number.isFinite(num)) return "";
   return formatNumber(num, 5);
 }
@@ -246,13 +247,14 @@ export function TermPricingModal({
           0,
       );
 
+      const avgRounded = Math.round((avg + Number.EPSILON) * 1000) / 1000;
       if (!avg) {
         notify.warning("Không có dữ liệu Platts cho khoảng ngày này");
         return;
       }
 
       form.setFieldsValue({
-        mopsAvgUsdPerBbl: avg,
+        mopsAvgUsdPerBbl: avgRounded,
       });
     } catch (e) {
       console.error(e);
@@ -511,7 +513,7 @@ export function TermPricingModal({
             </div>
 
             <Form.Item name="mopsAvgUsdPerBbl" label="Giá Platts TB">
-              <InputNumber style={{ width: "100%" }} addonAfter="USD/bbl" />
+              <InputNumber style={{ width: "100%" }} precision={3} addonAfter="USD/bbl" />
             </Form.Item>
 
             <Form.Item name="premiumUsdPerBbl" label="Premium">

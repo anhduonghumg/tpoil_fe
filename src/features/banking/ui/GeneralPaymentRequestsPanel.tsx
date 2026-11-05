@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { CloseOutlined, DownloadOutlined, MoreOutlined, UploadOutlined } from "@ant-design/icons";
-import { Alert, Button, Col, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Tooltip, Upload } from "antd";
+import { CloseOutlined, DownloadOutlined, FilterOutlined, MoreOutlined, SearchOutlined, UploadOutlined } from "@ant-design/icons";
+import { Alert, Button, Col, DatePicker, Dropdown, Empty, Form, Input, InputNumber, Modal, Pagination, Row, Select, Space, Table, Tag, Tooltip, Upload } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import {
@@ -11,7 +14,7 @@ import {
 } from "../hooks";
 import type { GeneralPaymentRequest } from "../types";
 import { uploadFile } from "../../../shared/api/uploads";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import "../../../shared/ui/data-grid.css";
 import { GENERAL_CATEGORY_META, GENERAL_CATEGORY_OPTIONS } from "./GeneralPaymentCreateModal";
 import { UndoReasonModal, type UndoRequest } from "./UndoReasonModal";
@@ -31,6 +34,9 @@ const moneyInput = {
 };
 
 export function GeneralPaymentRequestsPanel({ view, toolbarLeft }: { view: "approval" | "payment"; toolbarLeft?: React.ReactNode }) {
+  const mobile = useIsMobile();
+  const [mobilePage, setMobilePage] = useState(1);
+  const [activeTool, setActiveTool] = useState<string | null>(null);
   const requestsQuery = useGeneralPaymentRequests();
   const bankAccountsQuery = useBankAccountsOptions();
   const actionMutation = useGeneralPaymentRequestAction();
@@ -235,7 +241,7 @@ export function GeneralPaymentRequestsPanel({ view, toolbarLeft }: { view: "appr
 
   return (
     <>
-      <div className="table-filter-toolbar">
+      {mobile ? <div>{toolbarLeft}{alertTags}</div> : <div className="table-filter-toolbar">
         <div className="table-filter-toolbar-left">
           {toolbarLeft}
           <Input.Search size="small" allowClear placeholder="Số hồ sơ, thụ hưởng, nội dung" value={keyword} onChange={(event) => setKeyword(event.target.value)} className="page-shell-search" />
@@ -246,8 +252,30 @@ export function GeneralPaymentRequestsPanel({ view, toolbarLeft }: { view: "appr
           {alertTags}
           <Button size="small" icon={<DownloadOutlined />} onClick={exportRows}>Xuất Excel</Button>
         </div>
-      </div>
-      <Table<GeneralPaymentRequest>
+      </div>}
+      {requestsQuery.isError && <Alert type="error" showIcon message="Không tải được hồ sơ chi" />}
+      {mobile ? <>
+        <MobileActiveFilters items={[
+          keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setMobilePage(1); } } : null,
+          categoryFilter ? { key: "category", label: GENERAL_CATEGORY_META[categoryFilter]?.label ?? categoryFilter, onClear: () => { setCategoryFilter(undefined); setMobilePage(1); } } : null,
+          statusFilter ? { key: "status", label: GENERAL_REQUEST_STATUS[statusFilter]?.label ?? statusFilter, onClear: () => { setStatusFilter(undefined); setMobilePage(1); } } : null,
+        ]} />
+        {requestsQuery.data && (rows.length ? <MobileList>{rows.slice((mobilePage - 1) * 20, mobilePage * 20).map((row) => {
+          const action = columns[columns.length - 1] as any;
+          return <MobileListItem key={row.id} title={row.requestNo} status={statusTag(GENERAL_REQUEST_STATUS, row.status)}
+            description={<><span>{row.beneficiaryName}</span><span>{row.content}</span></>}
+            moreLabel={`Thao tác ${row.requestNo}`} detailsTitle={row.requestNo} details={<Space direction="vertical">{action?.render?.(undefined, row, 0)}
+              {row.payments.map((payment: any) => <div key={payment.id}><span>{dateText(payment.paidAt)} · {formatMoney(payment.amountVnd)} đ </span>{payment.proofFileUrl && <a href={payment.proofFileUrl} target="_blank" rel="noreferrer">Chứng từ</a>}{view === "payment" && <Button size="small" type="link" danger onClick={() => setUndo({ title: "Xóa lần chi ghi nhận sai", description: `Xóa lần chi ${formatMoney(payment.amountVnd)} đ ngày ${dateText(payment.paidAt)} của hồ sơ ${row.requestNo}. Lần chi đang ghép sao kê thì phải hủy ghép trước.`, okText: "Xóa lần chi", successText: "Đã xóa lần chi", route: "generalPaymentRequests.removePayment", params: { id: row.id, paymentId: payment.id } })}>Xóa</Button>}</div>)}
+            </Space>}><MobileListValues items={[{ label: "Còn phải chi", value: `${formatMoney(row.remainingAmount)} đ` }, { label: "Đã trả", value: `${formatMoney(row.paidAmount)} đ` }, { label: "Hạn thanh toán", value: dateText(row.paymentDeadline) }]} /></MobileListItem>;
+        })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có hồ sơ chi cần xử lý" />)}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+          { key: "search", label: "Tìm hồ sơ", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm hồ sơ chi" allowClear value={keyword} onChange={(event) => { setKeyword(event.target.value); setMobilePage(1); }} onSearch={() => setActiveTool(null)} /> },
+          { key: "filter", label: "Lọc hồ sơ", icon: <FilterOutlined />, active: Boolean(categoryFilter || statusFilter), content: <Space direction="vertical" style={{ width: "100%" }}><Select size="small" aria-label="Loại chi" allowClear placeholder="Loại chi" value={categoryFilter} options={GENERAL_CATEGORY_OPTIONS} onChange={(value) => { setCategoryFilter(value); setMobilePage(1); }} style={{ width: "100%" }} /><Select size="small" aria-label="Trạng thái" allowClear placeholder="Trạng thái" value={statusFilter} options={statusOptions} onChange={(value) => { setStatusFilter(value); setMobilePage(1); }} style={{ width: "100%" }} /><Button size="small" onClick={() => setActiveTool(null)}>Đóng</Button></Space> },
+        ]} actions={<Button size="small" type="text" aria-label="Xuất Excel" icon={<DownloadOutlined />} onClick={exportRows} />}
+          summary={mobileListSummary(requestsQuery, rows.length, Boolean(keyword || categoryFilter || statusFilter))}
+          pagination={rows.length > 20 ? <Pagination size="small" simple current={mobilePage} pageSize={20} total={rows.length} onChange={setMobilePage} /> : null} />
+      </> : <CommonTable<GeneralPaymentRequest>
+        tableKey={`banking-general-payment:${view}`}
         className="data-grid"
         size="small"
         rowKey="id"
@@ -295,7 +323,7 @@ export function GeneralPaymentRequestsPanel({ view, toolbarLeft }: { view: "appr
             />
           ),
         }}
-      />
+      />}
 
       <UndoReasonModal request={undo} onClose={() => setUndo(null)} />
 
@@ -410,7 +438,7 @@ export function GeneralPaymentRequestsPanel({ view, toolbarLeft }: { view: "appr
                   paymentForm.setFieldsValue({ proofFileUrl: url, proofFileName: file.name });
                   notify.success("Đã tải chứng từ");
                 } catch (error: any) {
-                  notify.error(error?.message || "Không tải được chứng từ");
+                  notifyApiError(error, "Không tải được chứng từ");
                 }
                 return false;
               }}

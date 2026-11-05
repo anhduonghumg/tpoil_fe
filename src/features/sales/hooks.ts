@@ -3,6 +3,7 @@ import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
 import {
   CustomerStockApi,
+  SalesInvoiceRegisterApi,
   InternalSalesApi,
   QuickEntryApi,
   SalesApprovalsApi,
@@ -24,6 +25,7 @@ import {
   ReceivableInterestApi,
 } from "./api";
 import type {
+  CreateInvoiceCorrectionInput,
   AllocateBankReceiptPayload,
   PostBankReceiptFifoItem,
   ReverseReceiptPayload,
@@ -56,6 +58,7 @@ import type {
   SalesManagementReportQuery,
   UpsertDiscountBoardPayload,
   DepositInterestRatePayload,
+  SalesInvoiceRegisterQuery,
 } from "./types";
 
 export function useSalesDashboard() {
@@ -793,6 +796,8 @@ export function useSalesReconciliation(target: {
         : SalesReconciliationApi.byOrder(target.salesOrderId!),
     enabled,
     retry: false,
+    // 404 = chưa có đối soát, không phải lỗi: không để bộ báo lỗi chung bật thông báo.
+    meta: { silentError: true },
   });
 }
 
@@ -860,7 +865,43 @@ function useRefreshInvoices(id?: string) {
   };
 }
 
+/**
+ * "Xử lý hóa đơn" trên màn hóa đơn. Chỉ sửa thông tin → có ngay hóa đơn thay thế nháp;
+ * đổi tiền / lượng → phiếu điều chỉnh đơn chờ quản lý duyệt, duyệt xong mới có hóa đơn nháp.
+ */
+export function useCreateInvoiceCorrection(invoiceId?: string) {
+  const refresh = useRefreshInvoices(invoiceId);
+  return useMutation({
+    mutationFn: (payload: CreateInvoiceCorrectionInput) => SalesOrderAdjustmentsApi.fromInvoice(payload),
+    onSuccess: (result) => {
+      refresh();
+      if (result.kind === "INVOICE_DRAFT") {
+        notify.success(`Đã lập hóa đơn thay thế nháp ${result.invoice.invoiceNoInternal} — kiểm tra rồi bấm Phát hành`);
+      } else {
+        notify.success(
+          `Đã gửi quản lý duyệt phiếu ${result.adjustment.adjustmentNo}. Duyệt xong hệ thống sửa đơn và dựng hóa đơn nháp để phát hành.`,
+        );
+      }
+    },
+    onError: (error) =>
+      notify.error(extractApiError(error).message || "Không lập được hóa đơn điều chỉnh / thay thế"),
+  });
+}
+
 /** Lập hóa đơn điều chỉnh nháp (tăng và/hoặc giảm) từ một phiếu DCBH đã duyệt. */
+/** Đổi lý do theo quy định CQT trên hóa đơn điều chỉnh / thay thế chưa phát hành. */
+export function useUpdateInvoiceReasonCode(invoiceId?: string) {
+  const refresh = useRefreshInvoices(invoiceId);
+  return useMutation({
+    mutationFn: (reasonCode: number) => SalesInvoicesApi.updateReasonCode(invoiceId!, reasonCode),
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã cập nhật lý do theo quy định CQT");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không đổi được lý do"),
+  });
+}
+
 export function useCreateAdjustmentInvoices() {
   const refresh = useRefreshInvoices();
   return useMutation({
@@ -1776,5 +1817,22 @@ export function useDeleteDepositInterestRate() {
       notify.success("Đã xóa lãi suất");
     },
     onError: (error) => notify.error(extractApiError(error).message || "Không xóa được lãi suất"),
+  });
+}
+
+// ===== Bảng kê giao nhận kiêm đối chiếu hàng gửi =====
+export function useConsignmentStatements(month: string) {
+  return useQuery({
+    queryKey: ["salesCustomerStock", "statements", month],
+    queryFn: () => CustomerStockApi.statements(month),
+  });
+}
+
+// ===== Bảng kê hóa đơn bán ra =====
+export function useSalesInvoiceRegister(query: SalesInvoiceRegisterQuery) {
+  return useQuery({
+    queryKey: ["salesInvoiceRegister", query],
+    queryFn: () => SalesInvoiceRegisterApi.list(query),
+    placeholderData: (previous) => previous,
   });
 }

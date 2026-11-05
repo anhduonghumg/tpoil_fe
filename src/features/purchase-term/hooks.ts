@@ -4,6 +4,7 @@ import { extractApiError } from "../../shared/lib/httpError";
 import { apiCall } from "../../shared/lib/api";
 import { APP_BOOTSTRAP_QUERY_KEY } from "../app/hooks";
 import { TermPurchaseOrdersApi } from "./api";
+import { operationsApi } from "../operations/api";
 import type {
   CreateTermGoodsReceiptPayload,
   CreateTermLogisticsCostPayload,
@@ -142,6 +143,19 @@ export function useVoidTermReceipt(orderId?: string) {
   });
 }
 
+export function useRequestTermReceiptStockIn(orderId?: string) {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => TermPurchaseOrdersApi.requestReceiptStockIn(id),
+    onSuccess: () => {
+      invalidateTerm(qc, orderId);
+      notify.success("Đã gửi yêu cầu nhập kho, kho sẽ nhận thông báo");
+    },
+    onError: (e: any) => notify.error(extractApiError(e).message || "Gửi yêu cầu nhập kho thất bại"),
+  });
+}
+
 export function useConfirmTermReceipt(orderId?: string) {
   const qc = useQueryClient();
 
@@ -149,7 +163,7 @@ export function useConfirmTermReceipt(orderId?: string) {
     mutationFn: (id: string) => TermPurchaseOrdersApi.confirmReceipt(id),
     onSuccess: () => {
       invalidateTerm(qc, orderId);
-      notify.success("Đã xác nhận phiếu nhận hàng");
+      notify.success("Đã xác nhận giao nhận. Bấm Yêu cầu nhập kho để gửi kho nhập hàng.");
     },
     onError: (e: any) => notify.error(e?.message || "Xác nhận phiếu nhận hàng thất bại"),
   });
@@ -293,10 +307,89 @@ export function useCreateTermSettlementAdjustment(orderId?: string) {
     mutationFn: () => TermPurchaseOrdersApi.createSettlementAdjustment(orderId!),
     onSuccess: () => {
       invalidateTerm(qc, orderId);
-      notify.success("Đã ghi nhận điều chỉnh/hoàn tiền");
+      notify.success("Đã tính phiếu quyết toán — kiểm tra rồi bấm Chốt");
     },
-    onError: (e: any) => notify.error(extractApiError(e).message || "Ghi nhận điều chỉnh/hoàn tiền thất bại"),
+    onError: (e: any) => notify.error(extractApiError(e).message || "Lập quyết toán thất bại"),
   });
+}
+
+/** Bộ hồ sơ TERM: đính kèm / xóa file của một mục, đánh dấu photo / gốc / đủ dấu 2 bên. */
+export function useTermDossier(orderId?: string) {
+  const qc = useQueryClient();
+  const refresh = () => invalidateTerm(qc, orderId);
+  const fail = (fallback: string) => (e: any) => notify.error(extractApiError(e).message || fallback);
+  const upload = useMutation({
+    mutationFn: (args: { itemNo: number; files: File[]; note?: string }) =>
+      TermPurchaseOrdersApi.uploadDossierFiles(orderId!, args.itemNo, args.files, args.note),
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã đính kèm file");
+    },
+    onError: fail("Đính kèm file thất bại"),
+  });
+  const remove = useMutation({
+    mutationFn: (fileId: string) => TermPurchaseOrdersApi.deleteDossierFile(orderId!, fileId),
+    onSuccess: refresh,
+    onError: fail("Xóa file thất bại"),
+  });
+  const update = useMutation({
+    mutationFn: (args: { itemNo: number; hasPhoto?: boolean; hasOriginal?: boolean; bothSigned?: boolean; note?: string }) => {
+      const { itemNo, ...data } = args;
+      return TermPurchaseOrdersApi.updateDossierItem(orderId!, itemNo, data);
+    },
+    onSuccess: refresh,
+    onError: fail("Cập nhật hồ sơ thất bại"),
+  });
+  return { upload, remove, update };
+}
+
+/** Lấy lại chi phí (cước theo bill, bảo hiểm, giám định, đại lý) từ các lệnh thuê tàu đã xác nhận. */
+export function useSyncCharterCosts(orderId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (charterIds: string[]) => {
+      for (const id of charterIds) await operationsApi.postTermCosts(id);
+    },
+    onSuccess: () => {
+      invalidateTerm(qc, orderId);
+      notify.success("Đã cập nhật chi phí từ lệnh thuê tàu");
+    },
+    onError: (e: any) => notify.error(extractApiError(e).message || "Cập nhật chi phí thất bại"),
+  });
+}
+
+/** Các thao tác trên phiếu quyết toán: chốt, hủy, ghi nhận / bỏ ghi nhận NCC hoàn tiền. */
+export function useTermSettlementActions(orderId?: string) {
+  const qc = useQueryClient();
+  const done = (text: string) => () => {
+    invalidateTerm(qc, orderId);
+    notify.success(text);
+  };
+  const fail = (fallback: string) => (e: any) => notify.error(extractApiError(e).message || fallback);
+  const confirm = useMutation({
+    mutationFn: (id: string) => TermPurchaseOrdersApi.confirmSettlement(orderId!, id),
+    onSuccess: done("Đã chốt quyết toán"),
+    onError: fail("Chốt quyết toán thất bại"),
+  });
+  const cancel = useMutation({
+    mutationFn: (id: string) => TermPurchaseOrdersApi.cancelSettlement(orderId!, id),
+    onSuccess: done("Đã hủy phiếu quyết toán"),
+    onError: fail("Hủy phiếu thất bại"),
+  });
+  const recordRefund = useMutation({
+    mutationFn: (args: { id: string; bankTransactionId?: string; receivedAt?: string; amountVnd?: number; note?: string }) => {
+      const { id, ...data } = args;
+      return TermPurchaseOrdersApi.recordSettlementRefund(orderId!, id, data);
+    },
+    onSuccess: done("Đã ghi nhận NCC hoàn tiền"),
+    onError: fail("Ghi nhận hoàn tiền thất bại"),
+  });
+  const undoRefund = useMutation({
+    mutationFn: (id: string) => TermPurchaseOrdersApi.undoSettlementRefund(orderId!, id),
+    onSuccess: done("Đã bỏ ghi nhận hoàn tiền"),
+    onError: fail("Bỏ ghi nhận thất bại"),
+  });
+  return { confirm, cancel, recordRefund, undoRefund };
 }
 
 export function useFetchVcbFxRate() {

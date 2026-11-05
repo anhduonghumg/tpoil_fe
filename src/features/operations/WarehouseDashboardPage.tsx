@@ -584,7 +584,7 @@ export default function WarehouseDashboardPage() {
       count: alerts.overCommitted.count,
       items: alerts.overCommitted.items,
       showQty: true,
-      href: "/operations/reservations",
+      href: "/operations/inventory-availability",
     },
     {
       key: "pending",

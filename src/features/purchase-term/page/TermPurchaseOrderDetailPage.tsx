@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Card,
+  Alert,
   Collapse,
   DatePicker,
   Descriptions,
@@ -27,15 +28,16 @@ import {
   CalculatorOutlined,
   CheckCircleFilled,
   CheckOutlined,
+  CloseOutlined,
+  DownloadOutlined,
   EditOutlined,
   EyeOutlined,
   PaperClipOutlined,
+  PlusOutlined,
   StopOutlined,
-  ClockCircleOutlined,
   FileDoneOutlined,
   FileTextOutlined,
   PrinterOutlined,
-  TruckOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -44,6 +46,7 @@ import {
   useCompleteTermPurchaseOrder,
   useConfirmTermLogisticsCost,
   useConfirmTermReceipt,
+  useRequestTermReceiptStockIn,
   useCreateTermBillNormalizePricing,
   useCreateTermBossSheetPricing,
   useCreateTermBankInstruction,
@@ -56,7 +59,6 @@ import {
   useCreateTermReceipt,
   useUpdateTermReceipt,
   useVoidTermReceipt,
-  useCreateTermSettlementAdjustment,
   useCreateTermShipment,
   useMatchTermBankInstruction,
   useTermPurchaseOrderDetail,
@@ -67,25 +69,45 @@ import type {
   TermCharterVoyage,
   TermGoodsReceipt,
   GenerateTermOrderDocumentPayload,
-  TermLogisticsCost,
   TermPricingStage,
   TermPrintDocument,
   TermPurchaseOrderDetail,
   TermPurchaseOrderLine,
-  TermShipment,
   TermWorkflowStep,
 } from "../types";
 import { TermReceiptModal } from "../ui/TermReceiptModal";
-import { TermBossSheetModal } from "../ui/TermBossSheetModal";
+import { TermReceiptLossComparison } from "../ui/TermReceiptLossComparison";
+import { hasVesselTransport } from "../lib/receiptLossComparison";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { useIsMobile } from "../../../shared/ui/mobile";
+import { TermBossSheetModal, printBossSheet } from "../ui/TermBossSheetModal";
+import { BossTab, PaymentOverview, ShipOverview } from "../ui/TermDetailTabs";
+import { ShippingCostsSection } from "../ui/TermShippingCosts";
 import { TermPricingSheetModal } from "../ui/TermPricingSheetModal";
 import TermPricingSheetTable from "../ui/TermPricingSheetTable";
 import { TermLogisticsCostModal, TermShipmentModal } from "../ui/TermLogisticsModals";
 import { openTermOrderDocumentsPrint } from "../lib/printTermOrderDocuments";
 import { openTermPaymentRequestPrint } from "../lib/printTermPaymentRequest";
+import {
+  AttentionList,
+  ContractInfo,
+  DossierPanel,
+  MoneyFlow,
+  PaymentRequestTable,
+  PricingCompare,
+  Section,
+  TermDetailHeader,
+  buildAttention,
+  termFacts,
+  type TermDetailTab,
+} from "../ui/TermDetailLayout";
 
 const { Text, Title } = Typography;
 
 type PricingKind = "ESTIMATE" | "BILL_NORMALIZE" | "FINAL" | "BOSS_SHEET";
+
+const SIDE_PANEL_KEY = "tpoil:purchase-term-detail:side-panel";
 
 function fmt(v?: number | null, digits = 0) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
@@ -134,7 +156,31 @@ export default function TermPurchaseOrderDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const autoOpenEstimateRef = useRef(false);
 
+  const mobile = useIsMobile();
   const [receiptOpen, setReceiptOpen] = useState(false);
+  // Khối nổi Chứng từ & tóm tắt: nhớ trạng thái ẩn/hiện cho lần sau (mặc định ẩn để không che nội dung).
+  const [sidePanelOpen, setSidePanelOpen] = useState(() => {
+    try {
+      // Mặc định mở danh sách hồ sơ; người dùng thu gọn thì nhớ cho lần sau.
+      return window.localStorage.getItem(SIDE_PANEL_KEY) !== "0";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidePanel = (open: boolean) => {
+    setSidePanelOpen(open);
+    try {
+      window.localStorage.setItem(SIDE_PANEL_KEY, open ? "1" : "0");
+    } catch {
+      /* Không lưu được (chế độ riêng tư) thì chỉ mất ghi nhớ, không ảnh hưởng thao tác. */
+    }
+  };
+  const dossierOpen = sidePanelOpen;
+  const [activeTab, setActiveTab] = useState<TermDetailTab>(() => {
+    const fromUrl = searchParams.get("tab") as TermDetailTab | null;
+    return fromUrl && ["overview", "contract", "pricing", "ship", "payment", "boss"].includes(fromUrl) ? fromUrl : "overview";
+  });
+  const [printOpen, setPrintOpen] = useState(false);
   const [receiptTarget, setReceiptTarget] = useState<TermGoodsReceipt | null>(null);
   const [shipmentOpen, setShipmentOpen] = useState(false);
   const [logisticsOpen, setLogisticsOpen] = useState(false);
@@ -151,6 +197,7 @@ export default function TermPurchaseOrderDetailPage() {
   const createReceiptMutation = useCreateTermReceipt(data?.id);
   const updateReceiptMutation = useUpdateTermReceipt(data?.id);
   const confirmReceiptMutation = useConfirmTermReceipt(data?.id);
+  const requestStockInMutation = useRequestTermReceiptStockIn(data?.id);
   const voidReceiptMutation = useVoidTermReceipt(data?.id);
   const createShipmentMutation = useCreateTermShipment(data?.id);
   const createLogisticsCostMutation = useCreateTermLogisticsCost(data?.id);
@@ -164,7 +211,6 @@ export default function TermPurchaseOrderDetailPage() {
   const createPaymentRequestMutation = useCreateTermPaymentRequest(data?.id);
   const createBankInstructionMutation = useCreateTermBankInstruction(data?.id);
   const matchBankInstructionMutation = useMatchTermBankInstruction(data?.id);
-  const createSettlementAdjustmentMutation = useCreateTermSettlementAdjustment(data?.id);
 
   const pricing = useMemo(() => {
     if (!data) return null;
@@ -199,6 +245,8 @@ export default function TermPurchaseOrderDetailPage() {
 
   const workflow = data.workflow;
   const currentAction = workflow?.currentAction || data.nextAction;
+  // Phiếu đã giao nhận nhưng chưa gửi kho nhập: việc gấp nhất của hồ sơ.
+  const pendingStockIn = (data.receipts || []).filter((r) => r.status === "CONFIRMED" && !r.stockInRequestedAt && !r.stockPostedAt);
   const hasConfirmedReceipt = (data.receipts || []).some((item) => item.status === "CONFIRMED");
   const latestReceipt =
     [...(data.receipts || [])]
@@ -231,13 +279,20 @@ export default function TermPurchaseOrderDetailPage() {
     else if (isAction(currentAction, "CALCULATE_ESTIMATE", "CALCULATE_TEMP_PRICE")) setPricingKind("ESTIMATE");
     else if (isAction(currentAction, "CALCULATE_BILL_NORMALIZE", "CALCULATE_INVOICE_PRICE")) setPricingKind("BILL_NORMALIZE");
     else if (isAction(currentAction, "CALCULATE_FINAL", "CALCULATE_OFFICIAL_FX")) setPricingKind("FINAL");
-    else if (isAction(currentAction, "CREATE_SETTLEMENT_ADJUSTMENT")) createSettlementAdjustmentMutation.mutate();
+    else if (isAction(currentAction, "CREATE_SETTLEMENT_ADJUSTMENT")) goTab("payment");
     else if (isAction(currentAction, "CREATE_BOSS_SHEET")) setPricingKind("BOSS_SHEET");
     else if (isAction(currentAction, "COMPLETE_ORDER")) completeMutation.mutate(data.id);
   };
 
   const currentActionLabel = workflow?.currentActionLabel || "Xem hồ sơ";
   const currentActionDisabled = isAction(currentAction, "VIEW_ONLY") || data.status === "CANCELLED";
+  const currentActionLoading =
+    approveMutation.isPending ||
+    completeMutation.isPending ||
+    generateOrderDocumentMutation.isPending ||
+    createPaymentRequestMutation.isPending ||
+    createBankInstructionMutation.isPending ||
+    matchBankInstructionMutation.isPending;
 
   const getPricingStage = (kind: PricingKind) => {
     if (kind === "ESTIMATE") return pricing?.estimate;
@@ -285,154 +340,226 @@ export default function TermPurchaseOrderDetailPage() {
     setOrderDocumentOpen(false);
   };
 
-  return (
-    <div style={{ height: "calc(100vh - 96px)", minHeight: 0, background: "#f6f8fb", padding: 8, paddingBottom: 32, overflowY: "auto", overflowX: "hidden" }}>
-      <div style={{ maxWidth: 1480, margin: "0 auto" }}>
-        <Card size="small" style={{ borderRadius: 8, marginBottom: 8 }} styles={{ body: { padding: 8 } }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ minWidth: 280 }}>
-              <Space size={6} wrap>
-                <Tag color="blue">TERM</Tag>
-                <Tag color={data.transportMode === "PIPELINE" ? "purple" : "default"}>
-                  {data.transportMode === "PIPELINE" ? "Đường ống" : data.transportMode || "Chưa chọn vận chuyển"}
-                </Tag>
-                {data.charterVessel ? <Tag color="cyan">Thuê tàu</Tag> : null}
-                {statusTag(data.status)}
-              </Space>
-              <Title level={5} style={{ margin: "4px 0 0" }}>
-                {data.orderNo} - {data.supplierName || "--"}
-              </Title>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                Hợp đồng {data.contractNo || "--"} · Ngày đơn {date(data.orderDate)} · Dự kiến {date(data.expectedDate)}
-              </Text>
+  // ===== Khung mới: phần đầu + tab + danh sách hồ sơ =====
+  const facts = termFacts(data);
+  const attention = buildAttention(data, facts);
+  const tabWarn = new Set(attention.map((item) => item.tab));
+  const goTab = (next: TermDetailTab) => {
+    setActiveTab(next);
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "overview") params.delete("tab");
+      else params.set("tab", next);
+      return params;
+    }, { replace: true });
+    window.scrollTo({ top: 0 });
+  };
+  const canCreatePricing = (kind: "ESTIMATE" | "BILL_NORMALIZE" | "FINAL") => {
+    if (kind === "ESTIMATE") return { ok: true };
+    if (!hasConfirmedReceipt) return { ok: false, reason: "Cần ít nhất một phiếu giao nhận đã xác nhận" };
+    return { ok: true };
+  };
+  const tabLabel = (key: TermDetailTab, text: string) => (
+    <span>
+      {text}
+      {tabWarn.has(key) ? <span className="term-tab-dot" aria-label="có việc cần chú ý" /> : null}
+    </span>
+  );
+  const tabItems = [
+    { key: "overview", label: tabLabel("overview", "Tổng quan") },
+    { key: "contract", label: tabLabel("contract", "Hợp đồng & đặt hàng") },
+    { key: "pricing", label: tabLabel("pricing", "Bảng giá") },
+    { key: "ship", label: tabLabel("ship", data.charterVessel ? "Tàu & giao nhận" : "Giao nhận") },
+    { key: "payment", label: tabLabel("payment", "Thanh toán & quyết toán") },
+    { key: "boss", label: tabLabel("boss", "Bảng sếp") },
+    ...(mobile ? [{ key: "dossier", label: "Hồ sơ" }] : []),
+  ];
+  const moreItems = [
+    ...(mobile ? [{ key: "print", label: "In chứng từ", onClick: () => setPrintOpen(true) }] : []),
+    { key: "order-doc", label: "Lập / in đơn đặt hàng", onClick: () => setOrderDocumentOpen(true) },
+    { key: "payment", label: "Lập đề nghị thanh toán", onClick: () => setPaymentRequestOpen(true) },
+    { key: "receipt", label: "Thêm phiếu giao nhận", onClick: () => openReceipt(null) },
+    { key: "cost", label: "Thêm chi phí logistics", onClick: () => setLogisticsOpen(true) },
+    { key: "shipment", label: "Thêm chuyến vận chuyển", onClick: () => setShipmentOpen(true) },
+    ...(hasFinal ? [{ key: "settle", label: "Quyết toán với NCC", onClick: () => goTab("payment") }] : []),
+  ];
+  const receiptSection = (
+    <GoodsAndReceiptSection
+      mobile={mobile}
+      data={data}
+      onReceive={() => openReceipt(null)}
+      onOpenReceipt={openReceipt}
+      onConfirm={(receiptId) => confirmReceiptMutation.mutate(receiptId)}
+      confirmingId={confirmReceiptMutation.isPending ? (confirmReceiptMutation.variables as string) : undefined}
+      onRequestStockIn={(receiptId) => requestStockInMutation.mutate(receiptId)}
+      requestingId={requestStockInMutation.isPending ? (requestStockInMutation.variables as string) : undefined}
+      onVoid={(receiptId) => voidReceiptMutation.mutateAsync(receiptId)}
+      voidingId={voidReceiptMutation.isPending ? (voidReceiptMutation.variables as string) : undefined}
+    />
+  );
+  const lossRate = facts.billQty ? (facts.lossQty / facts.billQty) * 100 : 0;
+  const tabContent: Record<TermDetailTab, React.ReactNode> = {
+    overview: (
+      <>
+        <Section title="Cần chú ý">
+          <AttentionList items={attention} onGo={goTab} />
+        </Section>
+        <Section title="Bảng giá" sub="Bấm tên bảng để xem chi tiết" extra={<Button size="small" type="link" onClick={() => goTab("pricing")}>Tab bảng giá</Button>}>
+          <PricingCompare facts={facts} onOpen={(kind) => openPricing(kind)} onCreate={(kind) => setPricingKind(kind)} canCreate={canCreatePricing} />
+        </Section>
+        <Section title="Dòng tiền với NCC" extra={<Button size="small" type="link" onClick={() => goTab("payment")}>Tab thanh toán</Button>}>
+          <MoneyFlow data={data} facts={facts} compact />
+        </Section>
+      </>
+    ),
+    contract: (
+      <>
+        <Section title="Thông tin đơn hàng">
+          <ContractInfo data={data} />
+        </Section>
+        <Section
+          title="Đơn đặt hàng"
+          sub={(data.termOrderDocuments || []).some((doc) => doc.status === "ACTIVE") ? undefined : "Chưa lập"}
+          extra={
+            <Button size="small" type="primary" icon={<PrinterOutlined />} loading={generateOrderDocumentMutation.isPending} onClick={() => setOrderDocumentOpen(true)}>
+              Lập / in đơn đặt hàng
+            </Button>
+          }
+        >
+          {(data.termOrderDocuments || []).length ? (
+            <div className="term-table-wrap">
+              <table className="term-table">
+                <thead>
+                  <tr>
+                    <th>Số</th>
+                    <th>Ngày</th>
+                    <th className="r">Số lượng (L)</th>
+                    <th className="r">Đơn giá (gồm VAT)</th>
+                    <th className="r">Tổng tiền</th>
+                    <th>Trạng thái</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.termOrderDocuments || []).map((doc) => (
+                    <tr key={doc.id}>
+                      <td>{doc.documentNo}</td>
+                      <td className="num">{date(doc.documentDate)}</td>
+                      <td className="r num">{fmt(doc.totalQtyLiter)}</td>
+                      <td className="r num">{fmt(doc.unitPriceVndPerLiter, 2)}</td>
+                      <td className="r num">{fmt(doc.totalAmountVnd)}</td>
+                      <td>{doc.status === "ACTIVE" ? <Tag color="green">Hiệu lực</Tag> : doc.status === "SUPERSEDED" ? <Tag>Bản cũ</Tag> : doc.status === "CANCELLED" ? <Tag>Đã hủy</Tag> : <Tag>{doc.status}</Tag>}</td>
+                      <td>
+                        <Button size="small" type="link" onClick={() => openTermOrderDocumentsPrint([doc])}>
+                          In
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa lập đơn đặt hàng" />
+          )}
+        </Section>
+      </>
+    ),
+    pricing: (
+      <>
+        <Section title="Bảng giá" sub="Bấm tên bảng để xem chi tiết từng dòng">
+          <PricingCompare facts={facts} onOpen={(kind) => openPricing(kind)} onCreate={(kind) => setPricingKind(kind)} canCreate={canCreatePricing} />
+        </Section>
+      </>
+    ),
+    ship: (
+      <>
+        <ShipOverview data={data} facts={facts} onOpenCharter={(charterId) => navigate(`/operations/charter-orders/${charterId}`)} />
+        <Section title="Phiếu giao nhận & nhập kho">{receiptSection}</Section>
+        {(data.charter?.voyages.length ?? 0) > 1 ? (
+          <Section title="Các lệnh thuê tàu" sub={`Bảo hiểm ${fmt(data.charter?.insuranceVnd ?? 0)} · giám định ${fmt(data.charter?.inspectionVnd ?? 0)} đ`}>
+            <CharterSection mobile={mobile} charter={data.charter} onOpen={(charterId) => navigate(`/operations/charter-orders/${charterId}`)} />
+          </Section>
+        ) : null}
+        <ShippingCostsSection
+          orderId={data.id}
+          voyages={data.charter?.voyages ?? []}
+          shipments={data.shipments || []}
+          costs={data.logisticsCosts || []}
+          onCreateShipment={() => setShipmentOpen(true)}
+          onCreateCost={() => setLogisticsOpen(true)}
+          onConfirmCost={(costId) => confirmLogisticsCostMutation.mutate(costId)}
+          onVoidCost={(costId) => voidLogisticsCostMutation.mutate(costId)}
+        />
+      </>
+    ),
+    payment: (
+      <>
+        <PaymentOverview
+          data={data}
+          facts={facts}
+          onCreateRequest={() => setPaymentRequestOpen(true)}
+          returnedNode={<ReturnedPaymentRequest data={data} />}
+        />
+        <Section title="Đề nghị thanh toán & bảng kê ngân hàng">
+          <PaymentRequestTable data={data} />
+        </Section>
+      </>
+    ),
+    boss: <BossTab data={data} facts={facts} onEdit={() => setPricingKind("BOSS_SHEET")} onPrint={printBossSheet} />,
+    dossier: null,
+  };
+  const dossierSummary = <SummaryPanel data={data} />;
 
-            <Space wrap>
-              <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/purchase-terms")}>
-                Danh sách
-              </Button>
-              <Button
-                icon={<PrinterOutlined />}
-                loading={generateOrderDocumentMutation.isPending}
-                onClick={() => setOrderDocumentOpen(true)}
-              >
-                In đơn đặt hàng
-              </Button>
-              <Button
-                type="primary"
-                size="middle"
-                disabled={currentActionDisabled}
-                loading={
-                  approveMutation.isPending ||
-                  completeMutation.isPending ||
-                  generateOrderDocumentMutation.isPending ||
-                  createPaymentRequestMutation.isPending ||
-                  createBankInstructionMutation.isPending ||
-                  matchBankInstructionMutation.isPending ||
-                  createSettlementAdjustmentMutation.isPending
-                }
-                onClick={runCurrentAction}
-              >
-                {currentActionLabel}
-              </Button>
-            </Space>
-          </div>
-        </Card>
-
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(260px, 280px)", gap: 8, alignItems: "start" }}>
-          <Space direction="vertical" size={5} style={{ width: "100%" }}>
-            <WorkflowCard workflow={workflow} fallbackAction={currentAction} />
-
-            <ActionBoard
-              data={data}
-              hasConfirmedReceipt={hasConfirmedReceipt}
-              hasEstimate={hasEstimate}
-              hasBill={hasBill}
-              hasFinal={hasFinal}
-              onGenerateOrder={() => setOrderDocumentOpen(true)}
-              generatingOrder={generateOrderDocumentMutation.isPending}
-              onReceive={() => openReceipt(latestReceipt)}
-              onEstimate={() => openPricing("ESTIMATE")}
-              onBill={() => openPricing("BILL_NORMALIZE")}
-              onFinal={() => openPricing("FINAL")}
-              onBoss={() => openPricing("BOSS_SHEET")}
-              onShipment={() => setShipmentOpen(true)}
-              onLogistics={() => setLogisticsOpen(true)}
-            />
-
-            <Collapse
-              size="small"
-              defaultActiveKey={[isAction(currentAction, "CALCULATE_ESTIMATE", "CALCULATE_TEMP_PRICE", "CALCULATE_BILL_NORMALIZE", "CALCULATE_INVOICE_PRICE", "CALCULATE_FINAL", "CALCULATE_OFFICIAL_FX") ? "pricing" : "goods"]}
-              style={{ background: "#fff", borderRadius: 8 }}
-              items={[
-                {
-                  key: "goods",
-                  label: <PanelLabel title="Hàng hóa & giao nhận" meta={(data.lines?.length || 0) + " dòng / " + (data.receipts?.length || 0) + " phiếu"} />,
-                  children: (
-                    <GoodsAndReceiptSection
-                      data={data}
-                      onReceive={() => openReceipt(null)}
-                      onOpenReceipt={openReceipt}
-                      onConfirm={(receiptId) => confirmReceiptMutation.mutate(receiptId)}
-                      confirmingId={confirmReceiptMutation.isPending ? (confirmReceiptMutation.variables as string) : undefined}
-                      onVoid={(receiptId) => voidReceiptMutation.mutateAsync(receiptId)}
-                      voidingId={voidReceiptMutation.isPending ? (voidReceiptMutation.variables as string) : undefined}
-                    />
-                  ),
+  return (
+    <div className="term-detail">
+      <TermDetailHeader
+        data={data}
+        facts={facts}
+        mobile={mobile}
+        statusTag={statusTag(data.status)}
+        primary={
+          pendingStockIn.length && data.status !== "CANCELLED"
+            ? {
+                label: `Yêu cầu nhập kho${pendingStockIn.length > 1 ? ` (${pendingStockIn.length})` : ""}`,
+                disabled: false,
+                loading: requestStockInMutation.isPending,
+                onClick: () => {
+                  pendingStockIn.forEach((r) => requestStockInMutation.mutate(r.id));
+                  goTab("ship");
                 },
-                {
-                  key: "pricing",
-                  label: <PanelLabel title="Bảng giá" meta={hasFinal ? "Đã chốt" : hasBill ? "Đã có bill" : hasEstimate ? "Đã tạm tính" : "Chưa lập"} />,
-                  children: (
-                    <PricingSection
-                      estimate={pricing?.estimate}
-                      bill={pricing?.bill}
-                      final={pricing?.final}
-                      boss={pricing?.boss}
-                      latest={pricing?.latest}
-                      hasConfirmedReceipt={hasConfirmedReceipt}
-                      canSkipEstimate={data.termFlowType === "DIRECT_ORDER"}
-                      onCreate={openPricing}
-                    />
-                  ),
-                },
-                {
-                  key: "logistics",
-                  label: <PanelLabel title="Vận chuyển & chi phí" meta={(data.shipments?.length || 0) + " chuyến / " + (data.logisticsCosts?.length || 0) + " chi phí"} />,
-                  children: (
-                    <LogisticsSection
-                      shipments={data.shipments || []}
-                      costs={data.logisticsCosts || []}
-                      onCreateShipment={() => setShipmentOpen(true)}
-                      onCreateCost={() => setLogisticsOpen(true)}
-                      onConfirmCost={(costId) => confirmLogisticsCostMutation.mutate(costId)}
-                      onVoidCost={(costId) => voidLogisticsCostMutation.mutate(costId)}
-                    />
-                  ),
-                },
-                ...(data.charterVessel || data.charter?.voyages.length
-                  ? [
-                      {
-                        key: "charter",
-                        label: (
-                          <PanelLabel
-                            title="Thuê tàu"
-                            meta={`BH ${fmt(data.charter?.insuranceVnd ?? 0)} · GĐ ${fmt(data.charter?.inspectionVnd ?? 0)}`}
-                          />
-                        ),
-                        children: <CharterSection charter={data.charter} onOpen={(id) => navigate(`/operations/charter-orders/${id}`)} />,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </Space>
-
-          <div style={{ position: "sticky", top: 8 }}>
-            <SideTabs data={data} onPrint={printDocument} />
-          </div>
+              }
+            : isAction(currentAction, "VIEW_ONLY")
+              ? null
+              : { label: currentActionLabel, disabled: currentActionDisabled, loading: currentActionLoading, onClick: runCurrentAction }
+        }
+        moreItems={moreItems}
+        onBack={() => navigate("/purchase-terms")}
+        onPrint={() => setPrintOpen(true)}
+        tabs={<Tabs size="small" activeKey={activeTab} onChange={(key) => goTab(key as TermDetailTab)} items={tabItems} />}
+      />
+      <div className={`term-detail-body ${dossierOpen || mobile ? "" : "is-collapsed"}`}>
+        <div className="term-detail-main">
+          {activeTab === "dossier" ? (
+            <DossierPanel data={data} facts={facts} open onToggle={() => undefined} onGo={goTab} embedded summary={dossierSummary} />
+          ) : (
+            tabContent[activeTab]
+          )}
         </div>
+        {mobile ? null : (
+          <DossierPanel data={data} facts={facts} open={dossierOpen} onToggle={toggleSidePanel} onGo={goTab} summary={dossierSummary} />
+        )}
       </div>
+
+      <Modal open={printOpen} title="In chứng từ" footer={null} width={380} onCancel={() => setPrintOpen(false)} destroyOnHidden>
+        <PrintPanel
+          documents={data.printDocuments || fallbackDocuments(data)}
+          onPrint={(doc) => {
+            setPrintOpen(false);
+            printDocument(doc);
+          }}
+        />
+      </Modal>
 
       <TermReceiptModal
         open={receiptOpen}
@@ -491,7 +618,18 @@ export default function TermPurchaseOrderDetailPage() {
             const done = { onSuccess: () => setPricingKind(null) };
             if (pricingKind === "ESTIMATE") createEstimatePricing.mutate(payload, done);
             else if (pricingKind === "BILL_NORMALIZE") createBillPricing.mutate(payload, done);
-            else createFinalPricing.mutate(payload, done);
+            else if (pricing?.final) {
+              // Bảng chính thức đã chốt: lưu lại = tạo lần điều chỉnh và đánh giá lại giá vốn lô.
+              Modal.confirm({
+                title: "Điều chỉnh bảng chính thức đã chốt?",
+                content:
+                  "Bảng chính thức đã ghi giá vốn vào lô tồn kho. Lưu lại sẽ tạo bản điều chỉnh mới và đánh giá lại giá vốn theo đơn giá mới, gồm cả phần hàng đã xuất bán.",
+                okText: "Điều chỉnh",
+                cancelText: "Không",
+                centered: true,
+                onOk: () => createFinalPricing.mutateAsync(payload).then(() => setPricingKind(null)),
+              });
+            } else createFinalPricing.mutate(payload, done);
           }}
         />
       ) : null}
@@ -538,48 +676,92 @@ const charterStatusMap: Record<string, { color: string; text: string }> = {
  * Thuê tàu nhìn từ phía mua hàng: chỉ cần tiền bảo hiểm và giám định theo từng chuyến để làm bảng giá.
  * Chi tiết (tàu, hợp đồng, đơn bảo hiểm, chứng thư giám định) do vận hành nhập ở lệnh thuê tàu.
  */
-function CharterSection({ charter, onOpen }: { charter?: TermCharterSummary; onOpen: (id: string) => void }) {
+function CharterSection({ mobile, charter, onOpen }: { mobile?: boolean; charter?: TermCharterSummary; onOpen: (id: string) => void }) {
   const voyages = charter?.voyages ?? [];
+  if (mobile) {
+    return voyages.length ? (
+      <MobileList>
+        {voyages.map((row) => {
+          const status = charterStatusMap[row.status] || { color: "default", text: row.status };
+          return (
+            <MobileListItem
+              key={row.id}
+              title={row.charterOrderNo}
+              status={<Tag color={status.color}>{status.text}</Tag>}
+              description={
+                <>
+                  <span>{row.vesselName || "Chưa chọn tàu"}</span>
+                  {row.laycanFrom || row.laycanTo ? <span>{`${date(row.laycanFrom)} – ${date(row.laycanTo)}`}</span> : null}
+                </>
+              }
+              detailsTitle={row.charterOrderNo}
+              moreLabel={`Mở lệnh thuê tàu ${row.charterOrderNo}`}
+              details={
+                <Button size="small" type="text" icon={<EyeOutlined />} onClick={() => onOpen(row.id)}>
+                  Mở lệnh thuê tàu
+                </Button>
+              }
+            >
+              <MobileListValues
+                items={[
+                  { label: "Bảo hiểm", value: row.insuranceCount ? `${fmt(row.insuranceVnd)} đ` : "Chưa đăng ký" },
+                  { label: "Giám định", value: row.inspectionCount ? `${fmt(row.inspectionVnd)} đ` : "Chưa đăng ký" },
+                ]}
+              />
+            </MobileListItem>
+          );
+        })}
+      </MobileList>
+    ) : (
+      <Text type="secondary" style={{ fontSize: 12 }}>Chưa có lệnh thuê tàu cho hồ sơ này</Text>
+    );
+  }
+  const moneyOrPending = (count: number, amount: number) =>
+    count ? <span className="data-grid-num">{fmt(amount)}</span> : <span className="data-grid-empty">Chưa đăng ký</span>;
   const columns: ColumnsType<TermCharterVoyage> = [
     {
-      title: "Chuyến / lệnh thuê tàu",
+      title: "Lệnh thuê tàu",
+      key: "charter",
+      width: 220,
       render: (_, row) => {
         const status = charterStatusMap[row.status] || { color: "default", text: row.status };
         return (
-          <div style={{ lineHeight: 1.35 }}>
-            <a style={{ fontWeight: 600 }} onClick={() => onOpen(row.id)}>{row.charterOrderNo}</a>
-            <div style={{ fontSize: 12, color: "#64748b" }}>
-              {[row.vesselName || "Chưa chọn tàu", row.ownerName].filter(Boolean).join(" · ")}
-            </div>
-            <Tag color={status.color} style={{ marginTop: 2, marginInlineEnd: 0 }}>{status.text}</Tag>
+          <div className="data-grid-stack">
+            <a className="data-grid-strong data-grid-clip" onClick={() => onOpen(row.id)}>{row.charterOrderNo}</a>
+            <span className="data-grid-sub data-grid-clip">{status.text}</span>
           </div>
         );
       },
     },
-    { title: "Laycan", width: 190, render: (_, row) => (row.laycanFrom || row.laycanTo ? `${date(row.laycanFrom)} – ${date(row.laycanTo)}` : "--") },
     {
-      title: "Bảo hiểm hàng hóa",
-      width: 160,
-      align: "right",
-      render: (_, row) => (row.insuranceCount ? `${fmt(row.insuranceVnd)} đ` : <Text type="secondary">Chưa đăng ký</Text>),
+      title: "Tàu / chủ tàu",
+      key: "vessel",
+      width: 200,
+      render: (_, row) => (
+        <div className="data-grid-stack">
+          <span className="data-grid-clip">{row.vesselName || <span className="data-grid-empty">Chưa chọn tàu</span>}</span>
+          <span className="data-grid-sub data-grid-clip">{row.ownerName || ""}</span>
+        </div>
+      ),
     },
     {
-      title: "Giám định",
-      width: 160,
-      align: "right",
-      render: (_, row) => (row.inspectionCount ? `${fmt(row.inspectionVnd)} đ` : <Text type="secondary">Chưa đăng ký</Text>),
+      title: "Laycan",
+      key: "laycan",
+      width: 170,
+      render: (_, row) =>
+        row.laycanFrom || row.laycanTo ? <span className="data-grid-num">{`${date(row.laycanFrom)} – ${date(row.laycanTo)}`}</span> : <span className="data-grid-empty">—</span>,
     },
+    { title: "Bảo hiểm (đ)", key: "insurance", width: 140, align: "right", render: (_, row) => moneyOrPending(row.insuranceCount, row.insuranceVnd) },
+    { title: "Giám định (đ)", key: "inspection", width: 140, align: "right", render: (_, row) => moneyOrPending(row.inspectionCount, row.inspectionVnd) },
   ];
 
   return (
     <div>
-      <Header
-        title="Thuê tàu"
-        desc="Vận hành đăng ký bảo hiểm và giám định theo từng chuyến; bảng giá và Bảng sếp tự lấy tổng tiền này."
-      />
-      <Table
-        size="small"
-        bordered
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 6 }}>
+        Vận hành đăng ký bảo hiểm và giám định theo từng chuyến; bảng giá và Bảng sếp tự lấy tổng tiền này.
+      </div>
+      <CommonTable<TermCharterVoyage>
+        tableKey="purchase-term-detail-charters"
         rowKey="id"
         columns={columns}
         dataSource={voyages}
@@ -588,133 +770,20 @@ function CharterSection({ charter, onOpen }: { charter?: TermCharterSummary; onO
         summary={() =>
           voyages.length > 1 ? (
             <Table.Summary.Row>
-              <Table.Summary.Cell index={0} colSpan={2}><b>Tổng</b></Table.Summary.Cell>
-              <Table.Summary.Cell index={2} align="right"><b>{fmt(charter?.insuranceVnd)} đ</b></Table.Summary.Cell>
-              <Table.Summary.Cell index={3} align="right"><b>{fmt(charter?.inspectionVnd)} đ</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={0} colSpan={3}>
+                <b>Tổng</b>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={3} align="right">
+                <b className="data-grid-num">{fmt(charter?.insuranceVnd)}</b>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={4} align="right">
+                <b className="data-grid-num">{fmt(charter?.inspectionVnd)}</b>
+              </Table.Summary.Cell>
             </Table.Summary.Row>
           ) : null
         }
       />
     </div>
-  );
-}
-
-function PanelLabel({ title, meta }: { title: string; meta?: string }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, width: "100%", alignItems: "center" }}>
-      <b>{title}</b>
-      {meta ? <Text type="secondary" style={{ fontSize: 12 }}>{meta}</Text> : null}
-    </div>
-  );
-}
-
-function WorkflowCard({ workflow, fallbackAction }: { workflow?: TermPurchaseOrderDetail["workflow"]; fallbackAction?: string }) {
-  const steps = workflow?.steps?.length
-    ? workflow.steps
-    : [
-        { key: "ORDER", title: "Đơn hàng", status: "CURRENT", description: fallbackAction || "Đang xử lý" } as TermWorkflowStep,
-      ];
-
-  return (
-    <Card size="small" style={{ borderRadius: 8 }} styles={{ body: { padding: 8 } }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontWeight: 900, fontSize: 16 }}>Luồng xử lý hồ sơ</div>
-          <Text type="secondary">Chỉ hiển thị những mốc người dùng cần quan tâm.</Text>
-        </div>
-        <div style={{ width: 220 }}>
-          <Progress percent={workflow?.progress ?? 0} size="small" />
-        </div>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 6 }}>
-        {steps.map((step, index) => (
-          <StepCard key={step.key} step={step} index={index + 1} />
-        ))}
-      </div>
-      {workflow?.missing?.length ? (
-        <div style={{ marginTop: 6, padding: 8, borderRadius: 8, background: "#fff7ed", border: "1px solid #fed7aa" }}>
-          <b>Còn thiếu: </b>
-          <Text>{workflow.missing.join(", ")}</Text>
-        </div>
-      ) : null}
-    </Card>
-  );
-}
-
-function StepCard({ step, index }: { step: TermWorkflowStep; index: number }) {
-  const done = step.status === "DONE";
-  const current = step.status === "CURRENT";
-  return (
-    <div style={{ border: `1px solid ${current ? "#1677ff" : "#e2e8f0"}`, borderRadius: 8, padding: 6, background: done ? "#f0fdf4" : current ? "#eff6ff" : "#fff" }}>
-      <Space size={8} align="start">
-        {done ? <CheckCircleFilled style={{ color: "#16a34a", marginTop: 2 }} /> : <ClockCircleOutlined style={{ color: current ? "#1677ff" : "#94a3b8", marginTop: 2 }} />}
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 12 }}>{index}. {step.title}</div>
-          <Text type="secondary" style={{ fontSize: 11 }}>{step.description}</Text>
-        </div>
-      </Space>
-    </div>
-  );
-}
-
-function ActionBoard({
-  data,
-  hasConfirmedReceipt,
-  hasEstimate,
-  hasBill,
-  hasFinal,
-  onGenerateOrder,
-  generatingOrder,
-  onReceive,
-  onEstimate,
-  onBill,
-  onFinal,
-  onBoss,
-  onShipment,
-  onLogistics,
-}: {
-  data: TermPurchaseOrderDetail;
-  hasConfirmedReceipt: boolean;
-  hasEstimate: boolean;
-  hasBill: boolean;
-  hasFinal: boolean;
-  onGenerateOrder: () => void;
-  generatingOrder?: boolean;
-  onReceive: () => void;
-  onEstimate: () => void;
-  onBill: () => void;
-  onFinal: () => void;
-  onBoss: () => void;
-  onShipment: () => void;
-  onLogistics: () => void;
-}) {
-  const isOrderGenerated = (data.termOrderDocuments || []).some((doc) => doc.status === "ACTIVE") || data.status !== "DRAFT";
-
-  return (
-    <Card size="small" style={{ borderRadius: 8 }} styles={{ body: { padding: 8 } }}>
-      <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 10 }}>Thao tác chính</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))", gap: 5 }}>
-        <ActionButton icon={<CalculatorOutlined />} title="Giá tạm tính" desc="MOPS, premium, tỷ giá" onClick={onEstimate} done={hasEstimate} />
-        <ActionButton icon={<FileDoneOutlined />} title="Đơn đặt hàng" desc="Sinh sau bảng tạm hoặc lập trực tiếp" disabled={!hasEstimate && data.termFlowType !== "DIRECT_ORDER"} loading={generatingOrder} onClick={onGenerateOrder} done={isOrderGenerated} />
-        <ActionButton icon={<TruckOutlined />} title="Vận chuyển" desc="Đường ống/logistics" onClick={onShipment} />
-        <ActionButton icon={<FileDoneOutlined />} title="Giao nhận" desc="Bill, bồn kho, rút tạm tính" disabled={!isOrderGenerated} onClick={onReceive} done={hasConfirmedReceipt} />
-        <ActionButton icon={<CalculatorOutlined />} title="Bảng xuất HĐ" desc="Sau giao nhận/bill bồn" disabled={!hasConfirmedReceipt} onClick={onBill} done={hasBill} />
-        <ActionButton icon={<CalculatorOutlined />} title="Bảng chính thức" desc="Khi có giá chính thức" disabled={!hasBill} onClick={onFinal} done={hasFinal} />
-        <ActionButton icon={<FileTextOutlined />} title="Chi phí" desc="Kiểm định, vận chuyển, khác" onClick={onLogistics} />
-        <ActionButton icon={<PrinterOutlined />} title="Bảng sếp" desc="Lập khi có bill nhà máy" disabled={!hasConfirmedReceipt} onClick={onBoss} done={!!data.pricingRuns?.some((run) => run.stages?.some((item) => item.stageType === "BOSS_SHEET"))} />
-      </div>
-    </Card>
-  );
-}
-
-function ActionButton({ icon, title, desc, disabled, done, loading, onClick }: { icon: React.ReactNode; title: string; desc: string; disabled?: boolean; done?: boolean; loading?: boolean; onClick: () => void }) {
-  return (
-    <Button disabled={disabled} loading={loading} onClick={onClick} size="small" style={{ height: 34, textAlign: "left", justifyContent: "flex-start", borderRadius: 6, paddingInline: 8 }}>
-      <Space size={6} align="center">
-        <span style={{ color: done ? "#16a34a" : "#1677ff", fontSize: 13 }}>{done ? <CheckCircleFilled /> : icon}</span>
-        <span style={{ display: "block", fontWeight: 800, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={desc}>{title}</span>
-      </Space>
-    </Button>
   );
 }
 
@@ -805,13 +874,17 @@ function TermPaymentRequestModal({
   const [form] = Form.useForm();
   const latestStage = stage(data, "ESTIMATE") || stage(data, "FINAL") || stage(data, "BILL_NORMALIZE");
   const activeDocument = (data.termOrderDocuments || []).find((item) => item.status === "ACTIVE");
-  const defaultAmount =
-    activeDocument?.totalAmountVnd ||
-    latestStage?.contractPaymentAmountVnd ||
-    latestStage?.temporaryAmountVnd ||
-    latestStage?.totalAmountVnd ||
-    data.totalAmount ||
-    0;
+  // Đề nghị mặc định lấy số "Thu bảo lãnh" của bảng giá; bảng chưa có thu bảo lãnh thì lấy giá trị
+  // thanh toán theo đơn hàng. Các số khác chọn nhanh ở dưới ô số tiền.
+  const amountOptions = [
+    { key: "guarantee", label: "Thu bảo lãnh", value: Number(latestStage?.bankGuaranteeFeeVnd ?? 0) },
+    { key: "contract", label: "Giá trị thanh toán theo ĐH", value: Number(latestStage?.contractPaymentAmountVnd ?? 0) },
+    { key: "total", label: "Tổng sau VAT", value: Number(latestStage?.totalAmountVnd ?? 0) },
+    { key: "order", label: "Đơn đặt hàng", value: Number(activeDocument?.totalAmountVnd ?? 0) },
+  ].filter((option) => option.value > 0);
+  const defaultOption = amountOptions[0];
+  const defaultAmount = defaultOption?.value || data.totalAmount || 0;
+  const watchedAmount = Form.useWatch("amountVnd", form);
 
   useEffect(() => {
     if (!open) return;
@@ -847,7 +920,9 @@ function TermPaymentRequestModal({
           <Descriptions.Item label="Hồ sơ">{data.orderNo}</Descriptions.Item>
           <Descriptions.Item label="Nhà cung cấp">{data.supplierName || "--"}</Descriptions.Item>
           <Descriptions.Item label="Đơn đặt hàng">{activeDocument?.documentNo || "Chưa có"}</Descriptions.Item>
-          <Descriptions.Item label="Số tiền mặc định">{fmt(defaultAmount)} đ</Descriptions.Item>
+          <Descriptions.Item label="Số tiền mặc định">
+            {fmt(defaultAmount)} đ{defaultOption ? <div style={{ fontSize: 11, color: "#64748b" }}>{defaultOption.label}</div> : null}
+          </Descriptions.Item>
         </Descriptions>
 
         <Form layout="vertical" form={form}>
@@ -862,8 +937,34 @@ function TermPaymentRequestModal({
               <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />
             </Form.Item>
           </div>
-          <Form.Item name="amountVnd" label="Số tiền đề nghị" rules={[{ required: true, message: "Nhập số tiền" }]}>
-            <InputNumber min={0} precision={0} style={{ width: "100%" }} addonAfter="VND" />
+          <Form.Item
+            name="amountVnd"
+            label="Số tiền đề nghị"
+            rules={[{ required: true, message: "Nhập số tiền" }]}
+            extra={
+              amountOptions.length ? (
+                <Space size={[4, 4]} wrap style={{ marginTop: 4 }}>
+                  {amountOptions.map((option) => (
+                    <Tag.CheckableTag
+                      key={option.key}
+                      checked={Math.round(Number(watchedAmount ?? 0)) === Math.round(option.value)}
+                      onChange={() => form.setFieldValue("amountVnd", Math.round(option.value))}
+                    >
+                      {option.label}: {fmt(option.value)}
+                    </Tag.CheckableTag>
+                  ))}
+                </Space>
+              ) : null
+            }
+          >
+            <InputNumber<number>
+              min={0}
+              precision={0}
+              style={{ width: "100%" }}
+              addonAfter="VND"
+              formatter={(value) => (value == null || `${value}` === "" ? "" : `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, "."))}
+              parser={(value) => Number(String(value || "").replace(/[^\d]/g, ""))}
+            />
           </Form.Item>
           <Form.Item name="content" label="Nội dung thanh toán">
             <Input.TextArea rows={3} />
@@ -877,24 +978,80 @@ function TermPaymentRequestModal({
   );
 }
 
-const receiptStatusMap: Record<string, { color: string; text: string }> = {
-  DRAFT: { color: "default", text: "Nháp" },
-  CONFIRMED: { color: "green", text: "Đã xác nhận" },
-  VOID: { color: "red", text: "Đã hủy" },
-};
+/** Giao nhận xong (CONFIRMED) chưa phải đã vào tồn: kho xác nhận nhập thì mới có stockPostedAt. */
+function receiptStatusOf(r: TermGoodsReceipt): { color: string; tone: string; text: string } {
+  if (r.status === "VOID") return { color: "red", tone: "#dc2626", text: "Đã hủy" };
+  if (r.status === "DRAFT") return { color: "default", tone: "#64748b", text: "Nháp" };
+  if (r.stockPostedAt && r.issueHeld) return { color: "gold", tone: "#ca8a04", text: "Đã nhập · chờ mở xuất" };
+  if (r.stockPostedAt) return { color: "green", tone: "#16a34a", text: "Đã nhập kho" };
+  if (r.stockInRequestedAt) return { color: "orange", tone: "#d97706", text: "Chờ kho nhập" };
+  return { color: "blue", tone: "#2563eb", text: "Đã giao nhận" };
+}
+
+/** Bước nhập kho của một phiếu giao nhận: xác nhận → yêu cầu nhập kho → kho nhập (→ mở xuất). */
+function StockInCell({
+  r,
+  onConfirm,
+  confirming,
+  onRequest,
+  requesting,
+}: {
+  r: TermGoodsReceipt;
+  onConfirm: (id: string) => void;
+  confirming?: boolean;
+  onRequest: (id: string) => void;
+  requesting?: boolean;
+}) {
+  if (r.status === "VOID") return <span className="data-grid-empty">—</span>;
+  if (r.status === "DRAFT") {
+    return (
+      <Button size="small" icon={<CheckOutlined />} loading={confirming} onClick={() => onConfirm(r.id)}>
+        Xác nhận giao nhận
+      </Button>
+    );
+  }
+  if (r.stockPostedAt) {
+    return (
+      <div className="data-grid-stack">
+        <Tag color={r.issueHeld ? "gold" : "green"} style={{ marginInlineEnd: 0, width: "fit-content" }}>
+          {r.issueHeld ? "Đã nhập · chờ mở xuất" : "Đã nhập kho"}
+        </Tag>
+        <span className="data-grid-sub">{date(r.stockPostedAt)}</span>
+      </div>
+    );
+  }
+  if (r.stockInRequestedAt) {
+    return (
+      <div className="data-grid-stack">
+        <Tag color="orange" style={{ marginInlineEnd: 0, width: "fit-content" }}>
+          Chờ kho nhập
+        </Tag>
+        <span className="data-grid-sub">
+          Gửi {date(r.stockInRequestedAt)} ·{" "}
+          <a onClick={() => onRequest(r.id)}>{requesting ? "đang gửi…" : "Nhắc kho"}</a>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <Button size="small" type="primary" icon={<DownloadOutlined />} loading={requesting} style={{ background: "#d97706" }} onClick={() => onRequest(r.id)}>
+      Yêu cầu nhập kho
+    </Button>
+  );
+}
 
 function QtyCell({ value, tone }: { value?: number | null; tone?: "loss" }) {
-  if (value === null || value === undefined) return <span style={{ color: "#cbd5e1" }}>—</span>;
+  if (value === null || value === undefined) return <span className="data-grid-empty">—</span>;
   const n = Number(value);
   const color = tone === "loss" && n > 0 ? "#b45309" : undefined;
-  return <span style={{ color, fontVariantNumeric: "tabular-nums" }}>{fmt(n, 3)}</span>;
+  return <span className="data-grid-num" style={{ color }}>{fmt(n, 3)}</span>;
 }
 
 function DateCell({ value }: { value?: string | null }) {
-  return value ? <span>{date(value)}</span> : <span style={{ color: "#cbd5e1" }}>—</span>;
+  return value ? <span className="data-grid-num">{date(value)}</span> : <span className="data-grid-empty">—</span>;
 }
 
-function GoodsAndReceiptSection({ data, onReceive, onOpenReceipt, onConfirm, confirmingId, onVoid, voidingId }: { data: TermPurchaseOrderDetail; onReceive: () => void; onOpenReceipt: (receipt: TermGoodsReceipt) => void; onConfirm: (id: string) => void; confirmingId?: string; onVoid: (id: string) => Promise<unknown>; voidingId?: string }) {
+function GoodsAndReceiptSection({ mobile, data, onReceive, onOpenReceipt, onConfirm, confirmingId, onRequestStockIn, requestingId, onVoid, voidingId }: { mobile?: boolean; data: TermPurchaseOrderDetail; onReceive: () => void; onOpenReceipt: (receipt: TermGoodsReceipt) => void; onConfirm: (id: string) => void; confirmingId?: string; onRequestStockIn: (id: string) => void; requestingId?: string; onVoid: (id: string) => Promise<unknown>; voidingId?: string }) {
   const receiptByLine = useMemo(() => {
     const map = new Map<string, number>();
     (data.receipts || []).forEach((receipt) => {
@@ -905,37 +1062,104 @@ function GoodsAndReceiptSection({ data, onReceive, onOpenReceipt, onConfirm, con
   }, [data.receipts]);
 
   const lineColumns: ColumnsType<TermPurchaseOrderLine> = [
-    { title: "Sản phẩm", dataIndex: "productName", render: (_, r) => <b>{r.productName || r.productCode || "--"}</b> },
-    { title: "Kho nhận", dataIndex: "supplierLocationName", render: (v) => v || "--" },
-    { title: "Đặt hàng", dataIndex: "orderedQty", align: "right", render: (v) => `${fmt(v)} L` },
-    { title: "Đã lên bồn", align: "right", render: (_, r) => `${fmt(receiptByLine.get(r.id) || 0)} L` },
-    { title: "Giá tạm", dataIndex: "unitPrice", align: "right", render: (v) => (v == null ? "--" : `${fmt(v)} đ/L`) },
+    {
+      title: "Sản phẩm",
+      key: "product",
+      width: 150,
+      render: (_, r) => (
+        <Tooltip title={r.productName}>
+          <span className="data-grid-strong data-grid-clip">{r.productCode || r.productName || "--"}</span>
+        </Tooltip>
+      ),
+    },
+    { title: "Kho nhận", dataIndex: "supplierLocationName", width: 140, render: (v) => <span className="data-grid-clip">{v || "--"}</span> },
+    { title: "Đặt hàng (L)", dataIndex: "orderedQty", width: 120, align: "right", render: (v) => <QtyCell value={v} /> },
+    { title: "Đã lên bồn (L)", key: "received", width: 120, align: "right", render: (_, r) => <QtyCell value={receiptByLine.get(r.id) || 0} /> },
+    { title: "Giá tạm (đ/L)", dataIndex: "unitPrice", width: 110, align: "right", render: (v) => <QtyCell value={v} /> },
   ];
 
   const multiLine = (data.lines?.length || 0) > 1;
-  const groupTitle = (title: string, unit: string) => (
-    <div style={{ lineHeight: 1.2 }}>
-      <div>{title}</div>
-      <div style={{ fontSize: 11, fontWeight: 400, color: "#64748b" }}>{unit}</div>
-    </div>
+
+  const stockInCell = (r: TermGoodsReceipt) => (
+    <StockInCell r={r} onConfirm={onConfirm} confirming={confirmingId === r.id} onRequest={onRequestStockIn} requesting={requestingId === r.id} />
   );
+  // Phiếu đã giao nhận mà chưa gửi kho: nhắc nổi bật, bấm một lần gửi hết.
+  const notRequested = (data.receipts || []).filter((r) => r.status === "CONFIRMED" && !r.stockInRequestedAt && !r.stockPostedAt);
+  const requestAllButton = (
+    <Button size="small" type="primary" icon={<DownloadOutlined />} style={{ background: "#d97706" }} onClick={() => notRequested.forEach((r) => onRequestStockIn(r.id))}>
+      Yêu cầu nhập kho{notRequested.length > 1 ? ` (${notRequested.length})` : ""}
+    </Button>
+  );
+  const stockInBanner = notRequested.length ? (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ margin: "0 0 8px" }}
+      message={`${notRequested.length} phiếu đã giao nhận nhưng chưa gửi kho — kho chưa nhập thì hàng chưa vào tồn để bán.`}
+      description={mobile ? <div style={{ marginTop: 6 }}>{requestAllButton}</div> : undefined}
+      action={mobile ? undefined : requestAllButton}
+    />
+  ) : null;
+
+  /** Thao tác của một phiếu: desktop dùng icon có tooltip, mobile có chữ để bấm dễ và đọc được. */
+  const receiptActions = (r: TermGoodsReceipt, withLabels = false) => {
+    const confirmVoid = () =>
+      Modal.confirm({
+        title: `Hủy phiếu ${r.receiptNo}?`,
+        content:
+          r.stockPostedAt
+            ? "Kho đã nhập phiếu này: hủy sẽ đảo lại tồn kho của phiếu. Sau đó lập phiếu mới với số liệu đúng."
+            : r.stockInRequestedAt
+              ? "Phiếu đang chờ kho nhập: hủy sẽ rút yêu cầu khỏi hàng chờ của kho."
+              : "Phiếu sẽ chuyển sang Đã hủy.",
+        okText: "Hủy phiếu",
+        okButtonProps: { danger: true },
+        cancelText: "Không",
+        onOk: () => onVoid(r.id),
+      });
+    const items = [
+      { key: "open", label: r.status === "VOID" ? "Xem phiếu" : "Sửa phiếu", icon: r.status === "VOID" ? <EyeOutlined /> : <EditOutlined />, onClick: () => onOpenReceipt(r) },
+      r.sourceFileUrl ? { key: "file", label: "Xem chứng từ", icon: <PaperClipOutlined />, onClick: () => window.open(r.sourceFileUrl!, "_blank") } : null,
+      r.status !== "VOID" ? { key: "void", label: "Hủy phiếu", icon: <StopOutlined />, danger: true, loading: voidingId === r.id, onClick: confirmVoid } : null,
+    ].filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+    if (withLabels) {
+      return (
+        <Space direction="vertical" size={4} style={{ alignItems: "flex-start" }}>
+          {items.map((item) => (
+            <Button key={item.key} size="small" type="text" icon={item.icon} danger={"danger" in item && item.danger} loading={"loading" in item && item.loading} onClick={item.onClick}>
+              {item.label}
+            </Button>
+          ))}
+        </Space>
+      );
+    }
+    return (
+      <Space size={0}>
+        {items.map((item) => (
+          <Tooltip key={item.key} title={item.label}>
+            <Button size="small" type="text" aria-label={item.label} icon={item.icon} danger={"danger" in item && item.danger} loading={"loading" in item && item.loading} onClick={item.onClick} />
+          </Tooltip>
+        ))}
+      </Space>
+    );
+  };
 
   const receiptColumns: ColumnsType<TermGoodsReceipt> = [
     {
       title: "Phiếu",
       key: "receipt",
       fixed: "left",
-      width: 170,
+      width: 150,
       render: (_, r) => {
-        const status = receiptStatusMap[r.status] || { color: "default", text: r.status };
+        const status = receiptStatusOf(r);
         return (
-          <div style={{ lineHeight: 1.35 }}>
-            <a style={{ fontWeight: 600 }} onClick={() => onOpenReceipt(r)}>{r.receiptNo}</a>
-            <div style={{ fontSize: 12, color: "#64748b" }}>
-              {date(r.receiptDate)}
-              {multiLine && r.productName ? ` · ${r.productName}` : ""}
-            </div>
-            <Tag color={status.color} style={{ marginTop: 2, marginInlineEnd: 0 }}>{status.text}</Tag>
+          <div className="data-grid-stack">
+            <a className="data-grid-strong data-grid-clip" onClick={() => onOpenReceipt(r)}>{r.receiptNo}</a>
+            <span className="data-grid-sub data-grid-clip">
+              {date(r.receiptDate)} · <span style={{ color: status.tone }}>{status.text}</span>
+              {multiLine && r.productCode ? ` · ${r.productCode}` : ""}
+            </span>
           </div>
         );
       },
@@ -943,154 +1167,259 @@ function GoodsAndReceiptSection({ data, onReceive, onOpenReceipt, onConfirm, con
     {
       title: "Bill nhà máy",
       children: [
-        { title: "Ngày", dataIndex: "billDate", width: 96, align: "center", render: (v) => <DateCell value={v} /> },
+        { title: "Ngày", dataIndex: "billDate", width: 90, render: (v) => <DateCell value={v} /> },
         { title: "Thùng", dataIndex: "factoryBarrelQty", width: 90, align: "right", render: (v) => <QtyCell value={v} /> },
-        { title: groupTitle("Thực tế", "L"), dataIndex: "billQty", width: 110, align: "right", render: (v, r) => <QtyCell value={v ?? r.qty} /> },
-        { title: groupTitle("15°C", "L15"), dataIndex: "billQtyV15", width: 110, align: "right", render: (v) => <QtyCell value={v} /> },
+        { title: "Thực tế (L)", dataIndex: "billQty", width: 100, align: "right", render: (v, r) => <QtyCell value={v ?? r.qty} /> },
+        { title: "15°C (L15)", dataIndex: "billQtyV15", width: 100, align: "right", render: (v) => <QtyCell value={v} /> },
       ],
     },
     {
       title: "Lên bồn kho",
       children: [
-        { title: "Ngày", dataIndex: "tankDate", width: 96, align: "center", render: (v) => <DateCell value={v} /> },
-        { title: groupTitle("Thực tế", "L"), dataIndex: "tankQty", width: 110, align: "right", render: (v, r) => <QtyCell value={v ?? r.qty} /> },
-        { title: groupTitle("15°C", "L15"), dataIndex: "tankQtyV15", width: 110, align: "right", render: (v) => <QtyCell value={v} /> },
+        { title: "Ngày", dataIndex: "tankDate", width: 90, render: (v) => <DateCell value={v} /> },
+        { title: "Thực tế (L)", dataIndex: "tankQty", width: 100, align: "right", render: (v, r) => <QtyCell value={v ?? r.qty} /> },
+        { title: "15°C (L15)", dataIndex: "tankQtyV15", width: 100, align: "right", render: (v) => <QtyCell value={v} /> },
       ],
     },
     {
       title: "Hao hụt bill → bồn",
       children: [
         {
-          title: groupTitle("Thực tế", "L"),
+          title: "Thực tế (L)",
           dataIndex: "billToTankLossQty",
-          width: 100,
+          width: 95,
           align: "right",
           render: (v, r) => <QtyCell tone="loss" value={v ?? Math.max(Number(r.billQty ?? r.qty) - Number(r.tankQty ?? r.qty), 0)} />,
         },
-        { title: groupTitle("15°C", "L15"), dataIndex: "billToTankLossQtyV15", width: 100, align: "right", render: (v) => <QtyCell tone="loss" value={v} /> },
+        { title: "15°C (L15)", dataIndex: "billToTankLossQtyV15", width: 95, align: "right", render: (v) => <QtyCell tone="loss" value={v} /> },
       ],
     },
     {
-      title: groupTitle("Rút tạm tính", "L"),
+      title: "Rút tạm tính (L)",
       dataIndex: "temporaryWithdrawQty",
       width: 115,
       align: "right",
-      render: (v, r) => <b><QtyCell value={v ?? r.standardQtyV15 ?? r.qty} /></b>,
+      render: (v, r) => (
+        <span className="data-grid-strong">
+          <QtyCell value={v ?? r.standardQtyV15 ?? r.qty} />
+        </span>
+      ),
+    },
+    ...(hasVesselTransport(data) ? [{
+      title: "So sánh hao hụt (L15)", key: "lossRateComparison", width: 310,
+      render: (_: unknown, receipt: TermGoodsReceipt) => <TermReceiptLossComparison order={data} receipt={receipt} compact />,
+    }] : []),
+    {
+      title: "Nhập kho",
+      key: "stockIn",
+      fixed: "right",
+      width: 170,
+      render: (_, r) => stockInCell(r),
     },
     {
       title: "",
       key: "actions",
       fixed: "right",
-      width: 112,
+      width: 84,
       align: "center",
-      render: (_, r) => (
-        <Space size={2}>
-          <Tooltip title={r.status === "VOID" ? "Xem phiếu" : "Sửa phiếu"}>
-            <Button
-              size="small"
-              type="text"
-              icon={r.status === "VOID" ? <EyeOutlined /> : <EditOutlined />}
-              onClick={() => onOpenReceipt(r)}
-            />
-          </Tooltip>
-          {r.sourceFileUrl ? (
-            <Tooltip title="Xem chứng từ">
-              <Button size="small" type="text" icon={<PaperClipOutlined />} onClick={() => window.open(r.sourceFileUrl!, "_blank")} />
-            </Tooltip>
-          ) : null}
-          {r.status === "DRAFT" ? (
-            <Tooltip title="Xác nhận phiếu">
-              <Button
-                size="small"
-                type="text"
-                style={{ color: "#16a34a" }}
-                icon={<CheckOutlined />}
-                loading={confirmingId === r.id}
-                onClick={() => onConfirm(r.id)}
-              />
-            </Tooltip>
-          ) : null}
-          {r.status !== "VOID" ? (
-            <Tooltip title="Hủy phiếu">
-            <Button
-              size="small"
-              type="text"
-              danger
-              icon={<StopOutlined />}
-              loading={voidingId === r.id}
-              onClick={() =>
-                Modal.confirm({
-                  title: `Hủy phiếu ${r.receiptNo}?`,
-                  content:
-                    r.status === "CONFIRMED"
-                      ? "Phiếu đã ghi kho: hủy sẽ đảo lại tồn kho của phiếu này. Sau đó lập phiếu mới với số liệu đúng."
-                      : "Phiếu nháp sẽ chuyển sang Đã hủy.",
-                  okText: "Hủy phiếu",
-                  okButtonProps: { danger: true },
-                  cancelText: "Không",
-                  onOk: () => onVoid(r.id),
-                })
-              }
-            />
-            </Tooltip>
-          ) : null}
-        </Space>
-      ),
+      render: (_, r) => receiptActions(r),
     },
   ];
 
+  if (mobile) {
+    return (
+      <div>
+        <MobileList>
+          {(data.lines || []).map((line) => (
+            <MobileListItem
+              key={line.id}
+              title={line.productCode || line.productName || "--"}
+              description={<span>{line.supplierLocationName || "--"}</span>}
+            >
+              <MobileListValues
+                items={[
+                  { label: "Đặt hàng", value: `${fmt(line.orderedQty)} L` },
+                  { label: "Đã lên bồn", value: `${fmt(receiptByLine.get(line.id) || 0)} L` },
+                  { label: "Giá tạm", value: line.unitPrice == null ? "--" : `${fmt(line.unitPrice, 2)} đ/L` },
+                ]}
+              />
+            </MobileListItem>
+          ))}
+        </MobileList>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "10px 0 6px" }}>
+          <span style={{ fontWeight: 600 }}>Phiếu giao nhận ({data.receipts?.length || 0})</span>
+          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={onReceive}>
+            Tạo phiếu
+          </Button>
+        </div>
+        {stockInBanner}
+        {(data.receipts || []).length ? (
+          <MobileList>
+            {(data.receipts || []).map((r) => {
+              const status = receiptStatusOf(r);
+              return (
+                <MobileListItem
+                  key={r.id}
+                  title={r.receiptNo}
+                  status={<Tag color={status.color}>{status.text}</Tag>}
+                  description={
+                    <>
+                      <span>{date(r.receiptDate)}</span>
+                      {r.billDate ? <span>Bill {date(r.billDate)}</span> : null}
+                      {r.tankDate ? <span>Bồn {date(r.tankDate)}</span> : null}
+                    </>
+                  }
+                  detailsTitle={`Phiếu ${r.receiptNo}`}
+                  moreLabel={`Thao tác phiếu ${r.receiptNo}`}
+                  details={receiptActions(r, true)}
+                >
+                  <MobileListValues
+                    items={[
+                      { label: "Thùng tại NM", value: r.factoryBarrelQty == null ? "--" : fmt(r.factoryBarrelQty, 3) },
+                      { label: "Bill (L)", value: fmt(r.billQty ?? r.qty, 3) },
+                      { label: "Bill (L15)", value: r.billQtyV15 == null ? "--" : fmt(r.billQtyV15, 3) },
+                      { label: "Lên bồn (L)", value: fmt(r.tankQty ?? r.qty, 3) },
+                      { label: "Lên bồn (L15)", value: r.tankQtyV15 == null ? "--" : fmt(r.tankQtyV15, 3) },
+                      { label: "Hao hụt (L)", value: fmt(r.billToTankLossQty, 3) },
+                      { label: "Hao hụt (L15)", value: r.billToTankLossQtyV15 == null ? "--" : fmt(r.billToTankLossQtyV15, 3) },
+                      { label: "Rút tạm tính (L)", value: fmt(r.temporaryWithdrawQty ?? r.standardQtyV15 ?? r.qty, 3) },
+                    ]}
+                  />
+                  <TermReceiptLossComparison order={data} receipt={r} compact />
+                  <div style={{ marginTop: 6 }}>{stockInCell(r)}</div>
+                </MobileListItem>
+              );
+            })}
+          </MobileList>
+        ) : (
+          <Text type="secondary" style={{ fontSize: 12 }}>Chưa có phiếu giao nhận</Text>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div>
-      <Header title="Hàng hóa & giao nhận" desc="Nhập số lượng bill, lượng lên bồn, lượng rút tạm tính và hao hụt." action={<Button type="primary" onClick={onReceive}>Tạo phiếu giao nhận</Button>} />
-      <Table size="small" bordered rowKey="id" columns={lineColumns} dataSource={data.lines || []} pagination={false} scroll={{ x: 820 }} />
-      <div style={{ height: 10 }} />
-      <div style={{ fontWeight: 600, margin: "4px 0 6px" }}>Phiếu giao nhận</div>
-      <Table
-        size="small"
-        bordered
+      <CommonTable<TermPurchaseOrderLine>
+        tableKey="purchase-term-detail-lines"
+        rowKey="id"
+        columns={lineColumns}
+        dataSource={data.lines || []}
+        pagination={false}
+      />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "10px 0 6px" }}>
+        <span style={{ fontWeight: 600 }}>
+          Phiếu giao nhận{" "}
+          <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+            ({data.receipts?.length || 0})
+          </Text>
+        </span>
+        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={onReceive}>
+          Tạo phiếu giao nhận
+        </Button>
+      </div>
+      {stockInBanner}
+      <CommonTable<TermGoodsReceipt>
+        tableKey="purchase-term-detail-receipts"
         rowKey="id"
         columns={receiptColumns}
         dataSource={data.receipts || []}
         pagination={false}
-        scroll={{ x: 1330 }}
         locale={{ emptyText: "Chưa có phiếu giao nhận" }}
       />
     </div>
   );
 }
 
-function PricingSection({ estimate, bill, final, boss, latest, hasConfirmedReceipt, canSkipEstimate, onCreate }: { estimate?: TermPricingStage; bill?: TermPricingStage; final?: TermPricingStage; boss?: TermPricingStage; latest?: TermPricingStage; hasConfirmedReceipt: boolean; canSkipEstimate?: boolean; onCreate: (kind: PricingKind) => void }) {
+type PricingStageRow = { kind: PricingKind; title: string; stage?: TermPricingStage; disabled?: boolean };
+
+function PricingSection({ mobile, estimate, bill, final, boss, latest, hasConfirmedReceipt, canSkipEstimate, onCreate }: { mobile?: boolean; estimate?: TermPricingStage; bill?: TermPricingStage; final?: TermPricingStage; boss?: TermPricingStage; latest?: TermPricingStage; hasConfirmedReceipt: boolean; canSkipEstimate?: boolean; onCreate: (kind: PricingKind) => void }) {
+  const rows: PricingStageRow[] = [
+    { kind: "ESTIMATE", title: "Bảng tạm tính", stage: estimate },
+    { kind: "BILL_NORMALIZE", title: "Bảng xuất hóa đơn", stage: bill, disabled: (!estimate && !canSkipEstimate) || !hasConfirmedReceipt },
+    { kind: "FINAL", title: "Bảng chính thức", stage: final, disabled: !bill },
+    { kind: "BOSS_SHEET", title: "Bảng sếp", stage: boss, disabled: !hasConfirmedReceipt },
+  ];
+  const actionButton = (row: PricingStageRow) => (
+    <Button size="small" type={row.stage ? "default" : "primary"} ghost={!row.stage && !row.disabled} disabled={row.disabled} onClick={() => onCreate(row.kind)}>
+      {row.stage ? "Xem" : "Lập"}
+    </Button>
+  );
+
+  const columns: ColumnsType<PricingStageRow> = [
+    {
+      title: "Bảng giá",
+      key: "title",
+      width: 190,
+      render: (_, row) => (
+        <div className="data-grid-stack">
+          <span className="data-grid-strong data-grid-clip">{row.title}</span>
+          <span className="data-grid-sub" style={{ color: row.stage ? "#16a34a" : undefined }}>
+            {row.stage ? "Đã lập" : row.disabled ? "Chưa đủ điều kiện" : "Chưa lập"}
+          </span>
+        </div>
+      ),
+    },
+    { title: "Đơn giá (đ/L)", key: "unit", width: 130, align: "right", render: (_, row) => <QtyCell value={row.stage?.unitVndPerLiter == null ? null : Math.round(row.stage.unitVndPerLiter * 100) / 100} /> },
+    { title: "Tổng tiền (đ)", key: "total", width: 160, align: "right", render: (_, row) => <QtyCell value={row.stage?.totalAmountVnd == null ? null : Math.round(row.stage.totalAmountVnd)} /> },
+    { title: "Tỷ giá", key: "fx", width: 110, align: "right", render: (_, row) => <QtyCell value={row.stage?.fxRate} /> },
+    { title: "MOPS (USD/thùng)", key: "mops", width: 140, align: "right", render: (_, row) => <QtyCell value={row.stage?.mopsAvgUsdPerBbl} /> },
+    { title: "", key: "action", width: 80, align: "center", render: (_, row) => actionButton(row) },
+  ];
+
+  const latestTitle = latest ? `Bảng giá mới nhất: ${stageTitle(latest.stageType as PricingKind)}` : null;
+
+  if (mobile) {
+    return (
+      <div>
+        <MobileList>
+          {rows.map((row) => (
+            <MobileListItem
+              key={row.kind}
+              title={row.title}
+              status={row.stage ? <Tag color="green">Đã lập</Tag> : <Tag>{row.disabled ? "Chưa đủ điều kiện" : "Chưa lập"}</Tag>}
+            >
+              {row.stage ? (
+                <MobileListValues
+                  items={[
+                    { label: "Đơn giá", value: row.stage.unitVndPerLiter == null ? "--" : `${fmt(row.stage.unitVndPerLiter, 2)} đ/L` },
+                    { label: "Tổng tiền", value: row.stage.totalAmountVnd == null ? "--" : `${fmt(row.stage.totalAmountVnd)} đ` },
+                    { label: "Tỷ giá", value: row.stage.fxRate == null ? "--" : fmt(row.stage.fxRate, 2) },
+                  ]}
+                />
+              ) : null}
+              <div style={{ marginTop: 4 }}>{actionButton(row)}</div>
+            </MobileListItem>
+          ))}
+        </MobileList>
+        {latest ? (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{latestTitle}</div>
+            <MobileList>
+              <MobileListItem title={stageTitle(latest.stageType as PricingKind)}>
+                <MobileListValues
+                  items={(latest.sheetRows || []).map((row) => ({
+                    label: row.label,
+                    value: row.calculatedValue == null ? "--" : `${fmt(row.calculatedValue, row.unit?.includes("USD") ? 6 : 0)}${row.unit ? ` ${row.unit}` : ""}`,
+                  }))}
+                />
+              </MobileListItem>
+            </MobileList>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div>
-      <Header title="Bảng giá" desc="Hiển thị theo đúng thứ tự lập giá, không cần mở nhiều tab." />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, marginBottom: latest ? 12 : 0 }}>
-        <PriceCard title="Tạm tính" stage={estimate} onClick={() => onCreate("ESTIMATE")} />
-        <PriceCard title="Xuất hóa đơn" stage={bill} disabled={(!estimate && !canSkipEstimate) || !hasConfirmedReceipt} onClick={() => onCreate("BILL_NORMALIZE")} />
-        <PriceCard title="Chính thức" stage={final} disabled={!bill} onClick={() => onCreate("FINAL")} />
-        <PriceCard title="Bảng sếp" stage={boss} disabled={!hasConfirmedReceipt} onClick={() => onCreate("BOSS_SHEET")} />
-      </div>
+      <CommonTable<PricingStageRow> tableKey="purchase-term-detail-pricing" rowKey="kind" columns={columns} dataSource={rows} pagination={false} />
       {latest ? (
-        <div>
-          <div style={{ fontWeight: 900, marginBottom: 8 }}>Bảng giá mới nhất: {stageTitle(latest.stageType as PricingKind)}</div>
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>{latestTitle}</div>
           <TermPricingSheetTable rows={latest.sheetRows || []} />
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function PriceCard({ title, stage, disabled, onClick }: { title: string; stage?: TermPricingStage; disabled?: boolean; onClick: () => void }) {
-  return (
-    <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 6, background: stage ? "#f8fafc" : "#fff" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-        <b>{title}</b>
-        {stage ? <Tag color="green">Đã có</Tag> : <Tag>Chưa có</Tag>}
-      </div>
-      <div style={{ margin: "8px 0", color: "#475569" }}>
-        <div>Đơn giá: <b>{stage?.unitVndPerLiter == null ? "--" : `${fmt(stage.unitVndPerLiter, 2)} đ/L`}</b></div>
-        <div>Tổng tiền: <b>{stage?.totalAmountVnd == null ? "--" : `${fmt(stage.totalAmountVnd)} đ`}</b></div>
-      </div>
-      <Button block size="small" disabled={disabled} onClick={onClick}>{stage ? "Xem bảng" : "Tạo"}</Button>
     </div>
   );
 }
@@ -1119,10 +1448,11 @@ function PricingSheetViewModal({
           Đóng
         </Button>,
         <Button key="recalculate" type="primary" onClick={() => onRecalculate(kind)}>
-          Sửa bảng giá
+          {kind === "FINAL" ? "Điều chỉnh bảng chính thức" : "Sửa bảng giá"}
         </Button>,
       ]}
-      styles={{ body: { paddingTop: 8 } }}
+      centered
+      styles={{ body: { paddingTop: 8, maxHeight: "calc(100vh - 220px)", overflowY: "auto", overflowX: "hidden" } }}
     >
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         <Tag color="blue">Đơn giá {stage.unitVndPerLiter == null ? "--" : `${fmt(stage.unitVndPerLiter, 2)} đ/L`}</Tag>
@@ -1137,66 +1467,6 @@ function PricingSheetViewModal({
         <Empty description="Bảng giá này chưa có dòng chi tiết để hiển thị." />
       )}
     </Modal>
-  );
-}
-
-function LogisticsSection({ shipments, costs, onCreateShipment, onCreateCost, onConfirmCost, onVoidCost }: { shipments: TermShipment[]; costs: TermLogisticsCost[]; onCreateShipment: () => void; onCreateCost: () => void; onConfirmCost: (id: string) => void; onVoidCost: (id: string) => void }) {
-  const shipmentColumns: ColumnsType<TermShipment> = [
-    { title: "Vận chuyển", dataIndex: "transportMode", width: 120, render: (v) => (v === "PIPELINE" ? "Đường ống" : v || "--") },
-    { title: "B/L", dataIndex: "blNo", width: 140, render: (v) => v || "--" },
-    { title: "Nơi đi", dataIndex: "loadingPort", render: (v) => v || "--" },
-    { title: "Nơi nhận", dataIndex: "dischargePort", render: (v) => v || "--" },
-    { title: "ETA", dataIndex: "eta", width: 110, render: (v) => date(v) },
-  ];
-
-  const costColumns: ColumnsType<TermLogisticsCost> = [
-    { title: "Chứng từ", dataIndex: "documentNo", render: (v) => v || "--" },
-    { title: "Ngày", dataIndex: "documentDate", width: 110, render: (v) => date(v) },
-    { title: "NCC dịch vụ", dataIndex: "vendorName", render: (v) => v || "--" },
-    { title: "Sau VAT", dataIndex: "totalAfterVat", align: "right", width: 130, render: (v) => fmt(v) },
-    { title: "Trạng thái", dataIndex: "status", width: 120, render: (v) => <Tag>{v}</Tag> },
-    {
-      title: "",
-      width: 135,
-      render: (_, r) => (
-        <Space size={4}>
-          <Button size="small" type="link" disabled={r.status !== "DRAFT"} onClick={() => onConfirmCost(r.id)}>Duyệt</Button>
-          <Button size="small" danger type="link" disabled={r.status === "POSTED" || r.status === "VOID"} onClick={() => onVoidCost(r.id)}>Hủy</Button>
-        </Space>
-      ),
-    },
-  ];
-
-  return (
-    <div>
-      <Header title="Vận chuyển & chi phí" desc="Chỉ giữ các thông tin cần cho giá vốn và chứng từ hồ sơ." action={<Space><Button onClick={onCreateShipment}>Thêm vận chuyển</Button><Button type="primary" onClick={onCreateCost}>Thêm chi phí</Button></Space>} />
-      <Table size="small" rowKey="id" columns={shipmentColumns} dataSource={shipments} pagination={false} locale={{ emptyText: "Chưa có thông tin vận chuyển" }} scroll={{ x: 760 }} />
-      <div style={{ height: 10 }} />
-      <Table size="small" rowKey="id" columns={costColumns} dataSource={costs} pagination={false} locale={{ emptyText: "Chưa có chi phí logistics" }} scroll={{ x: 860 }} />
-    </div>
-  );
-}
-
-function SideTabs({ data, onPrint }: { data: TermPurchaseOrderDetail; onPrint: (doc: TermPrintDocument) => void }) {
-  return (
-    <Card size="small" style={{ borderRadius: 8 }} styles={{ body: { padding: 8 } }}>
-      <Tabs
-        size="small"
-        defaultActiveKey="documents"
-        items={[
-          {
-            key: "documents",
-            label: "Chứng từ",
-            children: <PrintPanel documents={data.printDocuments || fallbackDocuments(data)} onPrint={onPrint} />,
-          },
-          {
-            key: "summary",
-            label: "Tóm tắt",
-            children: <SummaryPanel data={data} />,
-          },
-        ]}
-      />
-    </Card>
   );
 }
 
@@ -1347,18 +1617,6 @@ function SummaryPanel({ data }: { data: TermPurchaseOrderDetail }) {
     </div>
   );
 }
-function Header({ title, desc, action }: { title: string; desc?: string; action?: React.ReactNode }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
-      <div>
-        <div style={{ fontWeight: 900, fontSize: 14 }}>{title}</div>
-        {desc ? <Text type="secondary" style={{ fontSize: 12 }}>{desc}</Text> : null}
-      </div>
-      {action}
-    </div>
-  );
-}
-
 function fallbackDocuments(data: TermPurchaseOrderDetail): TermPrintDocument[] {
   const hasEstimate = !!stage(data, "ESTIMATE");
   const hasBill = !!stage(data, "BILL_NORMALIZE");

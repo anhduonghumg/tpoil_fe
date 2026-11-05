@@ -865,7 +865,7 @@ export default function SalesDashboardPage() {
                 <div className="sd-debt-figure">
                   <div className="sd-debt-total">
                     {count(inventory.sellable)}
-                    <span className="sd-kpi-unit">lít có thể bán</span>
+                    <span className="sd-kpi-unit">lít được bán</span>
                   </div>
                   <div className="sd-debt-caption">
                     Trên tổng {count(inventory.onHand)} lít đang nằm kho
@@ -904,12 +904,12 @@ export default function SalesDashboardPage() {
                 <div className="sd-debt-legend sd-stock-legend">
                   <div>
                     <span className="sd-swatch is-sellable" />
-                    <span>Có thể bán</span>
+                    <span>Được bán</span>
                     <strong>{count(inventory.sellable)}</strong>
                   </div>
                   <div>
                     <span className="sd-swatch is-reserved" />
-                    <span>Đang giữ cho đơn khác</span>
+                    <span>Đã giữ cho đơn / khách gửi</span>
                     <strong>{count(inventory.reserved)}</strong>
                   </div>
                 </div>

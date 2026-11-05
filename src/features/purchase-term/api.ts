@@ -1,6 +1,7 @@
 import { apiCall } from "../../shared/lib/api";
 import { ApiResponse } from "../../shared/lib/types";
 import type {
+  TermRefundCandidate,
   CreateTermGoodsReceiptPayload,
   CreateTermLogisticsCostPayload,
   CreateTermPricingPayload,
@@ -89,6 +90,12 @@ export const TermPurchaseOrdersApi = {
 
   confirmReceipt: (id: string) =>
     apiCall<ApiResponse<TermGoodsReceipt>>("purchaseTerm.confirmReceipt", {
+      params: { id },
+    }).then((r) => (r.data!.data ?? r.data) as any),
+
+  /** Phiếu giao nhận xong: gửi sang hàng chờ Nhập kho của kho (bấm lại = nhắc lại). */
+  requestReceiptStockIn: (id: string) =>
+    apiCall<ApiResponse<TermGoodsReceipt>>("purchaseTerm.requestReceiptStockIn", {
       params: { id },
     }).then((r) => (r.data!.data ?? r.data) as any),
 
@@ -197,6 +204,52 @@ export const TermPurchaseOrdersApi = {
       params: { orderId },
       data,
     }).then((r) => (r.data!.data ?? r.data) as any),
+
+  uploadDossierFiles: (orderId: string, itemNo: number, files: File[], note?: string) => {
+    const data = new FormData();
+    files.forEach((file) => data.append("files", file));
+    if (note) data.append("note", note);
+    return apiCall<ApiResponse<any>>("purchaseTerm.uploadDossierFiles", { params: { orderId, itemNo: String(itemNo) }, data }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    );
+  },
+
+  deleteDossierFile: (orderId: string, fileId: string) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.deleteDossierFile", { params: { orderId, fileId } }).then((r) => (r.data!.data ?? r.data) as any),
+
+  updateDossierItem: (orderId: string, itemNo: number, data: { hasPhoto?: boolean; hasOriginal?: boolean; bothSigned?: boolean; note?: string }) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.updateDossierItem", { params: { orderId, itemNo: String(itemNo) }, data }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
+
+  confirmSettlement: (orderId: string, id: string) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.confirmSettlement", { params: { orderId, id }, data: {} }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
+
+  cancelSettlement: (orderId: string, id: string) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.cancelSettlement", { params: { orderId, id }, data: {} }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
+
+  settlementRefundCandidates: (orderId: string, id: string) =>
+    apiCall<ApiResponse<TermRefundCandidate[]>>("purchaseTerm.settlementRefundCandidates", { params: { orderId, id } }).then(
+      (r) => (r.data!.data ?? r.data) as unknown as TermRefundCandidate[],
+    ),
+
+  recordSettlementRefund: (
+    orderId: string,
+    id: string,
+    data: { bankTransactionId?: string; receivedAt?: string; amountVnd?: number; note?: string },
+  ) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.recordSettlementRefund", { params: { orderId, id }, data }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
+
+  undoSettlementRefund: (orderId: string, id: string) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.undoSettlementRefund", { params: { orderId, id }, data: {} }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
 
   getVcbFxRate: (params?: { date?: string; currencyCode?: string }) =>
     apiCall<any>("purchaseTerm.getVcbFxRate", { query: params }).then(

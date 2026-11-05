@@ -1,11 +1,13 @@
-import { Button, Popconfirm, Space, Switch, Table, Tag } from "antd";
+import { Button, Empty, Popconfirm, Space, Switch, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { BankTransactionPurposeItem } from "../types";
 import { useDeleteBankPurpose, useUpdateBankPurpose } from "../hooks";
-import ActionButtons from "../../../shared/ui/ActionButtons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileList, MobileListItem, MobileListValues } from "../../../shared/ui/MobileList";
 
 interface Props {
   loading?: boolean;
+  mobile: boolean;
   data: BankTransactionPurposeItem[];
   total: number;
   page: number;
@@ -14,154 +16,35 @@ interface Props {
   onEdit: (row: BankTransactionPurposeItem) => void;
 }
 
-function directionTag(v?: string | null) {
-  if (!v) return "-";
-  if (v === "IN") return <Tag color="green">Thu</Tag>;
-  if (v === "OUT") return <Tag color="orange">Chi</Tag>;
-  return <Tag>{v}</Tag>;
+function directionTag(value?: string | null) {
+  if (value === "IN") return <Tag color="green">Thu</Tag>;
+  if (value === "OUT") return <Tag color="orange">Chi</Tag>;
+  return value || "—";
 }
 
-function counterpartyTag(v?: string | null) {
-  if (!v) return "-";
-  switch (v) {
-    case "SUPPLIER":
-      return <Tag color="blue">NCC</Tag>;
-    case "CUSTOMER":
-      return <Tag color="purple">Khách hàng</Tag>;
-    case "INTERNAL":
-      return <Tag color="cyan">Nội bộ</Tag>;
-    default:
-      return <Tag>Khác</Tag>;
-  }
-}
-
-export function BankPurposesTable({
-  loading,
-  data,
-  total,
-  page,
-  pageSize,
-  onChangePage,
-  onEdit,
-}: Props) {
+export function BankPurposesTable({ loading, mobile, data, total, page, pageSize, onChangePage, onEdit }: Props) {
   const deleteMut = useDeleteBankPurpose();
   const updateMut = useUpdateBankPurpose();
-
+  const toggle = (row: BankTransactionPurposeItem, value: boolean) => updateMut.mutate({ id: row.id, payload: { isActive: value } });
+  const actions = (row: BankTransactionPurposeItem, includeSwitch = false) => <Space wrap>
+    <Button size="small" onClick={() => onEdit(row)}>Sửa</Button>
+    <Popconfirm title="Xác nhận xóa?" okText="Xóa" cancelText="Hủy" onConfirm={() => deleteMut.mutate(row.id)}>
+      <Button size="small" danger>Xóa</Button>
+    </Popconfirm>
+    {includeSwitch && <span>Hoạt động <Switch size="small" aria-label={`Hoạt động ${row.name}`} checked={row.isActive} loading={updateMut.isPending} onChange={(value) => toggle(row, value)} /></span>}
+  </Space>;
   const columns: ColumnsType<BankTransactionPurposeItem> = [
-    {
-      title: "Mã",
-      dataIndex: "code",
-      width: "10%",
-      fixed: "left",
-    },
-    {
-      title: "Tên mục đích",
-      dataIndex: "name",
-      width: 240,
-    },
-    {
-      title: "Chiều GD",
-      dataIndex: "direction",
-      width: 100,
-      render: (v) => directionTag(v),
-    },
-    // {
-    //   title: "Phân hệ",
-    //   dataIndex: "module",
-    //   width: 120,
-    //   render: (v) => v || "-",
-    // },
-    // {
-    //   title: "Đối tác",
-    //   dataIndex: "counterpartyType",
-    //   width: 120,
-    //   render: (v) => counterpartyTag(v),
-    // },
-    // {
-    //   title: "Công nợ",
-    //   dataIndex: "affectsDebt",
-    //   width: 100,
-    //   render: (v) => (v ? <Tag color="blue">Có</Tag> : "-"),
-    // },
-    // {
-    //   title: "Hệ thống",
-    //   dataIndex: "isSystem",
-    //   width: 100,
-    //   render: (v) => (v ? <Tag color="gold">System</Tag> : "-"),
-    // },
-    // {
-    //   title: "Thứ tự",
-    //   dataIndex: "sortOrder",
-    //   width: 90,
-    // },
-    {
-      title: "Hoạt động",
-      dataIndex: "isActive",
-      width: 110,
-      render: (checked, row) => (
-        <Switch
-          size="small"
-          checked={checked}
-          loading={updateMut.isPending}
-          onChange={(v) =>
-            updateMut.mutate({
-              id: row.id,
-              payload: { isActive: v },
-            })
-          }
-        />
-      ),
-    },
-    {
-      title: "Thao tác",
-      key: "actions",
-      // fixed: "right",
-      width: "5%",
-      render: (_, row) => (
-        // <Space size={6}>
-        //   <Button size="small" onClick={() => onEdit(row)}>
-        //     Sửa
-        //   </Button>
-
-        //   <Popconfirm
-        //     title="Xóa mục đích giao dịch?"
-        //     okText="Xóa"
-        //     cancelText="Hủy"
-        //     disabled={row.isSystem}
-        //     onConfirm={() => deleteMut.mutate(row.id)}
-        //   >
-        //     <Button size="small" danger disabled={row.isSystem}>
-        //       Xóa
-        //     </Button>
-        //   </Popconfirm>
-        // </Space>
-        <ActionButtons
-          onEdit={() => onEdit(row)}
-          onDelete={() => deleteMut.mutate(row.id)}
-          confirmDelete
-          size="small"
-        />
-      ),
-    },
+    { title: "Mã", dataIndex: "code", key: "code", width: 140, fixed: "left" },
+    { title: "Tên mục đích", dataIndex: "name", key: "name", width: 240 },
+    { title: "Chiều GD", dataIndex: "direction", key: "direction", width: 110, render: directionTag },
+    { title: "Hoạt động", dataIndex: "isActive", key: "isActive", width: 110, render: (_, row) => <Switch size="small" aria-label={`Hoạt động ${row.name}`} checked={row.isActive} loading={updateMut.isPending} onChange={(value) => toggle(row, value)} /> },
+    { title: "Thao tác", key: "actions", width: 220, render: (_, row) => actions(row) },
   ];
-
-  return (
-    <Table
-      className="data-grid"
-      size="small"
-      bordered
-      rowKey="id"
-      loading={loading}
-      columns={columns}
-      dataSource={data}
-      scroll={{ x: 810 }}
-      pagination={{
-        current: page,
-        pageSize,
-        total,
-        showSizeChanger: true,
-        onChange: onChangePage,
-      }}
-    />
-  );
+  if (mobile) return data.length ? <MobileList>{data.map((row) => <MobileListItem key={row.id}
+    title={row.name} status={<Tag color={row.isActive ? "green" : "default"}>{row.isActive ? "Đang dùng" : "Ngưng dùng"}</Tag>}
+    description={<span>{row.code}</span>} moreLabel={`Thông tin ${row.name}`} detailsTitle={row.name} details={actions(row, true)}>
+    <MobileListValues items={[{ label: "Chiều giao dịch", value: directionTag(row.direction) }]} />
+  </MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có mục đích giao dịch" />;
+  return <CommonTable<BankTransactionPurposeItem> tableKey="bank-purposes" bordered rowKey="id" loading={loading}
+    columns={columns} dataSource={data} pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: onChangePage }} />;
 }

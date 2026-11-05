@@ -1,11 +1,22 @@
 // src/features/rbac/roles/types.ts
 
+export interface RoleUserBrief {
+  id: string;
+  username: string;
+  name?: string | null;
+}
+
 export interface RoleSummary {
   id: string;
   code: string;
   name: string;
   desc: string | null;
   userCount: number;
+  permissionCount: number;
+  /** Mã quyền đang gán, để tính phân hệ vai trò mở được. */
+  permissionCodes: string[];
+  /** Vài người đang mang vai trò (tối đa 5). */
+  users: RoleUserBrief[];
 }
 
 export interface RoleDetailPermission {
@@ -39,12 +50,7 @@ export type RolesListQuery = {
   keyword?: string;
 };
 
-export type RoleRow = {
-  id: string;
-  code: string;
-  name: string;
-  desc?: string | null;
-  userCount: number;
+export type RoleRow = RoleSummary & {
   createdAt: string;
   updatedAt: string;
 };

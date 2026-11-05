@@ -1,15 +1,18 @@
-import React, { useEffect, useMemo, useState } from "react";
+﻿import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
   DatePicker,
   Descriptions,
+  Empty,
   Form,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Popconfirm,
   Select,
+  Skeleton,
   Space,
   Switch,
   Table,
@@ -24,15 +27,20 @@ import {
   DollarOutlined,
   EditOutlined,
   EyeOutlined,
+  FilterOutlined,
   FileAddOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
   StopOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { CustomerSelect } from "../../shared/ui/CustomerSelect";
+import { CommonTable } from "../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import { useAppSession } from "../../shared/authz/AppSessionProvider";
 import { PERMS } from "../../shared/authz/perms";
 import { notify } from "../../shared/lib/notification";
@@ -71,13 +79,37 @@ const checkAlert = (check?: VesselDocumentCheck | null) => {
 };
 
 export const ShipCharterOrderListPage: React.FC = () => {
+  const mobile = useIsMobile(); const [activeTool, setActiveTool] = useState<string | null>(null); const [searchDraft, setSearchDraft] = useState("");
   const navigate = useNavigate(); const [searchParams] = useSearchParams(); const queryClient = useQueryClient();
   const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [keyword, setKeyword] = useState(""); const [status, setStatus] = useState<string | undefined>(searchParams.get("status") || undefined); const [sourceType, setSourceType] = useState<string>(); const [filterOpen, setFilterOpen] = useState(false); const [filterForm] = Form.useForm();
   const query = useQuery<PagedResult<ShipCharterOrder>>({ queryKey: ["operations", "charter-orders", { page, pageSize, keyword, status, sourceType }], queryFn: () => operationsApi.charterOrders({ page, pageSize, keyword, status, sourceType }), placeholderData: (prev) => prev });
   const refresh = async () => queryClient.invalidateQueries({ queryKey: ["operations", "charter-orders"] });
   const filter = <Form form={filterForm} className="charter-filter-panel" layout="vertical" size="small" initialValues={{ status, sourceType }} onFinish={(values) => { setStatus(values.status); setSourceType(values.sourceType); setPage(1); setFilterOpen(false); }}><Form.Item name="status" label="Trạng thái"><Select allowClear options={Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label }))} /></Form.Item><Form.Item name="sourceType" label="Nguồn"><Select allowClear options={[{ value: "DIRECT", label: SOURCE_LABELS.DIRECT }, { value: "FROM_TERM", label: SOURCE_LABELS.FROM_TERM }]} /></Form.Item><Space style={{ width: "100%", justifyContent: "flex-end" }}><Button size="small" onClick={() => { filterForm.resetFields(); setStatus(undefined); setSourceType(undefined); setPage(1); }}>Đặt lại</Button><Button size="small" type="primary" htmlType="submit">Áp dụng</Button></Space></Form>;
-  return <main className="charter-page"><WorkflowPageHeader title="Đơn thuê tàu" subtitle="Điều phối từ yêu cầu TERM đến phụ lục và các dịch vụ theo chuyến." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => navigate("/operations/charter-orders/create")}>Tạo đơn trực tiếp</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã đơn, hàng hóa hoặc PO TERM" style={{ width: 370 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><Space><FilterButton count={Number(Boolean(status)) + Number(Boolean(sourceType))} open={filterOpen} onOpenChange={(value) => { setFilterOpen(value); if (value) filterForm.setFieldsValue({ status, sourceType }); }} content={filter} /><RefreshButton loading={query.isFetching} onClick={refresh} /></Space></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {ORDER_STATUS_LABELS[status as CharterOrderStatus]}</Tag> : null}{sourceType ? <Tag closable onClose={() => setSourceType(undefined)}>Nguồn: {SOURCE_LABELS[sourceType as "DIRECT" | "FROM_TERM"]}</Tag> : null}</div><div className="charter-table"><Table<ShipCharterOrder> size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, showTotal: (total) => `${total} đơn`, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
-    { title: "Mã đơn", dataIndex: "charterOrderNo", width: 170, fixed: "left" }, { title: "Nguồn", dataIndex: "sourceType", width: 110, render: (value) => SOURCE_LABELS[value as "DIRECT" | "FROM_TERM"] }, { title: "PO TERM", render: (_, row) => row.purchaseOrder?.orderNo || "-", width: 150 }, { title: "Chủ tàu", render: (_, row) => row.owner?.name || "-", ellipsis: true }, { title: "Tàu", render: (_, row) => row.vessel?.name || "-", width: 160 }, { title: "Hàng hóa", dataIndex: "cargoName", width: 180, ellipsis: true }, { title: "Số lượng", dataIndex: "plannedQty", width: 130, align: "right", render: numberLabel }, { title: "Laycan", width: 220, render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}` }, { title: "Trạng thái", width: 140, render: (_, row) => <WorkflowStatusTag status={row.status} labels={ORDER_STATUS_LABELS} /> }, { title: "", width: 48, fixed: "right", render: (_, row) => <Tooltip title="Chi tiết"><Button size="small" type="text" icon={<EyeOutlined />} onClick={(event) => { event.stopPropagation(); navigate(`/operations/charter-orders/${row.id}`); }} /></Tooltip> },
+  if (mobile) return <main className="charter-page">
+    <MobileActiveFilters items={[
+      keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setPage(1); } } : null,
+      status ? { key: "status", label: `Trạng thái: ${ORDER_STATUS_LABELS[status as CharterOrderStatus] ?? status}`, onClear: () => { setStatus(undefined); setPage(1); } } : null,
+      sourceType ? { key: "source", label: `Nguồn: ${SOURCE_LABELS[sourceType as "DIRECT" | "FROM_TERM"] ?? sourceType}`, onClear: () => { setSourceType(undefined); setPage(1); } } : null,
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được đơn thuê tàu." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? query.data.items.length ? <MobileList>{query.data.items.map((row) => <MobileListItem key={row.id}
+      title={row.charterOrderNo} status={<WorkflowStatusTag status={row.status} labels={ORDER_STATUS_LABELS} />}
+      description={<><span>{row.owner?.name || "Chưa chọn chủ tàu"} · {row.vessel?.name || "Chưa chọn tàu"}</span><span>{row.cargoName || "—"} · {dateLabel(row.laycanFrom)} – {dateLabel(row.laycanTo)}</span></>}
+      moreLabel={`Chi tiết ${row.charterOrderNo}`} details={<Button size="small" onClick={() => navigate(`/operations/charter-orders/${row.id}`)}>Xem chi tiết</Button>}>
+      <MobileListValues items={[{ label: "Số lượng dự kiến", value: `${numberLabel(row.plannedQty)} ${row.plannedQtyUnit ?? ""}` }, { label: "Nguồn", value: SOURCE_LABELS[row.sourceType] ?? row.sourceType }, { label: "PO TERM", value: row.purchaseOrder?.orderNo || "—" }]} />
+    </MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có đơn thuê tàu" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Tìm đơn thuê tàu", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm đơn thuê tàu" allowClear value={searchDraft} placeholder="Mã đơn, hàng hóa hoặc PO TERM" onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); setActiveTool(null); }} /> },
+      { key: "filter", label: "Lọc đơn thuê tàu", icon: <FilterOutlined />, active: Boolean(status || sourceType), content: <Space direction="vertical" style={{ width: "100%" }}><Select size="small" aria-label="Trạng thái" allowClear value={status} placeholder="Trạng thái" style={{ width: "100%" }} options={Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); }} /><Select size="small" aria-label="Nguồn" allowClear value={sourceType} placeholder="Nguồn" style={{ width: "100%" }} options={[{ value: "DIRECT", label: SOURCE_LABELS.DIRECT }, { value: "FROM_TERM", label: SOURCE_LABELS.FROM_TERM }]} onChange={(value) => { setSourceType(value); setPage(1); }} /><Button size="small" onClick={() => setActiveTool(null)}>Đóng</Button></Space> },
+    ]} actions={<><RefreshButton loading={query.isFetching} onClick={refresh} /><Button size="small" type="text" aria-label="Tạo đơn thuê tàu" icon={<PlusOutlined />} onClick={() => navigate("/operations/charter-orders/create")} /></>}
+      summary={mobileListSummary(query, query.data?.total ?? 0, Boolean(keyword || status || sourceType))}
+      pagination={(query.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={query.data?.total ?? 0} disabled={query.isFetching} onChange={setPage} /> : null} />
+  </main>;
+  return <main className="charter-page"><WorkflowPageHeader title="Đơn thuê tàu" subtitle="Điều phối từ yêu cầu TERM đến phụ lục và các dịch vụ theo chuyến." action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => navigate("/operations/charter-orders/create")}>Tạo đơn trực tiếp</Button>} /><div className="charter-toolbar"><Input.Search size="small" allowClear placeholder="Tìm mã đơn, hàng hóa hoặc PO TERM" style={{ width: 370 }} onSearch={(value) => { setKeyword(value.trim()); setPage(1); }} /><Space><FilterButton count={Number(Boolean(status)) + Number(Boolean(sourceType))} open={filterOpen} onOpenChange={(value) => { setFilterOpen(value); if (value) filterForm.setFieldsValue({ status, sourceType }); }} content={filter} /><RefreshButton loading={query.isFetching} onClick={refresh} /></Space></div><div className="charter-filter-tags">{status ? <Tag closable onClose={() => setStatus(undefined)}>Trạng thái: {ORDER_STATUS_LABELS[status as CharterOrderStatus]}</Tag> : null}{sourceType ? <Tag closable onClose={() => setSourceType(undefined)}>Nguồn: {SOURCE_LABELS[sourceType as "DIRECT" | "FROM_TERM"]}</Tag> : null}</div><div className="charter-table"><CommonTable<ShipCharterOrder> tableKey="operations:ship-charter-orders" columnTools={{
+    status: { label: "Trạng thái", active: Boolean(status), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" allowClear value={status} placeholder="Tất cả trạng thái" style={{ width: 200 }} options={Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); close(); }} /></div> },
+    sourceType: { label: "Nguồn", active: Boolean(sourceType), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Nguồn" allowClear value={sourceType} placeholder="Tất cả nguồn" style={{ width: 200 }} options={[{ value: "DIRECT", label: SOURCE_LABELS.DIRECT }, { value: "FROM_TERM", label: SOURCE_LABELS.FROM_TERM }]} onChange={(value) => { setSourceType(value); setPage(1); close(); }} /></div> },
+  }} size="small" rowKey="id" loading={query.isLoading || query.isFetching} dataSource={query.data?.items ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.id}`) })} pagination={{ current: page, pageSize, total: query.data?.total ?? 0, showSizeChanger: true, showTotal: (total) => `${total} đơn`, onChange: (p, ps) => { setPage(p); setPageSize(ps); } }} columns={[
+    { title: "Mã đơn", dataIndex: "charterOrderNo", width: 170, fixed: "left" }, { title: "Nguồn", dataIndex: "sourceType", width: 110, render: (value) => SOURCE_LABELS[value as "DIRECT" | "FROM_TERM"] }, { title: "PO TERM", render: (_, row) => row.purchaseOrder?.orderNo || "-", width: 150 }, { title: "Chủ tàu", render: (_, row) => row.owner?.name || "-", ellipsis: true }, { title: "Tàu", render: (_, row) => row.vessel?.name || "-", width: 160 }, { title: "Hàng hóa", dataIndex: "cargoName", width: 180, ellipsis: true }, { title: "Số lượng", dataIndex: "plannedQty", width: 130, align: "right", render: numberLabel }, { title: "Laycan", width: 220, render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}` }, { title: "Trạng thái", key: "status", width: 140, render: (_, row) => <WorkflowStatusTag status={row.status} labels={ORDER_STATUS_LABELS} /> }, { title: "", width: 48, fixed: "right", render: (_, row) => <Tooltip title="Chi tiết"><Button size="small" type="text" icon={<EyeOutlined />} onClick={(event) => { event.stopPropagation(); navigate(`/operations/charter-orders/${row.id}`); }} /></Tooltip> },
   ]} scroll={{ x: 1450 }} /></div></main>;
 };
 

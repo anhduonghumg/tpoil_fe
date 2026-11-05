@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Alert, Button, Empty, Pagination, Select, Skeleton, Space, Table, Tabs, Typography } from "antd";
-import { FilterOutlined } from "@ant-design/icons";
+import { FilterOutlined, PrinterOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -13,6 +13,7 @@ import { useProductSelect } from "../../products/hooks";
 import { useCustomerStock } from "../hooks";
 import type { CustomerStockDetailRow, CustomerStockSummaryRow } from "../types";
 import { formatQty } from "../ui/labels";
+import { ConsignmentStatementModal } from "../ui/ConsignmentStatementModal";
 import "../../../shared/ui/page-shell.css";
 import "../../../shared/ui/data-grid.css";
 import "../customer-stock.css";
@@ -80,6 +81,7 @@ export default function CustomerStockPage() {
   const [productLabel, setProductLabel] = useState<string>();
   const [productKeyword, setProductKeyword] = useState("");
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [statementOpen, setStatementOpen] = useState(false);
   const productsQuery = useProductSelect(productKeyword);
   const query = useCustomerStock({ customerPartyId, productId });
   const summary = query.data?.summary ?? [];
@@ -224,6 +226,7 @@ export default function CustomerStockPage() {
         items={[{ key: "summary", label: isMobile ? "Tổng hợp" : "Theo khách & mặt hàng" }, { key: "details", label: "Chi tiết đơn lô" }]}
         tabBarExtraContent={isMobile ? undefined : { right: (
           <Space size={6} className="customer-stock-actions">
+            <Button size="small" icon={<PrinterOutlined />} onClick={() => setStatementOpen(true)}>In bảng kê tháng</Button>
             <FilterButton count={filterCount} open={activeTool === "filter"} onOpenChange={(open) => changeTool(open ? "filter" : null)} content={filterPanel} />
             <RefreshButton loading={query.isFetching} onClick={() => { void query.refetch(); }} />
           </Space>
@@ -273,9 +276,13 @@ export default function CustomerStockPage() {
       ) : null}
       {isMobile ? <MobileListToolbar openTool={activeTool} onToolChange={changeTool}
         tools={[{ key: "filter", label: "Mở bộ lọc", title: "Lọc hàng của khách", icon: <FilterOutlined />, active: Boolean(filterCount), content: filterPanel }]}
-        actions={<RefreshButton loading={query.isFetching} onClick={() => { void query.refetch(); }} />}
+        actions={<>
+          <Button size="small" type="text" aria-label="In bảng kê giao nhận kiêm đối chiếu hàng gửi" icon={<PrinterOutlined />} onClick={() => setStatementOpen(true)} />
+          <RefreshButton loading={query.isFetching} onClick={() => { void query.refetch(); }} />
+        </>}
         summary={mobileListSummary(query, total, Boolean(filterCount))} pagination={pagination}
       /> : null}
+      <ConsignmentStatementModal open={statementOpen} customerPartyId={customerPartyId} onClose={() => setStatementOpen(false)} />
     </div>
   );
 }

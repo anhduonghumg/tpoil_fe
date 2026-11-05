@@ -1,4 +1,5 @@
-import { Button, Popconfirm, Tooltip, Typography } from "antd";
+import { useState } from "react";
+import { Button, Popconfirm, Radio, Space, Tooltip, Typography } from "antd";
 import {
   CheckCircleOutlined,
   CheckOutlined,
@@ -13,6 +14,7 @@ import {
   useInventoryReceipts,
   useVoidInventoryReceipt,
 } from "../hooks";
+import type { GoodsReceiptIssueMode } from "../types";
 import "../../../shared/components/queue-card.css";
 
 export const RECEIPT_REQUESTS_QUERY = { page: 1, limit: 50, status: "DRAFT" };
@@ -25,6 +27,8 @@ export function ReceiptRequestsQueuePanel() {
   const queueQuery = useInventoryReceipts(RECEIPT_REQUESTS_QUERY);
   const confirmMutation = useConfirmInventoryReceipt();
   const voidMutation = useVoidInventoryReceipt();
+  // Phiếu TERM: kho chọn hàng vào tồn được xuất ngay hay "được bán, chưa được xuất".
+  const [issueMode, setIssueMode] = useState<GoodsReceiptIssueMode>("SELL_AND_ISSUE");
 
   const items = queueQuery.data?.items ?? [];
 
@@ -81,10 +85,29 @@ export function ReceiptRequestsQueuePanel() {
             <span className="queue-card-actions">
               <Popconfirm
                 title="Xác nhận nhập kho"
-                description="Xác nhận đã nhận hàng thực tế? Tồn kho sẽ được cộng ngay."
+                description={
+                  item.purchaseOrder?.bizType === "TERM" ? (
+                    <Radio.Group value={issueMode} onChange={(event) => setIssueMode(event.target.value)}>
+                      <Space direction="vertical" size={4}>
+                        <Radio value="SELL_AND_ISSUE">Được bán + được xuất</Radio>
+                        <Radio value="SELL_ONLY">Được bán, chưa được xuất (chờ mở xuất)</Radio>
+                      </Space>
+                    </Radio.Group>
+                  ) : (
+                    "Xác nhận đã nhận hàng thực tế? Tồn kho sẽ được cộng ngay."
+                  )
+                }
                 okText="Xác nhận"
                 cancelText="Đóng"
-                onConfirm={() => confirmMutation.mutate(item.id)}
+                onOpenChange={(open) => {
+                  if (open) setIssueMode("SELL_AND_ISSUE");
+                }}
+                onConfirm={() =>
+                  confirmMutation.mutate({
+                    id: item.id,
+                    issueMode: item.purchaseOrder?.bizType === "TERM" ? issueMode : undefined,
+                  })
+                }
               >
                 <Tooltip title="Xác nhận nhập kho">
                   <Button

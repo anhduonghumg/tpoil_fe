@@ -199,8 +199,12 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
       ? values.partnerRoles
       : [];
 
-    const isCustomer = partnerRoles.includes("CUSTOMER");
-    const isSupplier = partnerRoles.includes("SUPPLIER");
+    // Đối tác dịch vụ (bảo hiểm, giám định, đại lý…) tạo/sửa ở màn Nhà cung cấp hay Khách hàng vẫn phải
+    // giữ vai trò của màn đó, nếu không lưu xong sẽ biến mất khỏi danh sách đang xem.
+    const onlyServiceRoles =
+      !values.merchantRole && !partnerRoles.some((role) => ["CUSTOMER", "SUPPLIER", "INTERNAL"].includes(role));
+    const isCustomer = partnerRoles.includes("CUSTOMER") || (onlyServiceRoles && partyTypeDefault === "CUSTOMER");
+    const isSupplier = partnerRoles.includes("SUPPLIER") || (onlyServiceRoles && partyTypeDefault === "SUPPLIER");
     const isInternal = partnerRoles.includes("INTERNAL");
     const specializedRoles = partnerRoles.filter(
       (role) =>

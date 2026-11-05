@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   DatePicker,
   Descriptions,
   Drawer,
@@ -19,6 +20,9 @@ import {
 import { CheckOutlined, EyeOutlined, LinkOutlined, MoreOutlined, PlusOutlined, SendOutlined, StopOutlined, UploadOutlined } from "@ant-design/icons";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { useIsMobile } from "../../../shared/ui/mobile";
 import "../../../shared/ui/data-grid.css";
 import "../../../shared/ui/page-shell.css";
 import { BankingSection } from "./BankingKpis";
@@ -28,6 +32,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toAbsUrl } from "../../../shared/lib/url";
 import { APP_BOOTSTRAP_QUERY_KEY } from "../../app/hooks";
 import { BankingApi } from "../api";
+import { notifyApiError } from "../../../shared/lib/notification";
 import {
   bankingKeys,
   useBankTransactions,
@@ -125,6 +130,7 @@ export function batchNextStep(batch: TermPaymentBatch): { step: BatchStep; count
 }
 
 export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.ReactNode }) {
+  const mobile = useIsMobile();
   const queryClient = useQueryClient();
   const [selectedRequestIds, setSelectedRequestIds] = useState<React.Key[]>([]);
   const [batchDate, setBatchDate] = useState(dayjs());
@@ -221,7 +227,7 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
         if (activeBatchId === batch.id) batchDetailQuery.refetch();
         options.onSuccess?.({}, new XMLHttpRequest());
       } catch (error: any) {
-        message.error(error?.message || "Upload file thất bại.");
+        notifyApiError(error, "Upload file thất bại.");
         options.onError?.(error);
       }
     };
@@ -253,11 +259,7 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
       queryClient.invalidateQueries({ queryKey: bankingKeys.all });
       queryClient.invalidateQueries({ queryKey: APP_BOOTSTRAP_QUERY_KEY });
     } catch (error: any) {
-      message.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Xác nhận thanh toán thất bại.",
-      );
+      notifyApiError(error, "Xác nhận thanh toán thất bại.");
     } finally {
       setConfirmingBatchId(undefined);
     }
@@ -696,6 +698,7 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
 
   return (
     <Space direction="vertical" size={12} style={{ width: "100%" }}>
+      {(pendingQuery.isError || batchesQuery.isError) && <Alert type="error" showIcon message="Không tải được đầy đủ dữ liệu bảng kê TERM" />}
       {toolbarLeft ? (
         <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
           <div className="table-filter-toolbar-left">{toolbarLeft}</div>
@@ -713,7 +716,7 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
             ? `Đã chọn ${selectedRequestIds.length} khoản · ${money(selectedTotal)} đ`
             : `${pendingRows.length} khoản — tick chọn các đợt cùng tài khoản chuyển rồi bấm Tạo bảng kê`
         }
-        extra={
+        extra={!mobile ?
           <Space size={6}>
             <DatePicker
               size="small"
@@ -732,10 +735,14 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
             >
               Tạo bảng kê{selectedRequestIds.length ? ` (${selectedRequestIds.length})` : ""}
             </Button>
-          </Space>
+          </Space> : undefined
         }
       >
-        <Table
+        {mobile ? <MobileList>{pendingRows.map((row) => <MobileListItem key={row.id} title={row.orderNo} description={<><span>{row.supplierName || "—"}</span><span>{row.requestNo} · {dateText(row.requestDate)}</span></>}
+          moreLabel={`Chọn ${row.requestNo}`} details={<Checkbox checked={selectedRequestIds.includes(row.id)} onChange={(event) => setSelectedRequestIds((keys) => event.target.checked ? [...keys, row.id] : keys.filter((key) => key !== row.id))}>Chọn lập bảng kê</Checkbox>}>
+          <MobileListValues items={[{ label: "Số tiền", value: `${money(row.amountVnd)} đ` }, { label: "Đợt", value: row.kind === "LINE" ? `${row.lineNo}/${row.lineCount} · ${dateText(row.plannedDate)}` : "Cả đề nghị" }, { label: "Hạn thanh toán", value: dateText(row.paymentDeadline) }]} />
+        </MobileListItem>)}</MobileList> : <CommonTable<TermPaymentPendingRequest>
+          tableKey="banking-term-pending"
           className="data-grid"
           size="small"
           rowKey="id"
@@ -748,7 +755,7 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
             onChange: setSelectedRequestIds,
           }}
           scroll={{ x: 1250, y: 320 }}
-        />
+        />}
       </BankingSection>
       )}
 
@@ -756,7 +763,14 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
         title="Bảng kê đã lập"
         hint="Gửi ngân hàng → tải UNC → khớp sao kê từng dòng → xác nhận đã chi"
       >
-        <Table
+        {mobile ? batches.length ? <MobileList>{batches.map((row) => {
+          const action = batchColumns[batchColumns.length - 1] as any;
+          return <MobileListItem key={row.id} title={row.batchNo} status={batchStatus(row.status)} description={<span>{dateText(row.batchDate)} · {row.itemCount} dòng</span>}
+            moreLabel={`Thao tác bảng kê ${row.batchNo}`} detailsTitle={row.batchNo} details={<Space direction="vertical">{action?.render?.(undefined, row, 0)}<Button size="small" onClick={() => setActiveBatchId(row.id)}>Xem chi tiết</Button></Space>}>
+            <MobileListValues items={[{ label: "Tổng tiền", value: `${money(row.totalAmountVnd)} đ` }]} />
+          </MobileListItem>;
+        })}</MobileList> : !batchesQuery.isLoading && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có bảng kê" /> : <CommonTable<TermPaymentBatch>
+          tableKey="banking-term-batches"
           className="data-grid"
           size="small"
           rowKey="id"
@@ -765,8 +779,11 @@ export function TermPaymentBatchesPanel({ toolbarLeft }: { toolbarLeft?: React.R
           dataSource={batches}
           pagination={false}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có bảng kê" /> }}
-        />
+        />}
       </BankingSection>
+
+      {mobile && <MobileListToolbar tools={[]} openTool={null} onToolChange={() => {}} actions={<Space><DatePicker size="small" aria-label="Ngày bảng kê" value={batchDate} onChange={(value) => setBatchDate(value || dayjs())} format="DD/MM/YYYY" allowClear={false} /><Button size="small" type="primary" disabled={!selectedRequestIds.length} loading={createBatch.isPending} onClick={createSelectedBatch}>Tạo ({selectedRequestIds.length})</Button></Space>}
+        summary={pendingQuery.isPending || batchesQuery.isPending ? "Đang tải…" : pendingQuery.isError || batchesQuery.isError ? "Chưa tải đầy đủ" : `${pendingRows.length} khoản · ${batches.length} bảng kê`} />}
 
       <Drawer
         open={!!activeBatchId}

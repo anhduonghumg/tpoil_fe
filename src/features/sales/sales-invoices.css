@@ -37,3 +37,9 @@
 .invoice-batch-run-counts .is-muted, .invoice-batch-muted { color: #667085; font-size: 12px; }
 .invoice-batch-run-error { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #ad6800; }
 @media (max-width: 767px) { .invoice-batch-toolbar { flex-wrap: wrap; } .invoice-batch-history { flex-wrap: wrap; justify-content: flex-end; } }
+
+/* Ngăn chi tiết hóa đơn trên mobile: nút thao tác dồn xuống chân ngăn, xuống dòng khi chật. */
+.invoice-drawer-mobile .ant-drawer-body { padding: 12px; }
+.invoice-drawer-mobile .ant-drawer-footer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+.invoice-drawer-mobile-actions { width: 100%; justify-content: flex-end; }
+.invoice-drawer-mobile .ant-descriptions-item-content { overflow-wrap: anywhere; }

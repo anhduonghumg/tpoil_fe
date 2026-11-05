@@ -28,7 +28,7 @@ import type {
   PartyType,
 } from "../types";
 import { MERCHANT_ROLE_HINTS, MERCHANT_ROLE_LABELS } from "../types";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { normalizeCode } from "../../../shared/lib/helper";
 import { useGenerateCustomerCode } from "../hooks";
 import TextArea from "antd/es/input/TextArea";
@@ -56,6 +56,12 @@ const MERCHANT_ROLE_OPTIONS = (Object.keys(MERCHANT_ROLE_LABELS) as MerchantRole
 const SERVICE_PARTNER_ROLE_OPTIONS = [
   { label: "Chủ tàu", value: "SHIP_OWNER" },
   { label: "Đơn vị vận tải biển", value: "SEA_CARRIER" },
+  { label: "Vận tải đường bộ", value: "ROAD_CARRIER" },
+  { label: "Bảo hiểm", value: "INSURER" },
+  { label: "Giám định", value: "SURVEYOR" },
+  { label: "Đại lý tàu", value: "SHIPPING_AGENT" },
+  { label: "Cho thuê kho / bồn", value: "STORAGE_LESSOR" },
+  { label: "Đối tác khác", value: "OTHER" },
 ] as const;
 
 const TRADE_PARTNER_ROLE_OPTIONS = [
@@ -127,7 +133,7 @@ export default function CustomerCompactForm({
       form.setFieldsValue({ code: code?.code });
       notify.success("Đã tạo mã tự động");
     } catch (e: any) {
-      notify.error(e?.message || "Lỗi tạo mã");
+      notifyApiError(e, "Lỗi tạo mã");
     }
   };
 
@@ -148,7 +154,7 @@ export default function CustomerCompactForm({
         notify.warning(json?.desc || "Không lấy được thông tin từ MST");
       }
     } catch (e: any) {
-      notify.error(e?.message || "Không đọc được MST");
+      notifyApiError(e, "Không đọc được MST");
     }
   };
 

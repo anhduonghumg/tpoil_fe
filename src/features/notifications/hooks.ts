@@ -89,8 +89,9 @@ export function useNotificationRealtime(enabled = true) {
       `${API_BASE || "/api"}/notifications/stream`,
       { withCredentials: true },
     );
-    const refresh = () =>
-      client.invalidateQueries({ queryKey: notificationKeys.all });
+    /* Có thông báo nghĩa là dữ liệu nghiệp vụ vừa đổi: làm tươi cả chuông lẫn màn hình đang mở
+       (React Query chỉ tải lại các truy vấn đang hiển thị, giống khi quay lại tab trình duyệt). */
+    const refresh = () => client.invalidateQueries();
 
     source.addEventListener("notification", refresh);
     return () => {

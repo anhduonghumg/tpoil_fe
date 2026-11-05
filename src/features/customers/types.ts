@@ -10,7 +10,8 @@ export type OperationalPartnerRole =
   | "SHIPPING_AGENT"
   | "INSURER"
   | "STORAGE_LESSOR"
-  | "ROAD_CARRIER";
+  | "ROAD_CARRIER"
+  | "OTHER";
 export type PartnerRole = PartyType | OperationalPartnerRole;
 
 export interface Customer {

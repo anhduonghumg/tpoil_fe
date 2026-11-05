@@ -34,7 +34,7 @@ import type {
   TermTransportMode,
   UUID,
 } from "../types";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 const { Text, Title } = Typography;
 
@@ -202,13 +202,16 @@ function sanitizeNumericText(value: string) {
   );
 }
 
+const roundPlatts = (value: number) => Math.round((value + Number.EPSILON) * 1000) / 1000;
+
 function averagePriceDays(days?: PriceDayForm[]) {
   const prices = (days || [])
     .map((item) => cleanNumber(item?.priceUsdPerBbl))
     .filter((value): value is number => value !== undefined);
 
   if (!prices.length) return undefined;
-  return prices.reduce((sum, value) => sum + value, 0) / prices.length;
+  // Giá Platts trung bình chỉ lấy 3 số thập phân, các bước sau tính trên số đã làm tròn.
+  return roundPlatts(prices.reduce((sum, value) => sum + value, 0) / prices.length);
 }
 
 function calculatePreview(values?: FormValues) {
@@ -595,9 +598,7 @@ export default function TermPurchaseOrderCreatePage() {
 
       form.setFieldsValue({
         priceDays: items,
-        mopsAvgUsdPerBbl: Number(
-          res?.avgPriceUsdPerBbl || averagePriceDays(items),
-        ),
+        mopsAvgUsdPerBbl: averagePriceDays(items),
       });
 
       message.success(`Đã lấy ${items.length} ngày giá Platts gần nhất.`);
@@ -757,11 +758,7 @@ export default function TermPurchaseOrderCreatePage() {
       }
     } catch (error: any) {
       console.error(error);
-      notify.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Đọc bảng giá thất bại.",
-      );
+      notifyApiError(error, "Đọc bảng giá thất bại.");
     } finally {
       setImportingSheet(false);
     }

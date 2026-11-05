@@ -50,7 +50,7 @@ function readTriple(value: number, full: boolean) {
   return parts.join(" ");
 }
 
-function amountInWords(value?: number | null) {
+export function amountInWords(value?: number | null) {
   const rounded = Math.round(Number(value ?? 0));
   if (!rounded) return "Không đồng";
 

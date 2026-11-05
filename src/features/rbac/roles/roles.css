@@ -1,0 +1,402 @@
+/* Màn Vai trò & quyền. Cỡ chữ, màu viền, khoảng cách theo các màn bán hàng (12–13px, viền #edf0f5). */
+
+.roles-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.roles-muted {
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.roles-warn {
+  color: #cf1322;
+}
+
+.roles-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* ---------- Drawer phân quyền ---------- */
+
+.roles-drawer .ant-drawer-body {
+  padding: 12px 16px 16px;
+  background: #f7f8fa;
+}
+
+.roles-drawer-role {
+  font-weight: 650;
+}
+
+.roles-code-tag {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.roles-dirty {
+  color: #d46b08;
+  font-size: 12px;
+}
+
+.roles-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roles-toolbar-count {
+  margin-left: auto;
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+}
+
+.roles-unlocked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+
+.roles-unlocked .ant-tag {
+  margin: 0;
+  font-size: 11px;
+}
+
+.roles-unlocked-label {
+  color: rgba(0, 0, 0, 0.55);
+  margin-right: 2px;
+}
+
+.roles-alert {
+  margin-bottom: 10px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.roles-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roles-group {
+  background: #fff;
+  border: 1px solid #edf0f5;
+  border-radius: 6px;
+}
+
+.roles-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-bottom: 1px solid #edf0f5;
+  background: #fbfcfd;
+  border-radius: 6px 6px 0 0;
+}
+
+.roles-group-name {
+  font-weight: 650;
+  font-size: 13px;
+  color: #172033;
+}
+
+.roles-group-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.roles-group-count.is-on {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+/* Hai cột quyền trong mỗi nhóm; màn hẹp thì về một cột. */
+.roles-group-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  padding: 4px 6px;
+}
+
+@media (max-width: 720px) {
+  .roles-group-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tiêu đề mục trong một nhóm: chạy hết bề ngang lưới hai cột. */
+.roles-section-label {
+  grid-column: 1 / -1;
+  margin: 6px 6px 0;
+  padding-top: 6px;
+  border-top: 1px dashed #edf0f5;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.roles-section-label:first-child {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.roles-perm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.roles-perm:hover {
+  background: #f5f8ff;
+}
+
+/* Dòng vừa đổi mà chưa lưu. */
+.roles-perm.is-changed {
+  background: #fff7e6;
+}
+
+.roles-perm .ant-checkbox-wrapper {
+  margin-top: 1px;
+}
+
+.roles-perm-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 16px;
+}
+
+.roles-perm-name {
+  font-size: 12.5px;
+  color: #1f2937;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roles-perm-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* ---------- Modal tạo / sửa vai trò: nhãn xám 12px phía trên ô nhập, giống các modal gọn khác ---------- */
+
+.roles-form .ant-form-item {
+  margin-bottom: 10px;
+}
+
+.roles-form .ant-form-item-label {
+  padding-bottom: 2px;
+}
+
+.roles-form .ant-form-item-label > label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.roles-form .ant-form-item-extra {
+  font-size: 11px;
+}
+
+/* ---------- Bảng vai trò: ma trận phân hệ ---------- */
+
+.roles-role-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.roles-role-code {
+  flex: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.roles-role-unit {
+  color: #475569;
+  font-weight: 500;
+}
+
+/* Tiêu đề phân hệ: chữ nhỏ, xuống dòng được để cột giữ hẹp. */
+.roles-table .ant-table-thead .roles-ws-cell {
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  vertical-align: bottom;
+}
+
+.roles-ws-head {
+  display: block;
+  font-size: 11px;
+  line-height: 13px;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.roles-table .ant-table-thead .roles-ws-group {
+  text-align: center;
+  background: #f5f8ff;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+/* Khối phân hệ có nền nhạt và vạch ngăn, đọc theo cột dễ hơn. */
+.roles-table .ant-table-tbody .roles-ws-cell {
+  background: #fbfcfe;
+}
+
+.roles-table .ant-table-tbody > tr:hover > .roles-ws-cell {
+  background: #f1f5ff;
+}
+
+.roles-table .roles-ws-first {
+  border-left: 1px solid #e5eaf2;
+}
+
+
+.roles-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.roles-dot.is-act {
+  background: #2563eb;
+  box-shadow: 0 0 0 2px #dbe7ff;
+}
+
+.roles-dot.is-view {
+  border: 1.5px solid #60a5fa;
+  background: #fff;
+}
+
+.roles-dot.is-none {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: #d5dbe5;
+}
+
+.roles-dot.is-all {
+  background: #d4a106;
+  box-shadow: 0 0 0 2px #fdf1c7;
+}
+
+.roles-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: 8px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.roles-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.roles-users {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.roles-user-count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #eef2ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dòng tiêu đề nhóm phòng ban. */
+/* Dòng tên phòng: dải xanh nhạt có vạch nhấn bên trái, tách hẳn khỏi các dòng vai trò. */
+.roles-table .ant-table-tbody > tr.roles-group-row > td {
+  padding: 6px 10px !important;
+  background: #e8f0ff !important;
+  border-top: 1px solid #c9d9fb;
+  border-bottom: 1px solid #c9d9fb;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+.roles-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+}
+
+.roles-group-total {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Vạch ngăn mảnh giữa các cột phân hệ để tiêu đề không dính nhau. */
+.roles-table .roles-ws-cell + .roles-ws-cell {
+  border-left: 1px solid #eef1f6;
+}
+
+.roles-table .ant-table-thead .roles-ws-head {
+  text-transform: none;
+  font-weight: 600;
+  color: #475569;
+}
+
+.roles-tip-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 2px;
+}
+
+.roles-table .ant-table-tbody > tr.roles-row-clickable {
+  cursor: pointer;
+}

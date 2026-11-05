@@ -19,7 +19,9 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Select,
+  Skeleton,
   Space,
   Table,
   Tabs,
@@ -31,8 +33,10 @@ import type { ColumnsType } from "antd/es/table";
 import {
   ArrowLeftOutlined,
   EditOutlined,
+  FilterOutlined,
   MoreOutlined,
   PlusOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -55,6 +59,10 @@ import {
 } from "./hooks";
 import { FileUploadField, StatusBadge } from "./components";
 import { PageHeader } from "../../shared/ui/PageHeader";
+import { CommonTable, TextColumnFilter } from "../../shared/ui/CommonTable";
+import type { CommonColumnTool } from "../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import "../../shared/ui/data-grid.css";
 import "./road-operations.css";
 
@@ -360,6 +368,9 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
   onRowOpen,
   emptyText,
 }) => {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState<string>();
@@ -452,6 +463,37 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
     },
   }));
 
+  const roadColumns = columns.map((column, index) => ({ ...column, key: column.key ?? ("dataIndex" in column && column.dataIndex ? String(column.dataIndex) : `column-${index}`) }));
+  const columnTools: Record<string, CommonColumnTool> = {};
+  for (const filter of filters) {
+    const title = filter.name === "plannedRange" ? "Bắt đầu dự kiến" : filter.label;
+    const column = roadColumns.find((item) => item.title === title);
+    if (!column) continue;
+    columnTools[String(column.key)] = {
+      label: filter.label,
+      active: activeFilters.some((item) => item.name === filter.name),
+      render: (close) => {
+        const apply = (value: any) => {
+          filterForm.setFieldValue(filter.name, value);
+          setFilterValues((current) => ({ ...current, [filter.name]: value }));
+          setPage(1);
+          close();
+        };
+        const value = filterValues[filter.name];
+        return <div className="common-table-filter-fields">
+          {filter.kind === "customer" ? <CustomerSelect customerRole={filter.customerRole} aria-label={filter.label} allowClear style={{ width: 230 }} value={value} onChange={apply} />
+            : filter.kind === "dateRange" ? <DatePicker.RangePicker size="small" aria-label={filter.label} format="DD/MM/YYYY" value={value} onChange={apply} />
+              : filter.kind === "text" ? <Input.Search size="small" aria-label={filter.label} defaultValue={value} allowClear onSearch={(next) => apply(next.trim() || undefined)} />
+                : <Select size="small" aria-label={filter.label} allowClear placeholder={filter.label} style={{ width: 210 }} value={value} options={filter.options} onChange={apply} />}
+        </div>;
+      },
+    };
+  }
+  if (statusTabs) {
+    const column = roadColumns.find((item) => item.title === "Trạng thái");
+    if (column) columnTools[String(column.key)] = { label: "Trạng thái", active: status !== "ALL", render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" style={{ width: 200 }} value={status} options={statusTabs.map((tab) => ({ value: tab.value, label: tab.label }))} onChange={(value) => { setStatus(value); setPage(1); close(); }} /></div> };
+  }
+
   const filterPanel = (
     <Form
       className="page-shell-filter-panel"
@@ -462,6 +504,7 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
         setFilterValues(values);
         setPage(1);
         setFilterOpen(false);
+        setActiveTool(null);
       }}
     >
       {filters.map((filter) => (
@@ -495,6 +538,7 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
             setFilterValues({});
             setPage(1);
             setFilterOpen(false);
+            setActiveTool(null);
           }}
         >
           Đặt lại
@@ -540,14 +584,14 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
   );
 
   return (
-    <div className="page-shell">
-      <PageHeader
+    <div className={`page-shell${mobile ? " road-mobile-page" : ""}`}>
+      {!mobile && <PageHeader
         title={title}
         subtitle={subtitle}
         actions={statusTabs ? undefined : toolbar}
-      />
+      />}
 
-      {statusTabs ? (
+      {statusTabs && !mobile ? (
         <Tabs
           className="page-shell-tabs"
           activeKey={status}
@@ -560,9 +604,30 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
         />
       ) : null}
 
-      <FilterTags items={filterTags} />
+      {mobile ? <MobileActiveFilters items={[
+        keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(undefined); setSearchDraft(""); setPage(1); } } : null,
+        statusTabs && status !== "ALL" ? { key: "status", label: `Trạng thái: ${statusTabs.find((tab) => tab.value === status)?.label ?? status}`, onClear: () => { setStatus("ALL"); setPage(1); } } : null,
+        ...filterTags,
+      ]} /> : <FilterTags items={filterTags} />}
+      {query.isError && <Alert type={query.data ? "warning" : "error"} showIcon message={query.data ? "Không làm mới được dữ liệu; đang hiển thị dữ liệu trước đó." : "Không tải được danh sách."} action={<Button size="small" onClick={() => query.refetch()}>Thử lại</Button>} />}
 
-      <Table
+      {mobile ? (!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? (rows.length ? <MobileList>{rows.map((row, index) => {
+        const key = typeof rowKey === "function" ? rowKey(row) : row[rowKey] ?? index;
+        const first = columns[0] as any;
+        const firstValue = first?.dataIndex ? (Array.isArray(first.dataIndex) ? first.dataIndex.reduce((value: any, part: string) => value?.[part], row) : row[first.dataIndex]) : undefined;
+        const heading = firstValue ?? row.transferNo ?? row.tripNo ?? row.dispatchNo ?? row.licensePlate ?? row.fullName ?? row.vehiclePlate ?? `${title} ${index + 1}`;
+        const values = columns.slice(1).filter((column: any) => typeof column.title === "string" && column.title).map((column: any, columnIndex) => {
+          const value = column.dataIndex ? (Array.isArray(column.dataIndex) ? column.dataIndex.reduce((current: any, part: string) => current?.[part], row) : row[column.dataIndex]) : undefined;
+          const rendered = column.render ? column.render(value, row, index) : value;
+          return { label: column.title, value: rendered ?? "—", key: column.key ?? column.dataIndex ?? columnIndex };
+        });
+        const menuItems: MenuProps["items"] = [...(save && fields ? [{ key: "edit", icon: <EditOutlined />, label: "Sửa", onClick: () => openForm(row) }] : []), ...((rowMenuItems?.(row) ?? []) as any[])];
+        const details = onRowOpen || menuItems.length ? <Space direction="vertical">{onRowOpen && <Button size="small" onClick={() => onRowOpen(row)}>Xem chi tiết</Button>}{menuItems.length ? <Dropdown menu={{ items: menuItems }} trigger={["click"]}><Button size="small">Thao tác</Button></Dropdown> : null}</Space> : undefined;
+        return <MobileListItem key={key} title={String(heading)} description={row.tripNo && row.salesOrder?.orderNo ? <span>Đơn bán: {row.salesOrder.orderNo}</span> : undefined} moreLabel={`Thông tin ${String(heading)}`} detailsTitle={String(heading)} details={details}>
+          <MobileListValues items={values} />
+        </MobileListItem>;
+      })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText ?? "Không có dữ liệu"} />) : null) : <CommonTable<any>
+        tableKey={`operations:${resource}`}
         className="data-grid"
         rowKey={rowKey as any}
         size="small"
@@ -570,7 +635,8 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
         tableLayout="fixed"
         scroll={{ x: scrollX }}
         loading={query.isLoading || query.isFetching}
-        columns={[...columns, actionColumn]}
+        columns={[...roadColumns, actionColumn]}
+        columnTools={columnTools}
         dataSource={rows}
         locale={emptyText ? { emptyText: <Empty description={emptyText} /> } : undefined}
         onRow={(row: any) => ({ onDoubleClick: () => onRowOpen?.(row) })}
@@ -585,7 +651,19 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
             setPageSize(nextSize);
           },
         }}
-      />
+      />}
+
+      {mobile && <MobileListToolbar openTool={activeTool} onToolChange={(tool) => { setActiveTool(tool); if (tool === "filter") filterForm.setFieldsValue(filterValues); }}
+        tools={[
+          { key: "search", label: "Mở tìm kiếm", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label={searchPlaceholder} allowClear placeholder={searchPlaceholder} value={searchDraft} onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(undefined); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim() || undefined); setPage(1); setActiveTool(null); }} /> },
+          ...(filters.length || statusTabs ? [{ key: "filter", label: "Mở bộ lọc", icon: <FilterOutlined />, active: activeFilters.length > 0 || Boolean(statusTabs && status !== "ALL"), content: <Space direction="vertical" style={{ width: "100%" }}>
+            {statusTabs && <Select size="small" aria-label="Trạng thái" value={status} style={{ width: "100%" }} options={statusTabs.map((tab) => ({ value: tab.value, label: tab.label }))} onChange={(value) => { setStatus(value); setPage(1); if (!filters.length) setActiveTool(null); }} />}
+            {filters.length ? filterPanel : null}
+          </Space> }] : []),
+        ]}
+        actions={<><RefreshButton loading={query.isFetching} onClick={() => query.refetch()} />{extraActions}{save && fields ? <Button size="small" type="text" aria-label={createLabel ?? "Thêm mới"} icon={<PlusOutlined />} onClick={() => openForm()} /> : null}</>}
+        summary={mobileListSummary(query, total, Boolean(keyword || activeFilters.length || (statusTabs && status !== "ALL")))}
+        pagination={total > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={total} disabled={query.isFetching} onChange={setPage} /> : null} />}
 
       {save && fields ? (
         <Modal
@@ -596,6 +674,8 @@ export const RoadListPage: React.FC<RoadListPageProps> = ({
           okText="Lưu"
           cancelText="Đóng"
           confirmLoading={mutation.isPending}
+          okButtonProps={{ size: "small" }}
+          cancelButtonProps={{ size: "small" }}
           width={820}
           destroyOnHidden
         >
@@ -1045,6 +1125,8 @@ const DOCUMENT_FIELDS = (types: string[]): RoadField[] => [
 
 const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type }) => {
   const isVehicle = type === "vehicle";
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<any>();
@@ -1064,6 +1146,7 @@ const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type })
     label: isVehicle ? row.licensePlate : row.fullName,
   }));
   const documents: any[] = detail.data?.documents ?? [];
+  const selectedLabel = options.find((option: any) => option.value === selectedId)?.label;
 
   const openForm = (row?: any) => {
     setEditing(row);
@@ -1135,7 +1218,7 @@ const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type })
 
   return (
     <div className="page-shell">
-      <PageHeader
+      {!mobile && <PageHeader
         title={isVehicle ? "Hồ sơ xe" : "Hồ sơ lái xe"}
         subtitle={
           isVehicle
@@ -1171,9 +1254,16 @@ const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type })
             </Button>
           </Space>
         }
-      />
+      />}
 
-      <Table
+      {mobile && <MobileActiveFilters items={[selectedId ? { key: "selected", label: `${isVehicle ? "Xe" : "Lái xe"}: ${selectedLabel ?? "Đã chọn"}`, onClear: () => setSelectedId(undefined) } : null]} />}
+      {(list.isError || (selectedId && detail.isError)) && <Alert type="error" showIcon message="Không tải được danh sách hồ sơ." />}
+      {mobile ? selectedId && detail.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : selectedId && detail.data && documents.length ? <MobileList>{documents.map((row) => <MobileListItem key={row.id} title={DOCUMENT_TYPE_LABELS[row.documentType] ?? row.documentType}
+        status={expiryTag(row.expiredDate)} description={<><span>{row.documentNo || "Chưa có số hồ sơ"}</span><span>Cấp {date(row.issuedDate)}</span></>}
+        moreLabel={`Thao tác ${DOCUMENT_TYPE_LABELS[row.documentType] ?? row.documentType}`} details={<Space direction="vertical"><Button size="small" onClick={() => openForm(row)}>Sửa hồ sơ</Button>{row.fileUrl && <Typography.Link href={row.fileUrl} target="_blank">Xem file</Typography.Link>}</Space>}>
+        {row.note && <MobileListValues items={[{ label: "Ghi chú", value: row.note }]} />}
+      </MobileListItem>)}</MobileList> : selectedId && !detail.data ? null : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={selectedId ? "Chưa có hồ sơ nào." : `Chọn ${isVehicle ? "xe" : "lái xe"} để xem hồ sơ.`} /> : <CommonTable<any>
+        tableKey={`operations:${type}-documents`}
         className="data-grid"
         rowKey="id"
         size="small"
@@ -1195,7 +1285,12 @@ const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type })
             />
           ),
         }}
-      />
+      />}
+
+      {mobile && <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool}
+        tools={[{ key: "filter", label: isVehicle ? "Chọn xe" : "Chọn lái xe", icon: <FilterOutlined />, active: Boolean(selectedId), content: <Select size="small" showSearch allowClear optionFilterProp="label" aria-label={isVehicle ? "Chọn xe" : "Chọn lái xe"} placeholder={isVehicle ? "Chọn xe" : "Chọn lái xe"} style={{ width: "100%" }} options={options} value={selectedId} loading={list.isFetching} onChange={(value) => { setSelectedId(value); setActiveTool(null); }} /> }]}
+        actions={<><RefreshButton loading={list.isFetching || detail.isFetching} onClick={() => selectedId ? detail.refetch() : list.refetch()} /><Button size="small" type="text" aria-label="Thêm hồ sơ" icon={<PlusOutlined />} disabled={!selectedId} onClick={() => openForm()} /></>}
+        summary={!selectedId ? "Chưa chọn" : mobileListSummary(detail, documents.length, false)} />}
 
       <Modal
         open={formOpen}
@@ -1205,6 +1300,8 @@ const DocumentManagerPage: React.FC<{ type: "vehicle" | "driver" }> = ({ type })
         okText="Lưu"
         cancelText="Đóng"
         confirmLoading={mutation.isPending}
+        okButtonProps={{ size: "small" }}
+        cancelButtonProps={{ size: "small" }}
         width={760}
         destroyOnHidden
       >
@@ -1626,6 +1723,9 @@ export const SalesTransportRequestDetailPage: React.FC = () => {
 /* ------------------------------------------------------------------ */
 
 export const VehicleEfficiencyReportPage: React.FC = () => {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [plateDraft, setPlateDraft] = useState("");
   const [range, setRange] = useState<[any, any]>([dayjs().startOf("year"), dayjs()]);
   const [vehiclePlate, setVehiclePlate] = useState("");
   const from = range?.[0]?.startOf("month").format("YYYY-MM-DD");
@@ -1635,6 +1735,27 @@ export const VehicleEfficiencyReportPage: React.FC = () => {
     queryFn: () => operationsApi.vehicleEfficiencyReport({ from, to, vehiclePlate }),
   });
   const rows: any[] = query.data?.items ?? [];
+
+  if (mobile) return <div className="page-shell road-mobile-page">
+    <MobileActiveFilters items={[
+      vehiclePlate ? { key: "plate", label: `Biển số: ${vehiclePlate}`, onClear: () => { setVehiclePlate(""); setPlateDraft(""); } } : null,
+      { key: "period", label: `Tháng: ${range[0].format("MM/YYYY")} – ${range[1].format("MM/YYYY")}`, onClear: () => setRange([dayjs().startOf("year"), dayjs()]) },
+    ]} />
+    {query.isError && <Alert type="error" showIcon message="Không tải được báo cáo hiệu quả xe." />}
+    {!query.data && query.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : query.data ? rows.length ? <MobileList>{rows.map((row) => <MobileListItem key={`${row.vehiclePlate}-${row.month}`} title={row.vehiclePlate}
+      description={<span>Tháng {dayjs(row.month).format("MM/YYYY")} · {n(row.tripCount)} chuyến</span>}>
+      <MobileListValues items={[
+        { label: "Doanh thu cước", value: `${n(row.transportRevenue)} đ` }, { label: "Chi phí chuyến", value: `${n(row.tripCost)} đ` },
+        { label: "Lãi gộp", value: `${n(row.grossProfit)} đ` }, { label: "Lợi nhuận", value: `${n(row.profitAfterFixed)} đ` },
+        { label: "Quãng đường", value: `${n(row.totalDistanceKm)} km` }, { label: "Dầu định mức", value: `${n(row.expectedFuelLiters)} lít` },
+        { label: "Dầu thực tế", value: `${n(row.actualFuelLiters)} lít` }, { label: "Chênh lệch dầu", value: `${n(row.fuelVarianceLiters)} lít` },
+        { label: "Khấu hao", value: `${n(row.depreciationCost)} đ` }, { label: "Lương lái xe", value: `${n(row.driverSalaryCost)} đ` }, { label: "Sửa chữa phân bổ", value: `${n(row.maintenanceAllocated)} đ` },
+      ]} /></MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dữ liệu trong kỳ" /> : null}
+    <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+      { key: "search", label: "Lọc biển số xe", icon: <SearchOutlined />, active: Boolean(vehiclePlate), content: <Input.Search size="small" aria-label="Biển số xe" allowClear placeholder="Nhập chính xác biển số" value={plateDraft} onChange={(event) => { setPlateDraft(event.target.value); if (!event.target.value) setVehiclePlate(""); }} onSearch={(value) => { setVehiclePlate(value.trim().toUpperCase()); setActiveTool(null); }} /> },
+      { key: "period", label: "Chọn khoảng tháng", icon: <FilterOutlined />, active: true, content: <DatePicker.RangePicker size="small" picker="month" format="MM/YYYY" allowClear={false} value={range} onChange={(value) => { if (value) { setRange(value as [any, any]); setActiveTool(null); } }} /> },
+    ]} actions={<RefreshButton loading={query.isFetching} onClick={() => query.refetch()} />} summary={mobileListSummary(query, rows.length, Boolean(vehiclePlate))} />
+  </div>;
 
   return (
     <div className="page-shell">
@@ -1671,7 +1792,12 @@ export const VehicleEfficiencyReportPage: React.FC = () => {
         }
       />
 
-      <Table
+      <CommonTable<any>
+        tableKey="operations:vehicle-efficiency"
+        columnTools={{
+          vehiclePlate: { label: "Biển số xe (chính xác)", active: Boolean(vehiclePlate), render: (close) => <TextColumnFilter label="Biển số xe (chính xác)" value={vehiclePlate} close={close} onApply={(value) => setVehiclePlate(value?.trim().toUpperCase() || "")} /> },
+          month: { label: "Khoảng tháng", active: true, render: (close) => <div className="common-table-filter-fields"><DatePicker.RangePicker size="small" picker="month" format="MM/YYYY" allowClear={false} value={range} onChange={(value) => { if (value) { setRange(value as [any, any]); close(); } }} /></div> },
+        }}
         className="data-grid"
         rowKey={(row: any) => `${row.vehiclePlate}-${row.month}`}
         size="small"

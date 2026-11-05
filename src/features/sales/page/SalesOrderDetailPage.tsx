@@ -69,6 +69,7 @@ import { ProfitabilityPanel } from "../ui/ProfitabilityPanel";
 import { ReconciliationPanel } from "../ui/ReconciliationPanel";
 import { SalesOrderAdjustmentsPanel } from "../ui/SalesOrderAdjustmentsPanel";
 import "../sales.css";
+import { DocumentSigningModal } from "../../../shared/ui/document-signing/DocumentSigningModal";
 import {
   ApprovalStatusTag,
   ApprovalTypeTag,
@@ -81,6 +82,9 @@ import {
 import { OrderHoldTags } from "../ui/HoldReallocationsPanel";
 
 /** Đơn còn sửa/xóa được khi chưa gửi duyệt hoặc vừa bị từ chối. */
+// Tạm ẩn ký số trong thời gian chờ license tích hợp VNPT.
+const DOCUMENT_SIGNING_ENABLED = false;
+
 const EDITABLE_STATUSES = new Set(["DRAFT", "REJECTED"]);
 const RESERVABLE_STATUSES = new Set(["CONFIRMED", "AWAITING_STOCK", "PARTIALLY_RESERVED"]);
 /** Khớp danh sách phía backend; WAREHOUSE_PROCESSING chỉ hủy được khi chưa xuất thực tế. */
@@ -205,6 +209,7 @@ export default function SalesOrderDetailPage() {
   const navigate = useNavigate();
   const { can } = useCan();
   const [editOpen, setEditOpen] = useState(false);
+  const [signingOpen, setSigningOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [activeTab, setActiveTab] = useState("lines");
@@ -713,6 +718,11 @@ export default function SalesOrderDetailPage() {
             >
               In đơn
             </Button>
+            {DOCUMENT_SIGNING_ENABLED && order.kind === "SINGLE" && can(PERMS.SALES_VIEW) && (
+              <Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => setSigningOpen(true)}>
+                Ký số / bản đã ký
+              </Button>
+            )}
             {isEditable && can(PERMS.SALES_UPDATE) && (
               <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
                 Sửa
@@ -913,6 +923,11 @@ export default function SalesOrderDetailPage() {
           )}
         </Col>
       </Row>
+
+      {DOCUMENT_SIGNING_ENABLED && order.kind === "SINGLE" && can(PERMS.SALES_VIEW) && (
+        <DocumentSigningModal key={order.id} open={signingOpen} onClose={() => setSigningOpen(false)}
+          endpoint={`/sales-orders/${order.id}/signing-documents`} canSign={can(PERMS.SALES_SIGN)} />
+      )}
 
       <InternalSalesOrderModal
         open={editOpen}

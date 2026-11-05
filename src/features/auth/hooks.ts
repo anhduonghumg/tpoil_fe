@@ -33,10 +33,11 @@ export function usePrimeUser() {
 }
 
 export const useLogin = () =>
-  useMutation({ mutationFn: AuthApi.login, retry: 0 });
+  // Màn đăng nhập tự diễn giải và hiện lỗi (sai mật khẩu, bị khóa…), không để bộ báo lỗi chung báo trùng.
+  useMutation({ mutationFn: AuthApi.login, retry: 0, meta: { silentError: true } });
 
 export const useLogout = () =>
-  useMutation({ mutationFn: AuthApi.logout, retry: 0 });
+  useMutation({ mutationFn: AuthApi.logout, retry: 0, meta: { silentError: true } });
 
 
 const PROFILE_KEY = ["auth", "profile"] as const;

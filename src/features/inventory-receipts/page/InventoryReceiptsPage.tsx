@@ -1,14 +1,18 @@
 import { useState } from "react";
 import {
+  Alert,
   Button,
   DatePicker,
   Dropdown,
+  Empty,
   Form,
   Input,
   Modal,
+  Pagination,
+  Radio,
   Select,
+  Skeleton,
   Space,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -18,7 +22,10 @@ import type { ColumnsType } from "antd/es/table";
 import {
   CheckOutlined,
   EyeOutlined,
+  FilterOutlined,
+  UnlockOutlined,
   MoreOutlined,
+  SearchOutlined,
   StopOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -29,15 +36,19 @@ import {
   RefreshButton,
 } from "../../../shared/ui/TableFilter";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
+import { CommonTable, DateColumnFilter } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import "../../../shared/ui/data-grid.css";
 import { ProductsApi } from "../../products/api";
 import { SupplierLocationsApi } from "../../supplierLocations/api";
 import {
   useConfirmInventoryReceipt,
   useInventoryReceipts,
+  useReleaseIssueInventoryReceipt,
   useVoidInventoryReceipt,
 } from "../hooks";
-import type { InventoryReceipt, InventoryReceiptListQuery } from "../types";
+import type { GoodsReceiptIssueMode, InventoryReceipt, InventoryReceiptListQuery } from "../types";
 import { ReceiptDetailModal } from "../ui/ReceiptDetailModal";
 import "../inventory-receipts.css";
 
@@ -79,6 +90,9 @@ function formatDateRange(range: [Dayjs, Dayjs] | null) {
 }
 
 export default function InventoryReceiptsPage() {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const [selectedReceiptId, setSelectedReceiptId] = useState<string>();
   const [receiptStatus, setReceiptStatus] = useState("ALL");
   const [receiptFilterOpen, setReceiptFilterOpen] = useState(false);
@@ -120,7 +134,11 @@ export default function InventoryReceiptsPage() {
   const voidCount = useInventoryReceipts({ ...countScope, status: "VOID" });
   const allCount = useInventoryReceipts(countScope);
   const confirmReceipt = useConfirmInventoryReceipt();
+  const releaseIssue = useReleaseIssueInventoryReceipt();
   const voidReceipt = useVoidInventoryReceipt();
+  /** Phiếu TERM đang chờ kho chọn trạng thái nhập tồn. */
+  const [termConfirm, setTermConfirm] = useState<InventoryReceipt | null>(null);
+  const [issueMode, setIssueMode] = useState<GoodsReceiptIssueMode>("SELL_AND_ISSUE");
 
   const warehouseOptions = (warehousesQuery.data?.items ?? []).map((item) => ({
     value: item.id,
@@ -168,6 +186,7 @@ export default function InventoryReceiptsPage() {
     },
     {
       title: "Kho nhận",
+      key: "warehouse",
       width: 160,
       render: (_, row) => (
         <span className="data-grid-clip">{`${row.warehouse.code} - ${row.warehouse.name}`}</span>
@@ -184,7 +203,10 @@ export default function InventoryReceiptsPage() {
       title: "Trạng thái",
       dataIndex: "status",
       width: 125,
-      render: (value) => {
+      render: (value, row) => {
+        if (value === "CONFIRMED" && row.issueHeld) {
+          return <Tag color="orange">Chờ mở xuất</Tag>;
+        }
         const meta = STATUS_META[value] ?? { label: value, color: "default" };
         return <Tag color={meta.color}>{meta.label}</Tag>;
       },
@@ -219,14 +241,21 @@ export default function InventoryReceiptsPage() {
               key: "confirm",
               icon: <CheckOutlined />,
               label: "Xác nhận nhập kho",
-              onClick: () =>
+              onClick: () => {
+                // TERM: kho chọn hàng vào tồn được xuất ngay hay chờ mở xuất.
+                if (row.purchaseOrder?.bizType === "TERM") {
+                  setIssueMode("SELL_AND_ISSUE");
+                  setTermConfirm(row);
+                  return;
+                }
                 Modal.confirm({
                   title: "Xác nhận nhập kho",
                   content: "Xác nhận đã nhận hàng thực tế? Tồn kho sẽ được cộng ngay.",
                   okText: "Xác nhận",
                   cancelText: "Đóng",
-                  onOk: () => confirmReceipt.mutateAsync(row.id),
-                }),
+                  onOk: () => confirmReceipt.mutateAsync({ id: row.id }),
+                });
+              },
             },
             {
               key: "void",
@@ -244,6 +273,23 @@ export default function InventoryReceiptsPage() {
                 }),
             },
           );
+        }
+
+        if (row.status === "CONFIRMED" && row.issueHeld) {
+          items.push({
+            key: "release-issue",
+            icon: <UnlockOutlined />,
+            label: "Mở xuất",
+            onClick: () =>
+              Modal.confirm({
+                title: `Mở xuất phiếu ${row.receiptNo}`,
+                content:
+                  "Hàng đã về thật? Toàn bộ hàng của phiếu sẽ chuyển sang được xuất kho; các đơn đã bán trên hàng này xuất được ngay.",
+                okText: "Mở xuất",
+                cancelText: "Đóng",
+                onOk: () => releaseIssue.mutateAsync(row.id),
+              }),
+          });
         }
 
         return (
@@ -280,6 +326,7 @@ export default function InventoryReceiptsPage() {
       page: 1,
     }));
     setReceiptFilterOpen(false);
+    setActiveTool(null);
   };
 
   const clearReceiptFilters = () => {
@@ -294,6 +341,7 @@ export default function InventoryReceiptsPage() {
       page: 1,
     }));
     setReceiptFilterOpen(false);
+    setActiveTool(null);
   };
 
 
@@ -378,19 +426,19 @@ export default function InventoryReceiptsPage() {
 
   return (
     <div className="inventory-receipts-page">
-      <div className="inventory-receipts-heading">
+      {!mobile && <div className="inventory-receipts-heading">
         <Typography.Title level={4} style={{ margin: 0 }}>
           Nhập kho mua hàng
         </Typography.Title>
         <Typography.Text type="secondary">
           Theo dõi phiếu nhập từ đơn mua và các lần rút hàng lô.
         </Typography.Text>
-      </div>
+      </div>}
 
       {/* Thẻ kho đã tách thành màn riêng bên Báo cáo kho, nên tab nội dung không còn
           lý do tồn tại: thanh trạng thái lên thẳng cấp một, ô tìm và hai nút dồn phải
           trên cùng hàng — đúng bố cục màn Lệnh xuất kho. */}
-      <Tabs
+      {!mobile && <Tabs
         className="inventory-status-tabs"
         activeKey={receiptStatus}
         onChange={(value) => {
@@ -447,11 +495,30 @@ export default function InventoryReceiptsPage() {
             allCount.data?.total;
           return { key: item.value, label: `${item.label} (${total ?? 0})` };
         })}
-      />
+      />}
 
-      <FilterTags items={receiptFilterTags} />
+      {mobile ? <MobileActiveFilters items={[
+        receiptQuery.keyword ? { key: "keyword", label: `Tìm: ${receiptQuery.keyword}`, onClear: () => { setSearchDraft(""); setReceiptQuery((current) => ({ ...current, keyword: undefined, page: 1 })); } } : null,
+        receiptStatus !== "ALL" ? { key: "status", label: `Trạng thái: ${RECEIPT_STATUS_FILTERS.find((item) => item.value === receiptStatus)?.label ?? receiptStatus}`, onClear: () => { setReceiptStatus("ALL"); setReceiptQuery((current) => ({ ...current, status: undefined, page: 1 })); } } : null,
+        ...receiptFilterTags,
+      ]} /> : <FilterTags items={receiptFilterTags} />}
+      {receipts.isError && <Alert type={receipts.data ? "warning" : "error"} showIcon message={receipts.data ? "Không làm mới được danh sách phiếu nhập." : "Không tải được danh sách phiếu nhập."} action={<Button size="small" onClick={() => receipts.refetch()}>Thử lại</Button>} />}
 
-      <Table<InventoryReceipt>
+      {mobile ? !receipts.data && receipts.isPending ? <Skeleton active paragraph={{ rows: 4 }} /> : receipts.data ? receipts.data.items.length ? <MobileList>{receipts.data.items.map((row) => {
+        const action = receiptColumns.find((column) => column.key === "actions") as any;
+        const status = row.status === "CONFIRMED" && row.issueHeld ? { label: "Chờ mở xuất", color: "orange" } : STATUS_META[row.status] ?? { label: row.status, color: "default" };
+        return <MobileListItem key={row.id} title={row.receiptNo} status={<Tag color={status.color}>{status.label}</Tag>}
+          description={<><span>{dayjs(row.receiptDate).format("DD/MM/YYYY")} · {row.purchaseOrder?.orderNo || row.sourceNo || "—"}</span><span>{row.supplier.name} · {row.warehouse.name}</span></>}
+          moreLabel={`Thao tác phiếu nhập ${row.receiptNo}`} detailsTitle={row.receiptNo} details={action?.render?.(undefined, row, 0)}>
+          <MobileListValues items={row.lines.length ? row.lines.map((line) => ({ label: line.product.name, value: `${formatQty(line.actualQty)} ${line.product.uom}` })) : [{ label: "Số lượng thực nhập", value: formatQty(row.totalActualQty) }]} />
+        </MobileListItem>;
+      })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có phiếu nhập" /> : null : <CommonTable<InventoryReceipt>
+        tableKey="inventory-receipts"
+        columnTools={{
+          receiptDate: { label: "Ngày nhập", active: Boolean(receiptQuery.dateFrom || receiptQuery.dateTo), render: (close) => <DateColumnFilter from={receiptQuery.dateFrom} to={receiptQuery.dateTo} close={close} onApply={(from, to) => { const range: [Dayjs, Dayjs] | null = from && to ? [dayjs(from), dayjs(to)] : null; setReceiptDates(range); receiptFilterForm.setFieldValue("receiptDates", range); setReceiptQuery((current) => ({ ...current, dateFrom: from, dateTo: to, page: 1 })); }} /> },
+          warehouse: { label: "Kho nhận", active: Boolean(receiptQuery.warehouseId), render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Kho nhận" showSearch allowClear optionFilterProp="label" placeholder="Chọn kho nhận" value={receiptQuery.warehouseId} options={warehouseOptions} style={{ width: 240 }} onChange={(value) => { receiptFilterForm.setFieldValue("warehouseId", value); setReceiptQuery((current) => ({ ...current, warehouseId: value, page: 1 })); close(); }} /></div> },
+          status: { label: "Trạng thái", active: receiptStatus !== "ALL", render: (close) => <div className="common-table-filter-fields"><Select size="small" aria-label="Trạng thái" value={receiptStatus} options={RECEIPT_STATUS_FILTERS} style={{ width: 180 }} onChange={(value) => { setReceiptStatus(value); setReceiptQuery((current) => ({ ...current, status: value === "ALL" ? undefined : value, page: 1 })); close(); }} /></div> },
+        }}
         className="data-grid"
         rowKey="id"
         size="small"
@@ -470,8 +537,55 @@ export default function InventoryReceiptsPage() {
           showTotal: (total) => `${total} phiếu nhập`,
           onChange: (page, limit) => setReceiptQuery((current) => ({ ...current, page, limit })),
         }}
-      />
+      />}
 
+      {mobile && <MobileListToolbar openTool={activeTool} onToolChange={(tool) => { setActiveTool(tool); if (tool === "filter") receiptFilterForm.setFieldsValue({ warehouseId: receiptQuery.warehouseId, productId: receiptQuery.productId, receiptDates }); }}
+        tools={[
+          { key: "search", label: "Tìm phiếu nhập", icon: <SearchOutlined />, active: Boolean(receiptQuery.keyword), content: <Input.Search size="small" aria-label="Tìm phiếu nhập" allowClear placeholder="Số phiếu, đơn mua, nhà cung cấp" value={searchDraft} onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) setReceiptQuery((current) => ({ ...current, keyword: undefined, page: 1 })); }} onSearch={(value) => { setReceiptQuery((current) => ({ ...current, keyword: value.trim() || undefined, page: 1 })); setActiveTool(null); }} /> },
+          { key: "filter", label: "Lọc phiếu nhập", icon: <FilterOutlined />, active: Boolean(activeReceiptFilterCount || receiptStatus !== "ALL"), content: <Space direction="vertical" style={{ width: "100%" }}><Select size="small" aria-label="Trạng thái phiếu nhập" value={receiptStatus} options={RECEIPT_STATUS_FILTERS} style={{ width: "100%" }} onChange={(value) => { setReceiptStatus(value); setReceiptQuery((current) => ({ ...current, status: value === "ALL" ? undefined : value, page: 1 })); }} />{receiptFilterPanel}</Space> },
+        ]}
+        actions={<RefreshButton loading={receipts.isFetching} onClick={() => receipts.refetch()} />}
+        summary={mobileListSummary(receipts, receipts.data?.total ?? 0, Boolean(receiptQuery.keyword || activeReceiptFilterCount || receiptStatus !== "ALL"))}
+        pagination={(receipts.data?.total ?? 0) > receiptQuery.limit ? <Pagination size="small" simple current={receiptQuery.page} pageSize={receiptQuery.limit} total={receipts.data?.total ?? 0} disabled={receipts.isFetching} onChange={(page) => setReceiptQuery((current) => ({ ...current, page }))} /> : null} />}
+
+      <Modal
+        open={Boolean(termConfirm)}
+        width={460}
+        title={termConfirm ? `Xác nhận nhập kho ${termConfirm.receiptNo}` : ""}
+        okText="Nhập kho"
+        cancelText="Đóng"
+        confirmLoading={confirmReceipt.isPending}
+        onCancel={() => setTermConfirm(null)}
+        onOk={async () => {
+          if (!termConfirm) return;
+          try {
+            await confirmReceipt.mutateAsync({ id: termConfirm.id, issueMode });
+            setTermConfirm(null);
+          } catch {
+            // Lỗi đã được báo ở hook.
+          }
+        }}
+      >
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <Typography.Text type="secondary">
+            Hàng TERM vào tồn với {formatQty(termConfirm?.totalActualQty)} lít. Chọn trạng thái tồn:
+          </Typography.Text>
+          <Radio.Group value={issueMode} onChange={(event) => setIssueMode(event.target.value)}>
+            <Space direction="vertical" size={8}>
+              <Radio value="SELL_AND_ISSUE">
+                <Typography.Text strong>Được bán + được xuất</Typography.Text>
+                <div className="data-grid-sub">Hàng đã về bồn, kho xuất được ngay.</div>
+              </Radio>
+              <Radio value="SELL_ONLY">
+                <Typography.Text strong>Được bán, chưa được xuất</Typography.Text>
+                <div className="data-grid-sub">
+                  Sale bán được, kế toán xuất hóa đơn được, kho chưa xuất. Bấm "Mở xuất" khi hàng về thật.
+                </div>
+              </Radio>
+            </Space>
+          </Radio.Group>
+        </Space>
+      </Modal>
       <ReceiptDetailModal
         receiptId={selectedReceiptId}
         onClose={() => setSelectedReceiptId(undefined)}

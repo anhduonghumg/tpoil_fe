@@ -338,6 +338,8 @@ export type SalesOrderCheckResult = {
   orderValue: string;
 };
 /** Một dòng hàng của đơn đang chờ duyệt. */
+export type SalesOversellStatus = "REQUESTED" | "APPROVED" | "REJECTED";
+
 export type ApprovalOrderLine = {
   id: string;
   lineNo: number;
@@ -392,6 +394,8 @@ export type ApprovalOrderLine = {
     owedQty?: string;
   } | null;
   /** Nguồn hàng đang giữ của đơn khác mà người duyệt đã chọn cho dòng này (chưa thực hiện). */
+  /** Dòng đơn chờ duyệt làm vượt hạn mức bán của mặt hàng (lúc khan hàng). */
+  quotaExceeded?: import("./salesQuota").SalesQuotaExceeded | null;
   holdPlans?: Array<{
     id: string;
     reallocationNo: string;
@@ -425,6 +429,17 @@ export type SalesApprovalRequest = {
     status: SalesOrderStatus;
     orderDate: string;
     approvalCycle: number;
+    createdById?: string | null;
+    submittedById?: string | null;
+    /** Xin bán vượt: Sale gửi, quản lý Sale cho phép thì Sale mới chọn mượn hàng khách gửi. */
+    oversellStatus?: SalesOversellStatus | null;
+    oversellRequestedBy?: string | null;
+    oversellRequestNote?: string | null;
+    oversellDecisionNote?: string | null;
+    /** Xin vượt hạn mức bán (lúc khan hàng). */
+    quotaOverrideStatus?: SalesOversellStatus | null;
+    quotaOverrideRequestNote?: string | null;
+    quotaOverrideDecisionNote?: string | null;
     customer: { id: string; code?: string | null; name: string };
     /** Dòng hàng để người duyệt thấy đủ giá, chiết khấu, thành tiền ngay trên hàng đợi. */
     lines: ApprovalOrderLine[];
@@ -815,7 +830,9 @@ export type SalesInvoiceStatus =
   | "PENDING_ISSUE"
   | "ISSUED"
   | "ISSUE_FAILED"
-  | "CANCELLED";
+  | "CANCELLED"
+  /** Đã phát hành nhưng đã có hóa đơn thay thế phát hành thay chỗ. */
+  | "REPLACED";
 
 export type SalesInvoiceDocumentType = "ORIGINAL" | "ADJUSTMENT" | "REPLACEMENT";
 
@@ -881,8 +898,18 @@ export type SalesInvoice = {
     misaInvoiceNo?: string | null;
     invoiceDate: string;
     grandTotal: string;
+    documentType?: SalesInvoiceDocumentType;
+    status?: SalesInvoiceStatus;
   } | null;
   salesOrderAdjustment?: { id: string; adjustmentNo: string; reason: string } | null;
+  replacedAt?: string | null;
+  correctionReason?: string | null;
+  /** Mã lý do điều chỉnh / thay thế theo quy định CQT (gửi MISA AdjustReplaceReasonCode). */
+  adjustReplaceReasonCode?: number | null;
+  agreementNo?: string | null;
+  agreementDate?: string | null;
+  /** Có khi hóa đơn đang hiệu lực: dữ liệu cho menu "Xử lý hóa đơn". */
+  correction?: InvoiceCorrectionOptions | null;
   status: SalesInvoiceStatus;
   buyerName: string;
   buyerTaxCode?: string | null;
@@ -941,8 +968,53 @@ export type SalesInvoice = {
     adjustmentDirection?: SalesInvoiceAdjustmentDirection | null;
     status: SalesInvoiceStatus;
     grandTotal?: string;
+    invoiceDate?: string;
   }>;
 };
+
+export type InvoiceCorrectionBasisLine = {
+  salesOrderLineId: string;
+  lineNo: number;
+  productCode: string | null;
+  description: string;
+  uom: string;
+  /** Lượng đang xuất hóa đơn (gốc ± điều chỉnh lượng đã phát hành). */
+  invoicedQty: string;
+  /** Đơn giá bán theo đơn, chưa gồm cước, trước chiết khấu. */
+  unitPrice: string;
+  transportFeeUnitPrice: string;
+  discountUnit: string;
+};
+
+export type InvoiceCorrectionOptions = {
+  blockedReason: string | null;
+  pendingRequest: { id: string; adjustmentNo: string; reason: string } | null;
+  canAdjust: boolean;
+  canReplace: boolean;
+  canChangeAmounts: boolean;
+  adjustReason: string | null;
+  replaceReason: string | null;
+  lines: InvoiceCorrectionBasisLine[];
+};
+
+export type CreateInvoiceCorrectionInput = {
+  invoiceId: string;
+  mode: "ADJUSTMENT" | "REPLACEMENT";
+  reason: string;
+  reasonCode?: number;
+  agreementNo?: string;
+  agreementDate?: string;
+  buyerName?: string;
+  buyerTaxCode?: string;
+  buyerAddress?: string;
+  buyerEmail?: string;
+  lines?: Array<{ salesOrderLineId: string; qty: number; unitPrice: number }>;
+  descriptions?: Array<{ lineNo: number; description: string }>;
+};
+
+export type InvoiceCorrectionResult =
+  | { kind: "INVOICE_DRAFT"; invoice: SalesInvoice; adjustment: null }
+  | { kind: "ADJUSTMENT_REQUEST"; invoice: null; adjustment: { id: string; adjustmentNo: string } };
 
 export type UnissuedInvoiceLine = {
   productCode: string | null;
@@ -2000,3 +2072,90 @@ export type ReceivableInterestReport = {
 
 export type InvoiceBatchItemState = { index: number; sourceNo: string; customerCode: string; status: "PENDING" | "RUNNING" | "DONE" | "FAILED" | "CANCELLED"; invoiceId?: string; invoiceNo?: string; attempts: number; error?: string };
 export type InvoiceBatchRun = { id: string; status: "PENDING" | "PROCESSING" | "SUCCESS" | "FAILED"; generation: number; stopRequested: boolean; counts: { total: number; done: number; failed: number; pending: number; running: number; cancelled: number }; queuedAt: string; startedAt?: string; finishedAt?: string; error?: string; items?: InvoiceBatchItemState[] };
+
+// ===== Bảng kê giao nhận kiêm đối chiếu hàng gửi =====
+
+export type ConsignmentStatementSummaryRow = {
+  productName: string;
+  openingQty: number;
+  purchasedQty: number;
+  deliveredQty: number;
+  closingQty: number;
+};
+
+export type ConsignmentStatementDeliveryRow = {
+  date: string;
+  vehiclePlate: string;
+  driverName: string;
+  warehouseName: string;
+  productName: string;
+  qty: number;
+};
+
+/** Bảng kê tháng của một khách: tổng các cột phần I, số chuyến và số liệu chi tiết để xem trước. */
+export type ConsignmentStatementRow = {
+  customer: { id: string; code: string; name: string };
+  openingQty: number;
+  purchasedQty: number;
+  deliveredQty: number;
+  closingQty: number;
+  deliveryCount: number;
+  summary: ConsignmentStatementSummaryRow[];
+  deliveries: ConsignmentStatementDeliveryRow[];
+};
+
+export type ConsignmentStatementList = { month: string; rows: ConsignmentStatementRow[] };
+
+// ===== Bảng kê hóa đơn bán ra =====
+
+export type SalesInvoiceRegisterStatus = "ISSUED" | "CANCELLED" | "ALL";
+
+export type SalesInvoiceRegisterQuery = {
+  dateFrom: string;
+  dateTo: string;
+  customerPartyId?: string;
+  productId?: string;
+  status?: SalesInvoiceRegisterStatus;
+  taxRateName?: string;
+  keyword?: string;
+};
+
+/** Một dòng hàng của hóa đơn; số tiền đã mang dấu (hóa đơn điều chỉnh giảm là số âm). */
+export type SalesInvoiceRegisterRow = {
+  id: string;
+  invoiceId: string;
+  /** INVOICE = dòng của hóa đơn; REPLACED_REVERSAL = ghi giảm hóa đơn bị thay thế, ở ngày HĐ thay thế. */
+  rowKind: "INVOICE" | "REPLACED_REVERSAL";
+  /** "Điều chỉnh cho HĐ…", "Thay thế cho HĐ…", "Bị thay thế bởi HĐ…". */
+  related: string | null;
+  lineNo: number;
+  templateNo: string | null;
+  serial: string | null;
+  invoiceNo: string;
+  invoiceDate: string;
+  documentType: "ORIGINAL" | "ADJUSTMENT" | "REPLACEMENT";
+  adjustmentDirection: "INCREASE" | "DECREASE" | null;
+  status: string;
+  customer: { id: string; code: string };
+  buyerName: string;
+  buyerTaxCode: string | null;
+  salesOrderId: string;
+  orderNo: string;
+  productCode: string;
+  description: string;
+  uom: string;
+  qty: number;
+  countsQty: boolean;
+  unitPrice: number;
+  taxLabel: string;
+  netAmount: number;
+  taxAmount: number;
+  lineTotal: number;
+};
+
+export type SalesInvoiceRegisterResult = {
+  rows: SalesInvoiceRegisterRow[];
+  truncated: boolean;
+  totals: { invoiceCount: number; cancelledCount: number; qty: number; netAmount: number; taxAmount: number; lineTotal: number };
+  byTaxRate: Array<{ taxLabel: string; netAmount: number; taxAmount: number; lineTotal: number }>;
+};

@@ -1,5 +1,8 @@
 export type GoodsReceiptStatus = "DRAFT" | "CONFIRMED" | "VOID";
 
+/** Trạng thái nhập tồn khi kho duyệt phiếu TERM. */
+export type GoodsReceiptIssueMode = "SELL_AND_ISSUE" | "SELL_ONLY";
+
 export type InventoryReceiptLine = {
   id: string;
   lineNo: number;
@@ -24,7 +27,10 @@ export type InventoryReceipt = {
   totalV15Qty: string;
   warehouse: { id: string; code: string; name: string };
   supplier: { id: string; code?: string | null; name: string };
-  purchaseOrder?: { id: string; orderNo: string; orderType: string } | null;
+  purchaseOrder?: { id: string; orderNo: string; orderType: string; bizType?: string | null } | null;
+  /** Kho duyệt "được bán, chưa được xuất": hàng nằm ở Chờ mở xuất tới khi quản lý kho bấm Mở xuất. */
+  issueHeld?: boolean;
+  issueReleasedAt?: string | null;
   posting?: { id: string; postingNo: string; status: string; postedAt: string } | null;
   commercialLotWithdrawalLine?: {
     withdrawal: { id: string; withdrawalNo: string; withdrawalDate: string };

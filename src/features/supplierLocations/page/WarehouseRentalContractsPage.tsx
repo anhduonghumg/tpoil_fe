@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from "react";
 import {
+  Alert,
   Button,
   Divider,
   Dropdown,
+  Empty,
   Input,
   Modal,
+  Pagination,
   Select,
+  Skeleton,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -16,8 +19,10 @@ import {
   DeleteOutlined,
   EditOutlined,
   FilePdfOutlined,
+  FilterOutlined,
   MoreOutlined,
   PlusOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import type { ColumnsType } from "antd/es/table";
@@ -28,6 +33,9 @@ import { useContractTypeOptions } from "../../../shared/hook/seContractTypeOptio
 import { useSupplierLocationList } from "../hooks";
 import { WarehouseRentalContractModal } from "../ui/WarehouseRentalContractModal";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
+import { CommonTable, DateColumnFilter } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
 import { toAbsUrl } from "../../../shared/lib/url";
 import type { WarehouseRentalContract } from "../types";
@@ -63,6 +71,12 @@ function displayState(contract: ContractListItem) {
 }
 
 export const WarehouseRentalContractsPage: React.FC = () => {
+  const mobile = useIsMobile();
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [startFrom, setStartFrom] = useState<string>();
+  const [startTo, setStartTo] = useState<string>();
   const { data: contractTypes } = useContractTypeOptions(true);
   const warehouseRentalType = (contractTypes as any)?.data?.find(
     (item: any) => item.code === "WAREHOUSE_RENTAL",
@@ -78,7 +92,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
 
   const deleteMutation = useDeleteContract();
   const contractsQuery = useContractList(
-    { contractTypeId: warehouseRentalType?.id, keyword, status, page: 1, pageSize: 100 },
+    { contractTypeId: warehouseRentalType?.id, keyword, status, startFrom, startTo, page, pageSize },
     !!warehouseRentalType?.id,
   );
   const warehousesQuery = useSupplierLocationList({ page: 1, pageSize: 100 });
@@ -256,6 +270,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
   ];
 
   const filterTags: ActiveFilterTag[] = [
+    ...(startFrom || startTo ? [{ key: "start", label: `Ngày bắt đầu: ${startFrom ? dayjs(startFrom).format("DD/MM/YYYY") : "…"} – ${startTo ? dayjs(startTo).format("DD/MM/YYYY") : "…"}`, onClear: () => { setStartFrom(undefined); setStartTo(undefined); setPage(1); } }] : []),
     ...(status
       ? [
           {
@@ -264,6 +279,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
             onClear: () => {
               setStatus(undefined);
               setStatusDraft(undefined);
+              setPage(1);
             },
           },
         ]
@@ -276,6 +292,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
             onClear: () => {
               setKeyword(undefined);
               setKeywordDraft("");
+              setPage(1);
             },
           },
         ]
@@ -303,6 +320,8 @@ export const WarehouseRentalContractsPage: React.FC = () => {
             setStatusDraft(undefined);
             setStatus(undefined);
             setFilterOpen(false);
+            setActiveTool(null);
+            setPage(1);
           }}
         >
           Xóa lọc
@@ -313,6 +332,8 @@ export const WarehouseRentalContractsPage: React.FC = () => {
           onClick={() => {
             setStatus(statusDraft);
             setFilterOpen(false);
+            setActiveTool(null);
+            setPage(1);
           }}
         >
           Áp dụng
@@ -323,7 +344,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
 
   return (
     <div className="warehouse-page">
-      <div className="warehouse-toolbar">
+      {!mobile && <div className="warehouse-toolbar">
         <Typography.Title level={4} style={{ margin: 0 }}>
           Hợp đồng thuê kho
         </Typography.Title>
@@ -335,7 +356,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
             value={keywordDraft}
             placeholder="Tìm mã hoặc tên hợp đồng"
             onChange={(event) => setKeywordDraft(event.target.value)}
-            onSearch={(value) => setKeyword(value.trim() || undefined)}
+            onSearch={(value) => { setKeyword(value.trim() || undefined); setPage(1); }}
             loading={contractsQuery.isFetching}
             style={{ width: 280 }}
           />
@@ -358,11 +379,23 @@ export const WarehouseRentalContractsPage: React.FC = () => {
             Thêm hợp đồng
           </Button>
         </Space>
-      </div>
+      </div>}
 
-      <FilterTags items={filterTags} />
+      {mobile ? <MobileActiveFilters items={filterTags} /> : <FilterTags items={filterTags} />}
+      {contractsQuery.isError && <Alert type="error" showIcon message="Không tải được hợp đồng thuê kho." />}
 
-      <Table<ContractListItem>
+      {mobile ? !contractsQuery.data && (contractsQuery.isPending || !warehouseRentalType) ? <Skeleton active paragraph={{ rows: 4 }} /> : contractsQuery.data ? (contractsQuery.data.items as ContractListItem[]).length ? <MobileList>{(contractsQuery.data.items as ContractListItem[]).map((row) => {
+        const state = displayState(row);
+        const file = row.attachments?.find((item) => item.fileUrl || item.externalUrl);
+        const url = toAbsUrl(file?.fileUrl || file?.externalUrl);
+        return <MobileListItem key={row.id} title={row.code} status={<Tag color={state.color}>{state.label}</Tag>}
+          description={<><span>{row.name || "Chưa đặt tên"} · {row.customerName || "Chưa có bên cho thuê"}</span><span>{(row.warehouses ?? []).map((warehouse) => warehouse.name).join(", ") || "Chưa gắn kho"}</span></>}
+          moreLabel={`Thao tác hợp đồng ${row.code}`} detailsTitle={row.code} details={<Space direction="vertical"><Button size="small" disabled={!row.warehouses?.[0]} onClick={() => setEditingContract(row)}>Sửa / thay PDF</Button>{url && <Button size="small" onClick={() => window.open(url, "_blank", "noopener,noreferrer")}>Xem PDF</Button>}<Button size="small" danger onClick={() => confirmDelete(row)}>Xóa hợp đồng</Button></Space>}>
+          <MobileListValues items={[{ label: "Hiệu lực", value: `${dayjs(row.startDate).format("DD/MM/YYYY")} – ${dayjs(row.endDate).format("DD/MM/YYYY")}` }]} />
+        </MobileListItem>;
+      })}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có hợp đồng thuê kho" /> : null : <CommonTable<ContractListItem>
+        tableKey="operations:warehouse-rental-contracts"
+        columnTools={{ period: { label: "Ngày bắt đầu", active: Boolean(startFrom || startTo), render: (close) => <DateColumnFilter from={startFrom} to={startTo} close={close} onApply={(from, to) => { setStartFrom(from); setStartTo(to); setPage(1); }} /> } }}
         className="data-grid"
         size="small"
         bordered
@@ -374,8 +407,15 @@ export const WarehouseRentalContractsPage: React.FC = () => {
         }
         columns={columns}
         dataSource={(contractsQuery.data?.items ?? []) as ContractListItem[]}
-        pagination={false}
-      />
+        pagination={{ current: page, pageSize, total: contractsQuery.data?.total ?? 0, showSizeChanger: true, onChange: (next, size) => { setPage(next); setPageSize(size); } }}
+      />}
+
+      {mobile && <MobileListToolbar openTool={activeTool} onToolChange={(tool) => { setActiveTool(tool); if (tool === "filter") setStatusDraft(status); }} tools={[
+        { key: "search", label: "Tìm hợp đồng", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm hợp đồng" allowClear value={keywordDraft} placeholder="Mã hoặc tên hợp đồng" onChange={(event) => { setKeywordDraft(event.target.value); if (!event.target.value) { setKeyword(undefined); setPage(1); } }} onSearch={(value) => { setKeyword(value.trim() || undefined); setPage(1); setActiveTool(null); }} /> },
+        { key: "filter", label: "Lọc hợp đồng", icon: <FilterOutlined />, active: Boolean(status || startFrom || startTo), content: <Space direction="vertical" style={{ width: "100%" }}>{filterPanel}<Typography.Text>Ngày bắt đầu</Typography.Text><DateColumnFilter from={startFrom} to={startTo} close={() => setActiveTool(null)} onApply={(from, to) => { setStartFrom(from); setStartTo(to); setPage(1); }} /></Space> },
+      ]} actions={<><RefreshButton loading={contractsQuery.isFetching} onClick={() => contractsQuery.refetch()} /><Button size="small" type="text" aria-label="Thêm hợp đồng" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)} /></>}
+        summary={mobileListSummary(contractsQuery, contractsQuery.data?.total ?? 0, Boolean(keyword || status || startFrom || startTo))}
+        pagination={(contractsQuery.data?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={contractsQuery.data?.total ?? 0} disabled={contractsQuery.isFetching} onChange={setPage} /> : null} />}
 
       <WarehouseRentalContractModal
         open={createOpen}

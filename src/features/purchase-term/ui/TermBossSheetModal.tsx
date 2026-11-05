@@ -83,13 +83,24 @@ const numberProps = {
 const toNumber = (value?: number | null) => (value === undefined || value === null ? undefined : Number(value));
 const toDate = (value?: Dayjs) => (value ? value.format("YYYY-MM-DD") : undefined);
 
-/** Phí giám định + bảo hiểm của bảng tạm tính, dùng làm mặc định cho Bảng sếp. */
 /** Tiền bảo hiểm + giám định vận hành đã đăng ký trên các chuyến tàu; null nếu chưa đăng ký gì. */
-function charterInspectionInsuranceOf(data: TermPurchaseOrderDetail) {
+export function charterInspectionInsuranceOf(data: TermPurchaseOrderDetail) {
   const charter = data.charter;
   if (!charter || (!charter.insuranceCount && !charter.inspectionCount)) return null;
   return charter.insuranceVnd + charter.inspectionVnd;
 }
+
+/**
+ * Phí giám định + bảo hiểm cho Bảng sếp, tự động: vận hành đã đăng ký thì lấy số vận hành, chưa thì
+ * theo bảng tạm tính. Bảng đã lưu có số nhập tay (khác 0) thì giữ số đó.
+ */
+export function autoInspectionInsurance(data: TermPurchaseOrderDetail, savedValue?: unknown) {
+  const saved = Number(savedValue ?? 0) || 0;
+  if (saved) return saved;
+  return charterInspectionInsuranceOf(data) ?? estimateInspectionInsuranceOf(data) ?? 0;
+}
+
+/** Phí giám định + bảo hiểm của bảng tạm tính, dùng khi vận hành chưa đăng ký. */
 
 function estimateInspectionInsuranceOf(data: TermPurchaseOrderDetail) {
   const estimate = findStage(data, "ESTIMATE");
@@ -105,13 +116,21 @@ function emptyPriceDays(): PriceDayForm[] {
   return Array.from({ length: PLATTS_DAYS }).map(() => ({}));
 }
 
+/** Ngày mốc Platts của bảng sếp = ngày bill sớm nhất trên các phiếu giao nhận đã xác nhận. */
+export function receiptBillDateOf(data: TermPurchaseOrderDetail) {
+  return (
+    (data.receipts || [])
+      .filter((item) => item.status === "CONFIRMED" && item.billDate)
+      .map((item) => String(item.billDate).slice(0, 10))
+      .sort()[0] ?? null
+  );
+}
+
 function buildInitialValues(data: TermPurchaseOrderDetail, stage?: TermPricingStage | null): FormValues {
   const saved = stage?.inputSnapshot;
-  const billDates = (data.receipts || [])
-    .filter((item) => item.status === "CONFIRMED" && item.billDate)
-    .map((item) => item.billDate!)
-    .sort();
-  const billDate = saved?.billDate ? dayjs(saved.billDate) : billDates[0] ? dayjs(billDates[0]) : dayjs();
+  // Có phiếu giao nhận thì luôn theo ngày bill của phiếu (sửa ngày ở phiếu giao nhận).
+  const receiptBill = receiptBillDateOf(data);
+  const billDate = receiptBill ? dayjs(receiptBill) : saved?.billDate ? dayjs(saved.billDate) : dayjs();
 
   if (stage) {
     const days = (saved?.priceDays ?? stage.priceDays ?? []).map((day) => ({
@@ -126,10 +145,11 @@ function buildInitialValues(data: TermPurchaseOrderDetail, stage?: TermPricingSt
       fxRateDate: saved?.fxRateDate ? dayjs(saved.fxRateDate) : stage.fxRateDate ? dayjs(stage.fxRateDate) : billDate,
       fxRate: toNumber(saved?.fxRate ?? stage.fxRate),
       envFeeVnd: toNumber(saved?.envFeeVnd),
-      inspectionInsuranceVnd: toNumber(saved?.inspectionInsuranceVnd),
+      inspectionInsuranceVnd: autoInspectionInsurance(data, saved?.inspectionInsuranceVnd),
       fundVndPerLiter: saved?.fundVndPerLiter == null ? undefined : Math.abs(Number(saved.fundVndPerLiter)),
       fundMode: Number(saved?.fundVndPerLiter ?? 0) < 0 ? "CHI" : "TRICH",
-      marginFeeVndPerLiter: toNumber(saved?.marginFeeVndPerLiter),
+      // Chi phí khác (đ/L): mặc định theo bảng giá đang dùng.
+      marginFeeVndPerLiter: toNumber(saved?.marginFeeVndPerLiter ?? stage.extraCostVndPerLiter),
       vatRate: toNumber(saved?.vatRate),
       transportFeeVndPerLiter: toNumber(saved?.transportFeeVndPerLiter),
       storageFeeVndPerLiter: toNumber(saved?.storageFeeVndPerLiter),
@@ -154,7 +174,7 @@ function buildInitialValues(data: TermPurchaseOrderDetail, stage?: TermPricingSt
     fxRate: toNumber(official?.fxRate),
     retailPriceDate: billDate,
     fundMode: "TRICH",
-    inspectionInsuranceVnd: charterInspectionInsuranceOf(data) ?? estimateInspectionInsuranceOf(data) ?? undefined,
+    inspectionInsuranceVnd: autoInspectionInsurance(data),
   };
 }
 
@@ -232,7 +252,7 @@ function LabelWithInput({ text, name, suffix }: { text: string; name: keyof Form
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
-function printBossSheet(title: string, rows: ReturnType<typeof buildBossSheetRows>) {
+export function printBossSheet(title: string, rows: ReturnType<typeof buildBossSheetRows>) {
   const cell = (value?: number | null) => (value === null || value === undefined ? "" : fmt(value, 3));
   const body = rows
     .map(
@@ -269,6 +289,7 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
   const missingBill = qty.barrels <= 0 || qty.billQty <= 0;
   const productName = data.lines?.[0]?.productName || data.productSummary || "Sản phẩm";
   const billDate = Form.useWatch("billDate", form) as Dayjs | undefined;
+  const receiptBill = receiptBillDateOf(data);
   const estimateInspectionInsurance = useMemo(() => estimateInspectionInsuranceOf(data), [data]);
   const charterInspectionInsurance = useMemo(() => charterInspectionInsuranceOf(data), [data]);
 
@@ -336,7 +357,12 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
         return;
       }
       form.setFieldsValue({ priceDays: [...items, ...emptyPriceDays()].slice(0, Math.max(PLATTS_DAYS, items.length)) });
-      if (!silent) message.success(`Đã lấy ${items.length} ngày giá Platts quanh ngày bill.`);
+      const after = items.filter((item) => item.quoteDate!.isAfter(baseDate, "day")).length;
+      if (after < PLATTS_DAYS_AFTER) {
+        message.warning(`Mới có ${after}/${PLATTS_DAYS_AFTER} ngày giá Platts sau ngày bill ${baseDate.format("DD/MM/YYYY")}. Bấm lấy lại khi đủ giá.`);
+      } else if (!silent) {
+        message.success(`Đã lấy ${items.length} ngày giá Platts T±5 quanh ngày bill ${baseDate.format("DD/MM/YYYY")}.`);
+      }
     } catch (error) {
       console.error(error);
       if (!silent) message.error("Lấy giá Platts thất bại.");
@@ -378,6 +404,14 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
     if (!initialStage) {
       void fetchPlatts(true);
       void fetchRetailPrice(undefined, true);
+    } else {
+      // Ngày bill trên phiếu giao nhận đã đổi so với bảng đã lưu: lấy lại Platts T±5 theo ngày mới.
+      const savedBill = initialStage.inputSnapshot?.billDate ? String(initialStage.inputSnapshot.billDate).slice(0, 10) : null;
+      const receiptBillDate = receiptBillDateOf(data);
+      if (receiptBillDate && savedBill !== receiptBillDate) {
+        message.info(`Ngày bill phiếu giao nhận đã đổi sang ${dayjs(receiptBillDate).format("DD/MM/YYYY")}: đã lấy lại giá Platts T±5.`);
+        void fetchPlatts(true);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialStage, data.id]);
@@ -419,7 +453,8 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
       width="min(1080px, calc(100vw - 32px))"
       onCancel={onCancel}
       destroyOnHidden
-      styles={{ body: { paddingTop: 8, maxHeight: "calc(100vh - 170px)", overflow: "auto" } }}
+      centered
+      styles={{ body: { paddingTop: 8, maxHeight: "calc(100vh - 220px)", overflowY: "auto", overflowX: "hidden" } }}
       footer={[
         <Button key="print" icon={<PrinterOutlined />} onClick={() => printBossSheet(title, buildBossSheetRows(qty, inputs, result))}>
           In
@@ -436,13 +471,16 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8, alignItems: "center" }}>
           <Tag color="blue">{data.orderNo}</Tag>
           <Tag>{data.supplierName || "--"}</Tag>
-          <span>Ngày bill</span>
+          <span>Ngày bill (mốc Platts)</span>
           <Form.Item name="billDate" noStyle>
-            <DatePicker format="DD/MM/YYYY" style={{ width: 140 }} />
+            <DatePicker format="DD/MM/YYYY" style={{ width: 140 }} disabled={!!receiptBill} />
           </Form.Item>
           <Button loading={fetchingPlatts} onClick={() => void fetchPlatts()}>
-            Lấy 11 ngày Platts
+            Lấy Platts T±5
           </Button>
+          <span style={{ fontSize: 12, color: "#64748b" }}>
+            {receiptBill ? "Theo ngày bill phiếu giao nhận (sửa ngày ở phiếu giao nhận) · " : ""}5 ngày có giá trước, ngày bill, 5 ngày sau
+          </span>
         </div>
 
         {missingBill ? (
@@ -490,7 +528,7 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
                 }
                 value={
                   <Form.Item name={["priceDays", index, "priceUsdPerBbl"]} noStyle>
-                    <InputNumber {...numberProps} min={0} />
+                    <InputNumber {...numberProps} min={0} precision={3} />
                   </Form.Item>
                 }
                 unit="USD/thùng"
@@ -636,7 +674,7 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
             />
             <Row
               stt={31}
-              label={<LabelWithInput text="Phí LN biên" name="marginFeeVndPerLiter" suffix="đ/L" />}
+              label={<LabelWithInput text="Chi phí khác" name="marginFeeVndPerLiter" suffix="đ/L" />}
               value={moneyCell(result.marginFeeVnd)}
               unit="VNĐ"
             />

@@ -23,7 +23,7 @@ import {
 import dayjs, { Dayjs } from "dayjs";
 import type { CustomerAddress } from "../types";
 import { useCustomerAddresses } from "../hooks";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 type EditableRow = CustomerAddress & { isNew?: boolean };
 
@@ -141,8 +141,7 @@ export default function CustomerAddressesModal({
       form.resetFields();
     } catch (e: any) {
       if (e?.errorFields) return;
-      const msg = e?.response?.data?.message || e?.message || "Lưu thất bại";
-      notify.error(msg);
+      notifyApiError(e, "Lưu thất bại");
     }
   };
 

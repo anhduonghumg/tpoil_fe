@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Empty, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { DownloadOutlined, MoreOutlined, PlusOutlined } from "@ant-design/icons";
+import { DownloadOutlined, FilterOutlined, MoreOutlined, PlusOutlined, SearchOutlined, SyncOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
+import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { useIsMobile } from "../../../shared/ui/mobile";
 import { Link, useSearchParams } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { useBankAccountsOptions, useBankTransactions, useIgnoreBankTransactions, useRecognizeBankTransactions, useRestoreBankTransaction } from "../../banking/hooks";
@@ -184,6 +187,10 @@ const isPending = (row: BankTransactionItem) => !["ALLOCATED", "PARTIALLY_ALLOCA
  * phân bổ theo từng khoản vẫn còn trong menu "⋯" cho trường hợp đặc biệt.
  */
 export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean }) {
+  const mobile = useIsMobile();
+  const [mobilePage, setMobilePage] = useState(1);
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<QueueTab>("ready");
   const [bankAccountId, setBankAccountId] = useState<string>();
@@ -251,6 +258,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
 
   const switchTab = (next: QueueTab) => {
     setTab(next);
+    setMobilePage(1);
     setSelectedKeys([]);
   };
 
@@ -508,11 +516,11 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
       <PageHeader
         title="Thu tiền & đối soát"
         subtitle="Hệ thống nhận ra khách từ sao kê; kế toán xác nhận rồi ghi nhận — công nợ trừ theo lũy kế, khoản đến hạn sớm nhất trước."
-        actions={
+        actions={!mobile ?
           <>
             <Button size="small" icon={<PlusOutlined />} onClick={() => setManualOpen(true)}>Ghi nhận thủ công</Button>
             <Button size="small" type="primary" icon={<DownloadOutlined />} onClick={() => setImportOpen(true)}>Import sao kê</Button>
-          </>
+          </> : undefined
         }
       />
       <BankingKpis
@@ -524,7 +532,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
           { key: "done", label: "Đã xử lý", value: groups.done.length, hint: "Trong danh sách đang tải", onClick: () => switchTab("done") },
         ]}
       />
-      <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
+      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
         <div className="table-filter-toolbar-left">
           <Input.Search size="small" allowClear placeholder="Nội dung, người chuyển, mã giao dịch" onSearch={setKeyword} onChange={(event) => { if (!event.target.value) setKeyword(""); }} className="page-shell-search" />
           <Select size="small" allowClear placeholder="Tất cả tài khoản nhận" value={bankAccountId} onChange={setBankAccountId} style={{ width: 230 }} options={(accountsQuery.data || []).map((item: any) => ({ value: item.id, label: `${item.bankCode} · ${item.accountNo} ${item.accountName ? `— ${item.accountName}` : ""}` }))} />
@@ -533,7 +541,12 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
           {recognitionQuery.isFetching ? <span className="banking-hint">Đang nhận diện…</span> : null}
           <RefreshButton loading={txQuery.isFetching} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} />
         </div>
-      </div>
+      </div>}
+      {mobile && <MobileActiveFilters items={[
+        keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setMobilePage(1); } } : null,
+        bankAccountId ? { key: "account", label: `Tài khoản: ${(accountsQuery.data || []).find((item: any) => item.id === bankAccountId)?.accountNo ?? bankAccountId}`, onClear: () => { setBankAccountId(undefined); setMobilePage(1); } } : null,
+      ]} />}
+      {txQuery.isError && <Alert type="error" showIcon message="Không tải được giao dịch thu" />}
 
       {tab === "internal" && undeclared.length ? (
         <Alert
@@ -574,7 +587,25 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
         </div>
       ) : null}
 
-      <Table
+      {mobile ? <>
+        {txQuery.data && (visible.length ? <MobileList>{visible.slice((mobilePage - 1) * 30, mobilePage * 30).map((row) => <MobileListItem key={row.id}
+          title={row.counterpartyName || row.description || "Chưa rõ người chuyển"}
+          status={tab === "done" ? <Tag color={(receiptStatusLabel[row.reconciliationStatus || "PENDING"] || receiptStatusLabel.PENDING).color}>{(receiptStatusLabel[row.reconciliationStatus || "PENDING"] || receiptStatusLabel.PENDING).label}</Tag> : undefined}
+          description={<><span>{dayjs(row.txnDate).format("DD/MM/YYYY HH:mm")} · {row.bankAccount ? `${row.bankAccount.bankCode} · ${row.bankAccount.accountNo}` : "—"}</span><span>{row.description || "—"}</span></>}
+          moreLabel={`Thao tác giao dịch ${row.id}`} detailsTitle="Giao dịch" details={<Space direction="vertical" style={{ width: "100%" }}>
+            {selectable && <Checkbox checked={selectedKeys.includes(row.id)} onChange={(event) => setSelectedKeys((keys) => event.target.checked ? [...keys, row.id] : keys.filter((key) => key !== row.id))}>Chọn để xử lý hàng loạt</Checkbox>}
+            {(tab === "ready" || tab === "review") && <>{customerCell(row)}<RecognitionTag recognition={recognitionById.get(row.id)} /><Button size="small" type="primary" disabled={!customerOf(row)} loading={postFifo.isPending} onClick={() => confirmPost([row])}>Ghi nhận</Button><Dropdown trigger={["click"]} menu={{ items: rowMenu(row) }}><Button size="small">Thao tác khác</Button></Dropdown></>}
+            {tab === "internal" && <><RecognitionTag recognition={recognitionById.get(row.id)} /><Button size="small" onClick={() => setNotInternal((current) => ({ ...current, [row.id]: true }))}>Là tiền khách trả</Button></>}
+            {tab === "done" && (row.reconciliationStatus === "IGNORED" ? <Button size="small" loading={restore.isPending} onClick={() => restore.mutate(row.id)}>Khôi phục</Button> : <Button size="small" danger onClick={() => setReversingRow(row)}>Đảo ghi nhận</Button>)}
+          </Space>}><MobileListValues items={[{ label: "Tiền về", value: `+${formatMoney(row.amount)} đ` }, { label: "Đã phân bổ", value: `${formatMoney(row.allocatedAmount || 0)} đ` }]} /></MobileListItem>)}</MobileList> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có giao dịch trong nhóm này" />)}
+        <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[
+          { key: "search", label: "Mở tìm kiếm", icon: <SearchOutlined />, active: Boolean(keyword), content: <Input.Search size="small" aria-label="Tìm giao dịch thu" allowClear value={searchDraft} onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) { setKeyword(""); setMobilePage(1); } }} onSearch={(value) => { setKeyword(value.trim()); setMobilePage(1); setActiveTool(null); }} /> },
+          { key: "filter", label: "Lọc tài khoản", icon: <FilterOutlined />, active: Boolean(bankAccountId), content: <Select size="small" aria-label="Tài khoản nhận" allowClear placeholder="Tất cả tài khoản nhận" value={bankAccountId} style={{ width: "100%" }} onChange={(value) => { setBankAccountId(value); setMobilePage(1); setActiveTool(null); }} options={(accountsQuery.data || []).map((item: any) => ({ value: item.id, label: `${item.bankCode} · ${item.accountNo}` }))} /> },
+        ]} actions={<><Button size="small" type="text" aria-label="Tải lại" icon={<SyncOutlined />} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} /><Button size="small" type="text" aria-label="Ghi nhận thủ công" icon={<PlusOutlined />} onClick={() => setManualOpen(true)} /><Button size="small" type="text" aria-label="Import sao kê" icon={<DownloadOutlined />} onClick={() => setImportOpen(true)} /></>}
+          summary={txQuery.isPending ? "Đang tải…" : txQuery.isError ? "Chưa tải được" : `Trong danh sách đã tải: ${visible.length}`}
+          pagination={visible.length > 30 ? <Pagination size="small" simple current={mobilePage} pageSize={30} total={visible.length} onChange={setMobilePage} /> : null} />
+      </> : <CommonTable<BankTransactionItem>
+        tableKey={`banking-receipts:${tab}`}
         className="data-grid"
         rowKey="id"
         size="small"
@@ -594,7 +625,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
                   ? "Không có chuyển nội bộ / phí chờ xác nhận"
                   : "Chưa có giao dịch đã xử lý",
         }}
-      />
+      />}
       <ImportStatementModal open={importOpen} onCancel={() => setImportOpen(false)} onSuccess={() => txQuery.refetch()} />
       <ManualBankTransactionModal open={manualOpen} defaultDirection="IN" onCancel={() => setManualOpen(false)} onSuccess={() => txQuery.refetch()} />
       <ReverseReceiptModal

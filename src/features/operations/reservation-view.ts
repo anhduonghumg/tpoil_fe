@@ -10,7 +10,7 @@ export type ReservationRow = {
   customer?: Ref | null;
   supplierLocation?: Ref | null;
   product?: Product | null;
-  salesOrder?: { id: string; orderNo: string } | null;
+  salesOrder?: { id: string; orderNo: string; kind?: string } | null;
   salesOrderId?: string | null;
   withdrawalRequestId?: string | null;
   lines?: Array<{
@@ -33,6 +33,17 @@ export const RESERVATION_STATUS: Record<ReservationStatus, { label: string; colo
   CANCELLED: { label: "Đã hủy", color: "default" },
   EXPIRED: { label: "Hết hạn", color: "red" },
 };
+
+/**
+ * Loại phiếu giữ, khớp các cột tồn: hàng khách gửi (đơn lô chưa rút) không bán, không xuất cho
+ * đơn khác; các loại còn lại là "đã giữ cho đơn" — chờ kho xuất.
+ */
+export function reservationKind(row: ReservationRow): { label: string; color: string; hint: string } {
+  if (row.withdrawalRequestId) return { label: "Phiếu rút", color: "cyan", hint: "Đơn lô đã duyệt rút, chờ kho xuất" };
+  if (row.salesOrder?.kind === "LOT") return { label: "Hàng khách gửi", color: "gold", hint: "Đơn lô khách chưa rút — không bán, không xuất cho đơn khác" };
+  if (row.salesOrder) return { label: "Giữ cho đơn", color: "blue", hint: "Đơn bán đã duyệt, chờ kho xuất" };
+  return { label: "Giữ tay", color: "default", hint: "Kho giữ thủ công, không gắn đơn bán" };
+}
 
 export function isSalesManaged(row: ReservationRow) {
   return Boolean(row.salesOrder?.id || row.salesOrderId || row.withdrawalRequestId || row.lines?.some((line) => line.salesOrderLineId || line.withdrawalRequestLineId));

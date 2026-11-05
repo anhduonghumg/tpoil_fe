@@ -3,7 +3,7 @@ import { Button, Modal, Select, Upload } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 import { useBankAccountsOptions, useBankTemplatesOptions } from "../hooks";
 import { apiCall } from "../../../shared/lib/api";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { BankingApi } from "../api";
 import type { BankImportPreviewResponse } from "../types";
 import { ImportPreviewModal } from "./ImportPreviewModal";
@@ -87,9 +87,7 @@ export default function ImportStatementModal({
       setPreviewData(result);
       setPreviewOpen(true);
     } catch (e: any) {
-      notify.error(
-        e?.response?.data?.message || e?.message || "Xem trước sao kê thất bại",
-      );
+      notifyApiError(e, "Xem trước sao kê thất bại");
     } finally {
       setLoading(false);
     }
@@ -124,9 +122,7 @@ export default function ImportStatementModal({
       onSuccess();
       onCancel();
     } catch (e: any) {
-      notify.error(
-        e?.response?.data?.message || e?.message || "Import sao kê thất bại",
-      );
+      notifyApiError(e, "Import sao kê thất bại");
     } finally {
       setLoading(false);
     }

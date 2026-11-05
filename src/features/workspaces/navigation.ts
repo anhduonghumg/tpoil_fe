@@ -1,22 +1,31 @@
 import type { WorkspaceMenuItem } from "./types";
 
-// Only restrict areas that have explicit permissions in the current application.
-// Purchase, banking, legal and executive do not yet have separate workspace permissions.
-const WORKSPACE_PERMISSIONS: Record<string, string[]> = {
+// Phân hệ chỉ hiện khi người dùng có ít nhất một quyền nghiệp vụ của phân hệ đó. Trước đây
+// Mua hàng, Ngân hàng, Pháp chế, Ban giám đốc không khai báo nên ai đăng nhập cũng thấy.
+export const WORKSPACE_PERMISSIONS: Record<string, string[]> = {
+  purchase: ["purchases.view", "purchases.create", "purchases.update", "purchases.approve"],
+  // Giám đốc duyệt đề nghị chi nằm trong phân hệ ngân hàng dù không có quyền ngân hàng.
+  banking: ["banking.view", "banking.create", "banking.update", "purchases.payment_requests.approve"],
   sales: ["sales.view", "sales.delivery.confirm", "sales.invoice.view", "sales.invoice.issue", "sales.receivable.view", "sales.profitability.view", "sales.credit.manage", "sales.alias.manage"],
   operations: ["operations.view", "operations.road.manage"],
   warehouse: ["operations.view", "operations.warehouse.manage", "sales.delivery.confirm"],
-  admin: ["users.view", "system.rbac.admin"],
+  legal: ["contracts.view", "contracts.create", "contracts.update"],
+  // Ban giám đốc: quyền duyệt chi là dấu hiệu riêng của vai trò giám đốc.
+  executive: ["purchases.payment_requests.approve"],
+  // Phòng HCNS vào đây để quản lý nhân viên, phòng ban dù không có quyền tài khoản.
+  admin: ["users.view", "system.rbac.admin", "employees.view", "departments.view"],
 };
 
 export function canAccessWorkspace(key: string, permissions: ReadonlySet<string>) {
   if (permissions.has("system.rbac.admin")) return true;
-  const required = WORKSPACE_PERMISSIONS[key];
-  return !required || required.some((permission) => permissions.has(permission));
+  // Phân hệ chưa khai báo quyền thì ẩn, không mặc định mở cho mọi người.
+  const required = WORKSPACE_PERMISSIONS[key] ?? [];
+  return required.some((permission) => permissions.has(permission));
 }
 
 export function getWorkspaceHome(key: string, permissions?: ReadonlySet<string>) {
   if (permissions && !permissions.has("system.rbac.admin")) {
+    if (key === "banking" && !permissions.has("banking.view")) return "/banking/payment-approvals";
     if (key === "operations" && !permissions.has("operations.view")) return "/operations/vehicle-dispatches";
     if (key === "warehouse" && !permissions.has("operations.view")) return permissions.has("sales.delivery.confirm") ? "/sales/deliveries" : "/operations/daily-stock-reconciliation";
     if (key === "sales" && !permissions.has("sales.view")) {

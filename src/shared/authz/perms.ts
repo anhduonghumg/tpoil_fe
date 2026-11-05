@@ -28,8 +28,26 @@ export const PERMS = {
   OPERATIONS_TERM_COSTS_POST: "operations.term_costs.post",
   OPERATIONS_VESSEL_DOCUMENTS_OVERRIDE: "operations.charter.vessel_documents.override",
 
+  // Purchases
+  PURCHASES_VIEW: "purchases.view",
+  PURCHASES_CREATE: "purchases.create",
+  PURCHASES_UPDATE: "purchases.update",
+  PURCHASES_APPROVE: "purchases.approve",
+  PURCHASES_PAYMENT_REQUESTS_APPROVE: "purchases.payment_requests.approve",
+
+  // Banking
+  BANKING_VIEW: "banking.view",
+  BANKING_CREATE: "banking.create",
+  BANKING_UPDATE: "banking.update",
+
+  // Catalog & legal
+  CONTRACTS_VIEW: "contracts.view",
+  CUSTOMERS_VIEW: "customers.view",
+  PRODUCTS_VIEW: "products.view",
+
   // Sales
   SALES_VIEW: "sales.view",
+  SALES_SIGN: "sales.sign",
   SALES_CREATE: "sales.create",
   SALES_UPDATE: "sales.update",
   SALES_DELETE: "sales.delete",
@@ -40,6 +58,7 @@ export const PERMS = {
   SALES_APPROVE_PRICE: "sales.approve_price",
   /** Cho phép bán vượt: lấy hàng đơn lô khách chưa rút để bán cho đơn khác, bù sau. */
   SALES_OVERSELL: "sales.oversell",
+  SALES_QUOTA_MANAGE: "sales.quota_manage",
   SALES_APPROVE_CREDIT: "sales.approve_credit",
   SALES_APPROVE_EXCEPTION: "sales.approve_exception",
   SALES_DELIVERY_CONFIRM: "sales.delivery.confirm",

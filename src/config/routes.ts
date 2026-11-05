@@ -226,6 +226,7 @@ export const ROUTES = {
       "/purchase-terms/receipts/:id/confirm",
     ] as RouteTuple,
     voidReceipt: ["POST", "/purchase-terms/receipts/:id/void"] as RouteTuple,
+    requestReceiptStockIn: ["POST", "/purchase-terms/receipts/:id/request-stock-in"] as RouteTuple,
 
     createEstimatePricing: [
       "POST",
@@ -276,6 +277,14 @@ export const ROUTES = {
       "POST",
       "/purchase-terms/:orderId/settlement-adjustment",
     ] as RouteTuple,
+    confirmSettlement: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/confirm"] as RouteTuple,
+    uploadDossierFiles: ["POST", "/purchase-terms/:orderId/dossier/:itemNo/files"] as RouteTuple,
+    deleteDossierFile: ["DELETE", "/purchase-terms/:orderId/dossier/files/:fileId"] as RouteTuple,
+    updateDossierItem: ["PATCH", "/purchase-terms/:orderId/dossier/:itemNo"] as RouteTuple,
+    cancelSettlement: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/cancel"] as RouteTuple,
+    settlementRefundCandidates: ["GET", "/purchase-terms/:orderId/settlement-adjustment/:id/refund-candidates"] as RouteTuple,
+    recordSettlementRefund: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/refund"] as RouteTuple,
+    undoSettlementRefund: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/refund/undo"] as RouteTuple,
     getVcbFxRate: ["GET", "/purchase-terms/vcb-fx-rate"] as RouteTuple,
     getPlattsAverage: ["GET", "/purchase-terms/platts-average"] as RouteTuple,
     getEnvironmentTax: [
@@ -441,6 +450,7 @@ export const ROUTES = {
     list: ["GET", "/sales-order-adjustments"] as RouteTuple,
     detail: ["GET", "/sales-order-adjustments/:id"] as RouteTuple,
     create: ["POST", "/sales-order-adjustments"] as RouteTuple,
+    fromInvoice: ["POST", "/sales-order-adjustments/from-invoice"] as RouteTuple,
     approve: ["POST", "/sales-order-adjustments/:id/approve"] as RouteTuple,
     reject: ["POST", "/sales-order-adjustments/:id/reject"] as RouteTuple,
   },
@@ -457,12 +467,26 @@ export const ROUTES = {
     adjustLineSupplier: ["PATCH", "/sales-approvals/lines/:lineId/supplier"] as RouteTuple,
   },
 
+  // Hạn mức bán lúc khan hàng (theo mặt hàng; cả đợt hoặc mỗi ngày).
+  salesQuotas: {
+    list: ["GET", "/sales-quotas"] as RouteTuple,
+    active: ["GET", "/sales-quotas/active"] as RouteTuple,
+    setup: ["GET", "/sales-quotas/setup"] as RouteTuple,
+    bulk: ["POST", "/sales-quotas/bulk"] as RouteTuple,
+    create: ["POST", "/sales-quotas"] as RouteTuple,
+    update: ["PATCH", "/sales-quotas/:id"] as RouteTuple,
+    close: ["POST", "/sales-quotas/:id/close"] as RouteTuple,
+    requestOverride: ["POST", "/sales-quotas/orders/:orderId/override-request"] as RouteTuple,
+    decideOverride: ["POST", "/sales-quotas/orders/:orderId/override-decision"] as RouteTuple,
+  },
   // Phân bổ lại hàng giữ: bán hàng đang giữ cho đơn khác khi chưa xuất kho, chưa hóa đơn.
   salesHoldReallocations: {
     list: ["GET", "/sales-hold-reallocations"] as RouteTuple,
     summary: ["GET", "/sales-hold-reallocations/summary"] as RouteTuple,
     donors: ["GET", "/sales-hold-reallocations/donors"] as RouteTuple,
     setPlans: ["PUT", "/sales-hold-reallocations/lines/:lineId/plans"] as RouteTuple,
+    requestOversell: ["POST", "/sales-hold-reallocations/orders/:orderId/oversell-request"] as RouteTuple,
+    decideOversell: ["POST", "/sales-hold-reallocations/orders/:orderId/oversell-decision"] as RouteTuple,
     detail: ["GET", "/sales-hold-reallocations/:id"] as RouteTuple,
     backfill: ["POST", "/sales-hold-reallocations/:id/backfill"] as RouteTuple,
   },
@@ -512,8 +536,13 @@ export const ROUTES = {
     cancel: ["POST", "/sales-withdrawals/:id/cancel"] as RouteTuple,
   },
 
+  salesInvoiceRegister: {
+    list: ["GET", "/sales-invoice-register"] as RouteTuple,
+  },
+
   salesCustomerStock: {
     list: ["GET", "/sales-customer-stock"] as RouteTuple,
+    statements: ["GET", "/sales-customer-stock/statements"] as RouteTuple,
   },
 
   salesInvoices: {
@@ -531,6 +560,7 @@ export const ROUTES = {
     preview: ["POST", "/sales-invoices/preview"] as RouteTuple,
     createDraft: ["POST", "/sales-invoices/drafts"] as RouteTuple,
     createAdjustments: ["POST", "/sales-invoices/adjustments"] as RouteTuple,
+    updateReasonCode: ["POST", "/sales-invoices/:id/reason-code"] as RouteTuple,
     detail: ["GET", "/sales-invoices/:id"] as RouteTuple,
     document: ["GET", "/sales-invoices/:id/document"] as RouteTuple,
     issue: ["POST", "/sales-invoices/:id/issue"] as RouteTuple,
@@ -644,6 +674,11 @@ export const ROUTES = {
     create: ["POST", "/vat-rates"] as RouteTuple,
     update: ["PATCH", "/vat-rates/:id"] as RouteTuple,
     delete: ["DELETE", "/vat-rates/:id"] as RouteTuple,
+    periods: ["GET", "/vat-rates/periods"] as RouteTuple,
+    rateAt: ["GET", "/vat-rates/at"] as RouteTuple,
+    createPeriod: ["POST", "/vat-rates/periods"] as RouteTuple,
+    updatePeriod: ["PATCH", "/vat-rates/periods/:id"] as RouteTuple,
+    deletePeriod: ["DELETE", "/vat-rates/periods/:id"] as RouteTuple,
   },
 
   supplierInvoices: {
@@ -739,6 +774,7 @@ export const ROUTES = {
 
     createRequest: ["POST", "/goods-receipts/requests"] as RouteTuple,
     confirm: ["POST", "/goods-receipts/:id/confirm"] as RouteTuple,
+    releaseIssue: ["POST", "/goods-receipts/:id/release-issue"] as RouteTuple,
     void: ["POST", "/goods-receipts/:id/void"] as RouteTuple,
   },
   products: {

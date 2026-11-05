@@ -54,6 +54,7 @@ export function useActivePurchaseContract(
       CommercialLotsApi.validateContract(supplierId!, orderDate!),
     enabled: Boolean(supplierId && orderDate),
     retry: false,
+    meta: { errorTitle: "Chưa kiểm tra được hợp đồng nhà cung cấp" },
   });
 }
 

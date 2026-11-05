@@ -405,3 +405,16 @@
     border-left: 0;
   }
 }
+.road-mobile-page .mobile-list-row-values .data-grid-clip {
+  display: inline;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.road-mobile-page .mobile-list-row-values .data-grid-stack {
+  height: auto;
+  min-width: 0;
+  white-space: normal;
+}

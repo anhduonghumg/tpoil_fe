@@ -23,6 +23,8 @@ export type DeptOption = {
 
 export type DeptListQuery = {
   q?: string;
+  code?: string;
+  name?: string;
   type?: DeptType;
   parentId?: string;
   siteId?: string;

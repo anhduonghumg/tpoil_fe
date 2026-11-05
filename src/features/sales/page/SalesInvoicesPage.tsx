@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Alert, Button, Checkbox, Empty, Pagination, Select, Skeleton, Space, Tabs, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Dropdown, Empty, Pagination, Select, Skeleton, Space, Tabs, Tag, Tooltip, Typography } from "antd";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { EyeOutlined, FilePdfOutlined, FileTextOutlined, FilterOutlined, SettingOutlined } from "@ant-design/icons";
+import { EllipsisOutlined, EyeOutlined, FilePdfOutlined, FileTextOutlined, FilterOutlined, SettingOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
@@ -16,11 +17,12 @@ import "../../../shared/ui/page-shell.css";
 import "../sales-invoices.css";
 import { openBlankTab, useSalesInvoices, useUnissuedSalesInvoices, useViewInvoiceDocument } from "../hooks";
 import type { SalesInvoice, SalesInvoiceLine, SalesInvoiceStatus, UnissuedInvoiceSource } from "../types";
-import { SalesInvoiceDrawer } from "../ui/SalesInvoiceDrawer";
+import { SalesInvoiceDrawer, type InvoiceDrawerAction } from "../ui/SalesInvoiceDrawer";
 import { IssueFromSourceModal } from "../ui/IssueFromSourceModal";
 import { InvoiceBatchHistory, InvoiceBatchProgressModal } from "../ui/InvoiceBatchProgress";
 import { BulkInvoiceIssueModal } from "../ui/BulkInvoiceIssueModal";
 import { useCan } from "../../../shared/authz/useCan";
+import { PERMS } from "../../../shared/authz/perms";
 import { formatMoney, formatQty, InvoiceStatusIcon, InvoiceStatusTag } from "../ui/labels";
 
 const sumQty = (values: Array<string | number | null | undefined>) =>
@@ -160,6 +162,9 @@ export default function SalesInvoicesPage() {
   const [page, setPage] = useState(1);
   const [filterOpen, setFilterOpen] = useState(false);
   const [detailId, setDetailId] = useState<string>();
+  /** Thao tác mở sẵn khi vào chi tiết từ menu "Xử lý" ở danh sách. */
+  const [detailAction, setDetailAction] = useState<InvoiceDrawerAction>();
+  const openDetail = (id: string, action?: InvoiceDrawerAction) => { setDetailAction(action); setDetailId(id); };
   /** Chứng từ đang mở hộp phát hành ở tab "Chưa xuất HĐ". */
   const [issuingRow, setIssuingRow] = useState<UnissuedInvoiceSource>();
   /** Hóa đơn đang mở bản in trong hệ thống. */
@@ -245,11 +250,21 @@ export default function SalesInvoicesPage() {
           type="link"
           className="sales-grid-link"
           style={{ padding: 0, height: "auto" }}
-          onClick={() => setDetailId(row.id)}
+          onClick={() => openDetail(row.id)}
         >
           <span className="sales-grid-stack">
             <span className={row.misaInvoiceNo ? "sales-grid-strong" : "sales-grid-empty"}>
               {row.misaInvoiceNo ?? "Chưa có số"}
+              {row.documentType === "ADJUSTMENT" ? (
+                <Tag color={row.adjustmentDirection === "DECREASE" ? "volcano" : "blue"} style={{ marginInlineStart: 4, fontSize: 11, lineHeight: "16px", padding: "0 4px" }}>
+                  {row.adjustmentDirection === "DECREASE" ? "ĐC giảm" : "ĐC tăng"}
+                </Tag>
+              ) : row.documentType === "REPLACEMENT" ? (
+                <Tag color="purple" style={{ marginInlineStart: 4, fontSize: 11, lineHeight: "16px", padding: "0 4px" }}>Thay thế</Tag>
+              ) : null}
+              {row.status === "REPLACED" ? (
+                <Tag style={{ marginInlineStart: 4, fontSize: 11, lineHeight: "16px", padding: "0 4px" }}>Bị thay thế</Tag>
+              ) : null}
             </span>
             <Tooltip title="Số chứng từ nội bộ của hệ thống">
               <span className="sales-grid-sub">{row.invoiceNoInternal}</span>
@@ -263,31 +278,46 @@ export default function SalesInvoicesPage() {
     // và chỉ cần icon (tên trạng thái ở tooltip) để nhường chỗ cho số liệu.
     ...(tab === "ALL" ? [{ title: <Tooltip title="Trạng thái hóa đơn">TT</Tooltip>, key: "status", dataIndex: "status", width: 48, align: "center", fixed: "right", render: (value: SalesInvoiceStatus) => <InvoiceStatusIcon status={value} /> } satisfies ColumnsType<SalesInvoice>[number]] : []),
     {
-      title: "Thao tác",
+      // Một nút "…" duy nhất (chuẩn cột tác vụ của .data-grid): xem PDF, xem chi tiết và các
+      // thao tác xử lý hóa đơn gom chung một menu, không bày nhiều icon lệch nhau trên mỗi dòng.
+      title: "",
       key: "actions",
-      width: 76,
+      width: 46,
       align: "center",
       fixed: "right",
-      // Hóa đơn đã phát hành mở thẳng bản PDF do MISA ký, không qua bản thể hiện nội bộ;
-      // các trạng thái khác mở ngăn chi tiết để xem nháp / lý do lỗi.
-      render: (_, row) =>
-        row.status === "ISSUED" ? (
-          <Tooltip title="Xem hóa đơn PDF">
-            <Button
-              size="small"
-              type="text"
-              icon={<FilePdfOutlined />}
-              aria-label={`Xem hóa đơn ${row.misaInvoiceNo ?? row.invoiceNoInternal}`}
-              onClick={() =>
-                viewDocumentMutation.mutate({ invoiceId: row.id, tab: openBlankTab() })
-              }
-            />
-          </Tooltip>
-        ) : (
-          <Tooltip title="Xem chi tiết">
-            <Button size="small" type="text" icon={<EyeOutlined />} aria-label={`Xem chi tiết ${row.invoiceNoInternal}`} onClick={() => setDetailId(row.id)} />
-          </Tooltip>
-        ),
+      render: (_, row) => {
+        const issued = row.status === "ISSUED" || row.status === "REPLACED";
+        const canProcess = row.status === "ISSUED" && row.documentType !== "ADJUSTMENT" && can(PERMS.SALES_INVOICE_ISSUE);
+        const items: MenuProps["items"] = [
+          // Hóa đơn đã phát hành mở thẳng bản PDF do MISA ký; trạng thái khác xem nháp / lý do lỗi ở ngăn chi tiết.
+          ...(issued ? [{ key: "PDF", icon: <FilePdfOutlined />, label: "Xem hóa đơn PDF" }] : []),
+          { key: "DETAIL", icon: <EyeOutlined />, label: "Xem chi tiết" },
+          ...(canProcess
+            ? [
+                { type: "divider" as const },
+                ...(row.documentType === "ORIGINAL" ? [{ key: "ADJUSTMENT", label: "Lập HĐ điều chỉnh" }] : []),
+                { key: "REPLACEMENT", label: "Lập HĐ thay thế" },
+                ...(row.documentType === "ORIGINAL" ? [{ key: "CANCEL", label: "Hủy hóa đơn", danger: true }] : []),
+              ]
+            : []),
+        ];
+        return (
+          <Dropdown
+            trigger={["click"]}
+            placement="bottomRight"
+            menu={{
+              items,
+              onClick: ({ key }) => {
+                if (key === "PDF") viewDocumentMutation.mutate({ invoiceId: row.id, tab: openBlankTab() });
+                else if (key === "DETAIL") setDetailId(row.id);
+                else openDetail(row.id, key as InvoiceDrawerAction);
+              },
+            }}
+          >
+            <Button size="small" type="text" icon={<EllipsisOutlined />} aria-label={`Thao tác hóa đơn ${row.misaInvoiceNo ?? row.invoiceNoInternal}`} />
+          </Dropdown>
+        );
+      },
     },
   ];
   const unissuedColumns: ColumnsType<UnissuedInvoiceSource> = [
@@ -338,7 +368,7 @@ export default function SalesInvoicesPage() {
     const lines = invoice?.lines ?? [];
     return <MobileListItem key={row.id} title={row.customer?.code ?? "—"}
       status={invoice ? <InvoiceStatusTag status={invoice.status} /> : <Tag>Chưa xuất HĐ</Tag>}
-      description={<>{source && canIssue ? <Checkbox aria-label={`Chọn ${orderNo}`} checked={selected.some(item => item.id === source.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous.filter(item => item.id !== source.id), source] : previous.filter(item => item.id !== source.id))} /> : null}<span>{orderNo}</span>{orderDate ? <span>{dayjs(orderDate).format("DD/MM/YYYY")}</span> : null}</>}
+      description={<>{source && canIssue ? <Checkbox aria-label={`Chọn ${orderNo}`} checked={selected.some(item => item.id === source.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous.filter(item => item.id !== source.id), source] : previous.filter(item => item.id !== source.id))} /> : null}<span>{orderNo}</span>{invoice && invoice.documentType !== "ORIGINAL" ? <Tag color={invoice.documentType === "REPLACEMENT" ? "purple" : invoice.adjustmentDirection === "DECREASE" ? "volcano" : "blue"}>{invoice.documentType === "REPLACEMENT" ? "Thay thế" : invoice.adjustmentDirection === "DECREASE" ? "ĐC giảm" : "ĐC tăng"}</Tag> : null}{orderDate ? <span>{dayjs(orderDate).format("DD/MM/YYYY")}</span> : null}</>}
       moreLabel={`Chi tiết hóa đơn của ${orderNo}`} detailsTitle={orderNo}
       details={<dl>
         <div><dt>Mặt hàng</dt><dd>{source ? source.itemCodes.join(", ") : [...new Set(lines.map((line) => line.product?.code ?? line.description))].join(", ")}</dd></div>
@@ -348,8 +378,13 @@ export default function SalesInvoicesPage() {
         {source?.creditWarning ? <div><dt>Công nợ</dt><dd>{creditWarningText(source.creditWarning)}</dd></div> : null}
         {source?.purchaseInvoiceWarning ? <div><dt>Giá vốn</dt><dd>{source.purchaseInvoiceWarning.message}</dd></div> : null}
         {invoice ? <><div><dt>Số HĐ</dt><dd>{invoice.misaInvoiceNo ?? "Chưa có số"}</dd></div><div><dt>Chứng từ nội bộ</dt><dd>{invoice.invoiceNoInternal}</dd></div>
-          <Button size="small" onClick={() => setDetailId(invoice.id)}>Mở chi tiết</Button>
-          {invoice.status === "ISSUED" ? <Button size="small" onClick={() => viewDocumentMutation.mutate({ invoiceId: invoice.id, tab: openBlankTab() })}>Xem hóa đơn</Button> : null}</> : null}
+          <Button size="small" onClick={() => openDetail(invoice.id)}>Mở chi tiết</Button>
+          {invoice.status === "ISSUED" || invoice.status === "REPLACED" ? <Button size="small" onClick={() => viewDocumentMutation.mutate({ invoiceId: invoice.id, tab: openBlankTab() })}>Xem hóa đơn</Button> : null}
+          {invoice.status === "ISSUED" && invoice.documentType !== "ADJUSTMENT" && can(PERMS.SALES_INVOICE_ISSUE) ? <div className="invoice-mobile-row-actions">
+            {invoice.documentType === "ORIGINAL" ? <Button size="small" onClick={() => openDetail(invoice.id, "ADJUSTMENT")}>Lập HĐ điều chỉnh</Button> : null}
+            <Button size="small" onClick={() => openDetail(invoice.id, "REPLACEMENT")}>Lập HĐ thay thế</Button>
+            {invoice.documentType === "ORIGINAL" ? <Button size="small" danger onClick={() => openDetail(invoice.id, "CANCEL")}>Hủy hóa đơn</Button> : null}
+          </div> : null}</> : null}
       </dl>}
     >
       {(source?.estimatedLines?.length || lines.length) ? <div className="invoice-mobile-lines">
@@ -408,7 +443,7 @@ export default function SalesInvoicesPage() {
       /> : null}
       {batchRows ? <BulkInvoiceIssueModal rows={batchRows} onCreated={setBatchRunId} onClose={() => { setBatchRows(undefined); setSelected([]); }} /> : null}
       {batchRunId ? <InvoiceBatchProgressModal id={batchRunId} onClose={() => setBatchRunId(undefined)} /> : null}
-      <SalesInvoiceDrawer id={detailId} open={Boolean(detailId)} onClose={() => setDetailId(undefined)} />
+      <SalesInvoiceDrawer id={detailId} open={Boolean(detailId)} initialAction={detailAction} onClose={() => { setDetailId(undefined); setDetailAction(undefined); }} />
       <IssueFromSourceModal
         key={issuingRow?.id}
         row={issuingRow}

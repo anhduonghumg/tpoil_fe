@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
 import { InventoryReceiptsApi } from "./api";
-import type { InventoryReceiptListQuery, StockCardQuery } from "./types";
+import type { GoodsReceiptIssueMode, InventoryReceiptListQuery, StockCardQuery } from "./types";
 
 export function useInventoryReceipts(query: InventoryReceiptListQuery) {
   return useQuery({
@@ -31,10 +31,15 @@ function useRefreshReceipts() {
 export function useConfirmInventoryReceipt() {
   const refresh = useRefreshReceipts();
   return useMutation({
-    mutationFn: (id: string) => InventoryReceiptsApi.confirm(id),
-    onSuccess: (result) => {
+    mutationFn: ({ id, issueMode }: { id: string; issueMode?: GoodsReceiptIssueMode }) =>
+      InventoryReceiptsApi.confirm(id, issueMode),
+    onSuccess: (result, variables) => {
       refresh();
-      notify.success("Đã xác nhận nhập kho và cộng tồn");
+      notify.success(
+        variables.issueMode === "SELL_ONLY"
+          ? "Đã nhập kho: hàng được bán, chưa được xuất. Bấm Mở xuất khi hàng về thật."
+          : "Đã xác nhận nhập kho và cộng tồn",
+      );
       // Hàng vừa nhập đã được dùng để bù cho đơn bán đang chờ bù (nếu hàng đã tự do).
       const backfills = (result as { holdBackfills?: Array<{ orderNo: string; qty: string }> } | undefined)
         ?.holdBackfills;
@@ -44,6 +49,20 @@ export function useConfirmInventoryReceipt() {
     },
     onError: (error) =>
       notify.error(extractApiError(error).message || "Không xác nhận được phiếu nhập"),
+  });
+}
+
+export function useReleaseIssueInventoryReceipt() {
+  const refresh = useRefreshReceipts();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => InventoryReceiptsApi.releaseIssue(id),
+    onSuccess: () => {
+      refresh();
+      client.invalidateQueries({ queryKey: ["purchaseTerm"] });
+      notify.success("Đã mở xuất: hàng của phiếu được xuất kho");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không mở xuất được"),
   });
 }
 

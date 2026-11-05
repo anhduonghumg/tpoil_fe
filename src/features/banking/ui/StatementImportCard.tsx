@@ -18,7 +18,7 @@ import {
 } from "../hooks";
 import type { BankAccountOption, BankImportPreviewResponse } from "../types";
 import { ImportPreviewModal } from "./ImportPreviewModal";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 type Props = {
   bankAccounts: BankAccountOption[];
@@ -66,7 +66,7 @@ export function StatementImportCard({ bankAccounts }: Props) {
       setPreviewData(res);
       setPreviewOpen(true);
     } catch (e: any) {
-      notify.error(e?.message || "Xem trước import thất bại");
+      notifyApiError(e, "Xem trước import thất bại");
     }
   };
 
@@ -85,7 +85,7 @@ export function StatementImportCard({ bankAccounts }: Props) {
       setPreviewData(null);
       setFile(null);
     } catch (e: any) {
-      notify.error(e?.message || "Import sao kê thất bại");
+      notifyApiError(e, "Import sao kê thất bại");
     }
   };
 

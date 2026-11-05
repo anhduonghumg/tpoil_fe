@@ -199,16 +199,64 @@ export type TermBankInstruction = {
   updatedAt: string;
 };
 
+export type TermSettlementAdjustmentType = "ADDITIONAL_PAYMENT" | "REFUND" | "NO_ADJUSTMENT";
+export type TermSettlementAdjustmentStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
+
+/** Phiếu quyết toán TERM: nháp → chốt → trả thêm (qua đề nghị thanh toán) / NCC hoàn (ghép sao kê). */
 export type TermSettlementAdjustment = {
   id: UUID;
   finalPricingStageId?: UUID | null;
-  adjustmentType: string;
+  adjustmentType: TermSettlementAdjustmentType | string;
   amountVnd: number;
   reason?: string | null;
-  status: string;
+  status: TermSettlementAdjustmentStatus | string;
   note?: string | null;
+  documentNo?: string | null;
+  settlementDate?: string | null;
+  /** Số liệu lúc lập/tính lại phiếu. */
+  finalAmountVnd?: number | null;
+  paidAmountVnd?: number | null;
+  confirmedAt?: string | null;
+  paymentRequestId?: UUID | null;
+  paymentRequest?: { id: UUID; requestNo: string; status: string } | null;
+  bankTransactionId?: UUID | null;
+  bankTransaction?: { id: UUID; txnDate: string; amountVnd: number; description?: string | null; counterpartyName?: string | null } | null;
+  receivedAmountVnd?: number | null;
+  receivedAt?: string | null;
+  receivedNote?: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Đánh dấu bản giấy của một mục trong bộ hồ sơ TERM. */
+export type TermDossierItemState = {
+  itemNo: number;
+  hasPhoto: boolean;
+  hasOriginal: boolean;
+  bothSigned: boolean;
+  note?: string | null;
+  updatedAt?: string;
+};
+
+export type TermDossierFile = {
+  id: UUID;
+  itemNo: number;
+  fileName: string;
+  fileUrl: string;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  note?: string | null;
+  createdAt: string;
+};
+
+export type TermRefundCandidate = {
+  id: UUID;
+  txnDate: string;
+  amountVnd: number;
+  description?: string | null;
+  counterpartyName?: string | null;
+  bankAccount?: string;
+  exact: boolean;
 };
 
 // =========================
@@ -330,6 +378,15 @@ export type TermGoodsReceipt = {
   tankDate?: string | null;
 
   factoryBarrelQty?: number | null;
+
+  /** Mua hàng đã yêu cầu kho nhập lúc nào. */
+  stockInRequestedAt?: string | null;
+
+  /** Kho đã nhập vào tồn lúc nào; giao nhận xong (CONFIRMED) mà chưa có thì hàng chưa vào tồn. */
+  stockPostedAt?: string | null;
+
+  /** Kho duyệt nhập "được bán, chưa được xuất": chờ quản lý kho mở xuất. */
+  issueHeld?: boolean;
 
   receiptDocumentTemplate?: "TEMPLATE_1" | "TEMPLATE_2" | string | null;
 
@@ -648,6 +705,12 @@ export type TermPricingStage = {
 
   bankGuaranteeFeeVnd?: number | null;
 
+  /** Thuế suất VAT (%) của bảng. */
+  vatRate?: number | null;
+
+  /** Giá trị thanh toán theo đơn hàng nhập tay (null = hệ thống tự tính). */
+  contractPaymentAmountInputVnd?: number | null;
+
   discountVndPerLiter?: number | null;
 
   note?: string | null;
@@ -707,6 +770,11 @@ export type TermPricingRun = {
 // =========================
 
 export type TermCharterVoyage = {
+  /** Tỷ lệ đã khai báo tại lệnh thuê tàu, không thay bằng hao hụt kho. */
+  lossRatePercent?: number | null;
+  qtyBasis?: string | null;
+  productId?: UUID | null;
+  receivingWarehouseId?: UUID | null;
   id: UUID;
   charterOrderNo: string;
   status: string;
@@ -736,6 +804,8 @@ export type TermCharterSummary = {
 /** Ô nhập của Bảng sếp; số lượng lấy từ phiếu giao nhận nên không gửi lên. */
 export type TermBossSheetPayload = {
   billDate?: string;
+  /** Bảng giá (tạm tính / chính thức): ngày mốc Platts T đã dùng khi lưu. */
+  plattsBaseDate?: string;
   priceDays?: Array<{ quoteDate: string; priceUsdPerBbl: number }>;
   premiumUsdPerBbl?: number;
   specialConsumptionTaxUsdPerBbl?: number;
@@ -819,6 +889,10 @@ export type CreateTermPricingPayload = {
   contractPaymentRate?: number;
 
   bankGuaranteeRate?: number;
+  /** Thuế suất VAT (%) của bảng. */
+  vatRate?: number;
+  /** Giá trị thanh toán theo đơn hàng nhập tay; bỏ trống = tự tính. */
+  contractPaymentAmountInputVnd?: number;
 
   envTaxAmountVnd?: number;
 
@@ -944,6 +1018,8 @@ export type TermPurchaseOrderDetail = {
   termBankInstructions?: TermBankInstruction[];
 
   termSettlementAdjustments?: TermSettlementAdjustment[];
+  dossierItems?: TermDossierItemState[];
+  dossierFiles?: TermDossierFile[];
 
   nextAction: TermNextAction;
 
@@ -1035,6 +1111,8 @@ export type TermLogisticsCostLine = {
   amountAfterVat?: number | null;
   amountVndBeforeVat?: number | null;
   isCapitalizedToCost?: boolean | null;
+  /** Có giá trị khi dòng tự sang từ lệnh thuê tàu (cước, bảo hiểm, giám định, đại lý). */
+  operationsSourceType?: string | null;
   note?: string | null;
 };
 

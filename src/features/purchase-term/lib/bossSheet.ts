@@ -301,7 +301,7 @@ export function buildBossSheetRows(
     {
       stt: 31,
       code: "MARGIN_FEE",
-      label: `Phí LN biên ${input.marginFeeVndPerLiter}`,
+      label: `Chi phí khác ${input.marginFeeVndPerLiter} đ/L`,
       value: r.marginFeeVnd,
       unit: "VNĐ",
     },

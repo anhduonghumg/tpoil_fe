@@ -3,7 +3,7 @@ import { InputNumber, Modal, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useSaveWarehouseLossRates, useWarehouseLossRates } from "../hooks";
 import type { SaveWarehouseLossRateItem, WarehouseLossRateRow } from "../types";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 type Props = {
   open: boolean;
@@ -54,7 +54,7 @@ export function WarehouseLossRatesModal({ open, onClose }: Props) {
       notify.success("Đã lưu tỷ lệ hao hụt kho");
       onClose();
     } catch (error: any) {
-      notify.error(error?.message || "Lưu tỷ lệ hao hụt thất bại");
+      notifyApiError(error, "Lưu tỷ lệ hao hụt thất bại");
     }
   };
 

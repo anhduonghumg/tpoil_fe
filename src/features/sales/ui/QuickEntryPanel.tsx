@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { QuotaBanner } from "./QuotaBanner";
 import type { MutableRefObject, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -56,7 +57,7 @@ import {
   muteCustomerToday,
   readMutedCustomers,
 } from "./CreditLimitWarningModal";
-import { notify } from "../../../shared/lib/notification";
+import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import { RetailMobileEntry } from "./RetailMobileEntry";
 import "../sales.css";
@@ -644,7 +645,7 @@ export function QuickEntryPanel({
     setText("");
     if (chunks.length > 1) notify.success(`Đã tách ${chunks.length} đơn từ tin nhắn`);
     } catch (error: any) {
-      notify.error(error?.response?.data?.message ?? error?.message ?? "Không đọc được tin nhắn. Nội dung vẫn được giữ lại để thử lại.");
+      notifyApiError(error, "Không đọc được tin nhắn. Nội dung vẫn được giữ lại để thử lại.");
     } finally { parseLock.current = false; setParsing(false); }
   };
 
@@ -1393,6 +1394,7 @@ export function QuickEntryPanel({
 
   return (
     <div className={mobileRetail ? "retail-mobile-panel" : "quick-entry"}>
+      <QuotaBanner productIds={orders.flatMap((order) => order.lines.map((line) => line.productId).filter((id): id is string => Boolean(id)))} />
       {mobileRetail ? <RetailMobileEntry orders={orders} busy={busy} parsing={parsing} text={text}
         onTextChange={setText} onParse={() => { void submitText(); }} useAi={useAi} onUseAiChange={setUseAi}
         regionControl={<Select size="small" showSearch filterOption={false} aria-label="Vùng giá" value={regionCode} disabled={busy}
