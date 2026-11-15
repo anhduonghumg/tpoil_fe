@@ -635,3 +635,35 @@
   background: #dcfce7;
   color: #15803d;
 }
+
+/* ===== Tab Tổng quan (theo hộp việc) ===== */
+.term-ov-tracks { display: flex; flex-direction: column; }
+.term-ov-track { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #f2f4f7; }
+.term-ov-track:first-child { border-top: 0; }
+.term-ov-track-label { font-weight: 600; font-size: 12px; color: #344054; }
+.term-ov-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.term-ov-arrow { color: #d0d5dd; font-size: 12px; }
+.term-ov-step { font-size: 12px; color: #98a2b3; padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+.term-ov-step.is-done { color: #067647; background: #ecfdf3; }
+.term-ov-step.is-open { display: inline-flex; align-items: center; gap: 8px; color: #1677ff; background: #eef4ff; border: 1px solid #b2ccf5; padding: 3px 4px 3px 8px; }
+.term-ov-step.is-open.is-late { color: #b54708; background: #fffaeb; border-color: #fedf89; }
+.term-ov-step-main { display: flex; flex-direction: column; line-height: 1.3; font-weight: 600; }
+.term-ov-step-main small { font-size: 11px; font-weight: 500; opacity: 0.85; }
+.term-ov-notes { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #eaecf0; flex-wrap: wrap; }
+
+.term-ov-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 1100px) { .term-ov-cards { grid-template-columns: 1fr; } }
+.term-ov-card { border: 1px solid #e6e8ec; border-radius: 8px; background: #fff; padding: 4px 12px 10px; }
+.term-ov-card-head { display: flex; justify-content: space-between; align-items: center; min-height: 34px; border-bottom: 1px solid #f2f4f7; margin-bottom: 4px; }
+.term-ov-card-head b { font-size: 13px; }
+.term-ov-card-head .ant-btn { padding: 0; height: auto; font-size: 12px; }
+.term-ov-line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 12px; color: #475467; }
+.term-ov-line b { font-weight: 600; color: #101828; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.term-ov-line.is-strong { border-top: 1px solid #f2f4f7; margin-top: 2px; padding-top: 6px; }
+.term-ov-line.is-strong b { font-size: 13px; }
+.term-ov-line b.wf-due-late { color: #b54708; }
+.term-ov-ok { color: #067647 !important; }
+.term-ov-progress { height: 6px; border-radius: 3px; background: #f2f4f7; overflow: hidden; margin: 2px 0 4px; }
+.term-ov-progress i { display: block; height: 100%; background: #12b76a; border-radius: 3px; }
+
+/* Hóa đơn NCC kiểu Hải Linh: tiêu đề cột được xuống dòng, số không bị cắt. */

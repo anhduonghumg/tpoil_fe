@@ -24,7 +24,6 @@ export type PaymentMode = "PREPAID" | "POSTPAID";
 export type TermPurchaseFlowType = "ESTIMATE_FIRST" | "DIRECT_ORDER";
 
 export type TermNextAction =
-  | "APPROVE_ORDER"
   | "CREATE_ORDER_DOCUMENT"
   | "CREATE_PAYMENT_REQUEST"
   | "CREATE_BANK_INSTRUCTION"
@@ -106,16 +105,26 @@ export type TermOrderDocumentLine = {
   unitPriceVndPerLiter: number;
   amountVnd: number;
   vatRate?: number | null;
+  /** Cột riêng của mẫu Hải Linh. */
+  retailPriceVndPerLiter?: number | null;
+  discountVndPerLiter?: number | null;
+  warehouseText?: string | null;
   note?: string | null;
 };
 
 export type TermDeliveryMode = "FACTORY" | "WAREHOUSE";
+
+export type TermOrderTemplateCode = "STANDARD" | "HAI_LINH";
 
 export type TermOrderDocument = {
   id: UUID;
   purchaseOrderId: UUID;
   sourceType: TermOrderDocumentSourceType;
   sourcePricingStageId?: UUID | null;
+  /** Mẫu in theo NCC: STANDARD = đơn đặt hàng chung, HAI_LINH = đề nghị mua hàng Hải Linh. */
+  templateCode?: TermOrderTemplateCode;
+  /** Hải Linh: các hồ sơ in chung một đề nghị mua hàng. */
+  groupOrderNos?: string[];
   documentNo: string;
   documentDate: string;
   buyerName: string;
@@ -126,6 +135,7 @@ export type TermOrderDocument = {
   supplierAddress?: string | null;
   supplierPhone?: string | null;
   contractNo?: string | null;
+  contractDate?: string | null;
   appendixNo?: string | null;
   deliveryTimeText?: string | null;
   deliveryLocation?: string | null;
@@ -272,6 +282,9 @@ export type TermPurchaseOrderListItem = {
 
   termFlowType?: TermPurchaseFlowType;
 
+  /** Kiểu giá: chuẩn (STS) hay Hải Linh. */
+  pricingMethod?: "STANDARD" | "HAI_LINH";
+
   orderDate: string;
 
   expectedDate?: string | null;
@@ -305,13 +318,29 @@ export type TermPurchaseOrderListItem = {
 
   nextAction: TermNextAction;
 
+  /** 6 mục chính của bộ hồ sơ 17 mục (backend tính, cùng quy tắc panel Danh sách hồ sơ). */
+  keyDocs?: TermKeyDocs;
+  /** Phải trả theo bảng giá mới nhất; null khi chưa có bảng giá. */
+  payable?: number | null;
+  /** Ngân hàng đã chi trừ NCC hoàn. */
+  netPaid?: number;
+  /** Việc đang mở trong hộp việc của hồ sơ này. */
+  waiting?: Array<{ stepKey: string; departmentKey: string; label: string; title: string; expectedAt: string }>;
+
   createdAt: string;
 
   updatedAt: string;
 };
 
+export type TermKeyDocState = "ok" | "pending" | "na";
+export type TermKeyDoc = { state: TermKeyDocState; hint: string };
+export type TermKeyDocs = Record<"payL1" | "delivery" | "invoiceL1" | "pricing" | "invoiceAdj" | "settlement", TermKeyDoc>;
+export type TermListScope = "OPEN" | "COMPLETED" | "CANCELLED" | "ALL";
+
 export type TermPurchaseOrderListQuery = {
   keyword?: string;
+
+  scope?: TermListScope;
 
   status?: TermOrderStatus;
 
@@ -384,6 +413,7 @@ export type TermGoodsReceipt = {
 
   /** Kho đã nhập vào tồn lúc nào; giao nhận xong (CONFIRMED) mà chưa có thì hàng chưa vào tồn. */
   stockPostedAt?: string | null;
+  adjustmentRequests?: ReceiptAdjustmentRequest[];
 
   /** Kho duyệt nhập "được bán, chưa được xuất": chờ quản lý kho mở xuất. */
   issueHeld?: boolean;
@@ -958,6 +988,16 @@ export type TermPurchaseOrderDetail = {
 
   termFlowType?: TermPurchaseFlowType;
 
+  /** Kiểu giá: chuẩn (STS) hay Hải Linh. */
+  pricingMethod?: "STANDARD" | "HAI_LINH";
+
+  priceOption?: "DISCOUNT" | "OFFICIAL" | null;
+  supplierTaxCode?: string | null;
+  supplierAddress?: string | null;
+
+  /** Hóa đơn NCC theo đợt (kiểu Hải Linh). */
+  supplierInvoices?: Array<{ id: string; invoiceSymbol: string | null; invoiceNo: string | null; invoiceDate: string | null; qtyActual: number | null; officialAmountBeforeVat: number | null; diffBeforeVat: number | null; adjustmentInvoiceNo: string | null; adjustmentInvoiceDate: string | null }>;
+
   orderDate: string;
 
   expectedDate?: string | null;
@@ -1052,6 +1092,8 @@ export type CreateTermGoodsReceiptPayload = {
   factoryBarrelQty?: number;
   receiptDocumentTemplate?: "TEMPLATE_1" | "TEMPLATE_2";
   sourceFile?: File;
+  /** Tối đa 3 file chứng từ; file đầu là chứng từ gốc của phiếu. */
+  sourceFiles?: File[];
   tempC?: number;
   density?: number;
   standardQtyV15?: number;
@@ -1061,20 +1103,33 @@ export type CreateTermGoodsReceiptPayload = {
   note?: string;
 };
 
-export type TermPurchaseOrderListResult = Paged<TermPurchaseOrderListItem>;
+export type TermPurchaseOrderListResult = Paged<TermPurchaseOrderListItem> & { counts?: Record<TermListScope, number> };
+
+export type ReceiptAdjustmentRequest = {
+  id: string; goodsReceiptId: string; status: "PENDING" | "APPROVED" | "REJECTED" | "SUPERSEDED";
+  reason: string; reviewNote?: string | null; requestedByName?: string; createdAt: string; reviewedAt?: string | null;
+  beforeSnapshot: Record<string, any>; proposedSnapshot: Record<string, any>;
+  receipt?: { id: string; receiptNo: string; warehouse: { name: string; code: string }; purchaseOrder?: { id: string; orderNo: string } };
+};
+
+export type TermReceiptAttachment = { id: string; fileName: string; fileUrl: string; mimeType?: string | null; sizeBytes?: number | null };
 
 export type UpdateTermGoodsReceiptPayload =
-  Partial<CreateTermGoodsReceiptPayload>;
+  Partial<CreateTermGoodsReceiptPayload> & { relatedUpdatesConfirmed?: boolean; adjustmentReason?: string };
 
 
 // =========================
 // CONTRACT / TRANSPORT / LOGISTICS
 // =========================
 
-export type TermTransportMode = "SEA" | "PIPELINE" | "TRUCK" | "BARGE" | "OTHER";
+export type TermTransportMode = "SEA" | "PIPELINE" | "ROAD" | "TRUCK" | "BARGE" | "OTHER";
+
+export const TERM_TRANSPORT_LABELS: Record<string, string> = { PIPELINE: "Đường ống", SEA: "Đường biển", ROAD: "Đường bộ (xe lấy tại kho NCC)" };
 
 export type ValidateTermContractResult = {
   valid: boolean;
+  /** Kiểu giá của NCC: HAI_LINH thì hồ sơ bắt đầu bằng đề nghị mua hàng, không có bảng giá tạm tính. */
+  pricingMethod?: "STANDARD" | "HAI_LINH";
   reason?: string;
   message?: string;
   contract?: {

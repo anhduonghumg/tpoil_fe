@@ -47,7 +47,7 @@ const PLAN_STATUS: Record<string, { label: string; color?: string }> = {
 
 let rowSeq = 0;
 const newKey = () => `row-${++rowSeq}`;
-const parseMoney = (value?: string) => Number(String(value || "").replace(/[^\d.-]/g, ""));
+const parseMoney = (value?: string) => String(value || "").replace(/[^\d-]/g, "") as unknown as number;
 
 export function PaymentPlanDrawer({ request, mode, onClose }: { request: PaymentPlanRequest | null; mode: PaymentPlanDrawerMode; onClose: () => void }) {
   const bankAccountsQuery = useBankAccountsOptions();

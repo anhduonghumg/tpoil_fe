@@ -5,6 +5,7 @@ import dayjs, { Dayjs } from "dayjs";
 import type { CreateTermPricingPayload, TermPricingStage, TermPurchaseOrderDetail, TermPricingStageType } from "../types";
 import { TermPurchaseOrdersApi } from "../api";
 import { notifyApiError } from "../../../shared/lib/notification";
+import "./term-price-sheet.css";
 
 const { Text } = Typography;
 
@@ -43,6 +44,8 @@ type FormValues = {
   /** Giá trị thanh toán theo đơn hàng nhập tay; bỏ trống = tự tính. */
   contractPaymentAmountInputVnd?: number | null;
   bankGuaranteeRate?: number;
+  /** Thuế suất VAT (%) của bảng; mặc định theo dòng đơn mua. */
+  vatRate?: number;
   note?: string;
 };
 
@@ -205,7 +208,7 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
   const transportFeeVnd = cleanNumber(values?.transportFeeVnd) ?? 0;
   const storageFeeVnd = cleanNumber(values?.storageFeeVnd) ?? 0;
   const transportDeductionVnd = cleanNumber(values?.transportDeductionVnd) ?? 0;
-  const vatRate = Number(data.lines?.[0]?.taxRate ?? 8) / 100;
+  const vatRate = (cleanNumber(values?.vatRate) ?? Number(data.lines?.[0]?.taxRate ?? 8)) / 100;
 
   const fobUsdPerBbl = roundNumber(mops + premium + specialTax, 3);
   const billBarrelQty = cleanNumber(values?.billBarrelQty) ?? (qty ? qty / 159 : 0);
@@ -400,6 +403,7 @@ function buildInitialValues(data: TermPurchaseOrderDetail, kind: SheetPricingKin
     // Số nhập tay chỉ giữ khi mở lại đúng bảng đó, không mang sang bảng khác.
     contractPaymentAmountInputVnd: initialStage?.contractPaymentAmountInputVnd ?? null,
     bankGuaranteeRate: source?.bankGuaranteeRate ?? 0,
+    vatRate: source?.vatRate ?? Number(data.lines?.[0]?.taxRate ?? 8),
     note: initialStage?.note ?? undefined,
   };
 }
@@ -513,7 +517,7 @@ function buildPayload(values: FormValues, data: TermPurchaseOrderDetail, kind: S
     fundAdjustmentVndPerLiter: signedFundAdjustment(values),
     contractPaymentRate: cleanNumber(values.contractPaymentRate),
     contractPaymentAmountInputVnd: cleanNumber(values.contractPaymentAmountInputVnd ?? undefined),
-    vatRate: Number(data.lines?.[0]?.taxRate ?? 8),
+    vatRate: cleanNumber(values.vatRate) ?? Number(data.lines?.[0]?.taxRate ?? 8),
     bankGuaranteeRate: cleanNumber(values.bankGuaranteeRate),
     note: values.note?.trim() || undefined,
     lines: buildLines(data, kind),
@@ -1179,7 +1183,17 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               </Form.Item>
             </SheetRow>
 
-            <SheetRow label={`${fmt(preview.vatRate * 100)}% VAT`} unit="VND">
+            <SheetRow
+              label={
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span>VAT</span>
+                  <Form.Item name="vatRate" noStyle>
+                    <InputNumber min={0} max={100} style={{ width: 84 }} addonAfter="%" />
+                  </Form.Item>
+                </div>
+              }
+              unit="VND"
+            >
               <SheetText>{fmt(preview.vatAmount)}</SheetText>
             </SheetRow>
 
@@ -1248,49 +1262,6 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
         </div>
       </Form>
 
-      <style>
-        {`
-          .term-price-sheet {
-            width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-            background: #fff;
-            font-size: 13px;
-          }
-          .term-price-sheet th,
-          .term-price-sheet td {
-            border: 1px solid #1f2937;
-            padding: 4px 6px;
-            vertical-align: middle;
-          }
-          .term-price-sheet th {
-            background: #f8fafc;
-            text-align: center;
-            font-weight: 900;
-          }
-          .term-price-sheet-label {
-            font-weight: 700;
-          }
-          .term-price-sheet-label.strong,
-          .term-price-sheet-value.strong {
-            font-weight: 900;
-          }
-          .term-price-sheet-unit {
-            text-align: center;
-            color: #0f172a;
-          }
-          .term-price-sheet-value {
-            text-align: right;
-          }
-          .term-price-sheet-note {
-            color: #64748b;
-            font-size: 12px;
-          }
-          .term-price-sheet .ant-form-item {
-            margin-bottom: 0;
-          }
-        `}
-      </style>
     </Modal>
   );
 }

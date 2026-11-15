@@ -1,453 +1,104 @@
-// features/customers/ui/CustomerOverviewSidebar.tsx
-import { Empty, Spin, Typography, Tag, Divider, Button, Tooltip } from "antd";
-import { EditOutlined, PlusOutlined } from "@ant-design/icons"; // Thêm icon nếu cần
-import { useState } from "react";
+import { Alert, Button, Empty, Skeleton, Tag, Tooltip, Typography } from "antd";
+import { BankOutlined, ContactsOutlined, FileTextOutlined, PlusOutlined, TeamOutlined, WalletOutlined } from "@ant-design/icons";
+import { useState, type ReactNode } from "react";
 import type { CustomerOverview } from "../types";
 import { useCustomerOverview, usePartyBankAccounts } from "../hooks";
 import CustomerContractsModal from "./CustomerContractsModal";
 import AssignContractsModal from "./AssignContractModal";
 import PartyBankAccountsModal from "./PartyBankAccountsModal";
+import { extractApiError } from "../../../shared/lib/httpError";
+import "../customer-layout.css";
 
-const { Text, Link } = Typography;
+const { Text } = Typography;
+type OverviewCustomer = CustomerOverview["customer"] & {
+  merchantLabel?: string | null;
+  owners?: { sales?: { fullName?: string } | null; accounting?: { fullName?: string } | null; legal?: { fullName?: string } | null };
+  credit?: { creditLimit?: number | string | null };
+};
 
-interface Props {
+export default function CustomerOverviewSidebar({ customerId, partyKind = "CUSTOMER" }: {
   customerId?: string | null;
-  /** Quyết định cách diễn giải tài khoản ngân hàng: chi tiền đi hay nhận tiền về. */
   partyKind?: "CUSTOMER" | "SUPPLIER";
-}
-
-export default function CustomerOverviewSidebar({
-  customerId,
-  partyKind = "CUSTOMER",
-}: Props) {
+}) {
   const [contractsOpen, setContractsOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
-
-  const { data, isLoading } = useCustomerOverview(customerId || undefined);
-  // API overview không trả tài khoản ngân hàng; dùng thẳng endpoint riêng để khối này
-  // tự làm mới sau khi sửa trong modal (cùng query key).
+  const overviewQuery = useCustomerOverview(customerId || undefined);
   const bankAccounts = usePartyBankAccounts(customerId || undefined);
+  const noun = partyKind === "SUPPLIER" ? "nhà cung cấp" : "khách hàng";
 
-  // ===== Style chung cho container căn giữa =====
-  const centerStyle: React.CSSProperties = {
-    height: "100%",
-    padding: 16,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  };
+  if (!customerId) return <div className="customer-sidebar-state"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`Chọn ${noun} để xem thông tin`} /></div>;
+  if (overviewQuery.isLoading) return <div className="customer-sidebar-content"><Skeleton active avatar paragraph={{ rows: 8 }} /></div>;
+  if (!overviewQuery.data) return <div className="customer-sidebar-state"><Alert type="error" showIcon message="Không tải được thông tin" description={overviewQuery.error ? extractApiError(overviewQuery.error).message : "Vui lòng thử lại."} action={<Button size="small" onClick={() => void overviewQuery.refetch()}>Thử lại</Button>} /></div>;
 
-  if (!customerId) {
-    return (
-      <div style={centerStyle}>
-        <Empty
-          description="Chọn khách hàng để xem"
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
-      </div>
-    );
-  }
+  const overview = overviewQuery.data;
+  const customer = overview.customer as OverviewCustomer;
+  const groups = overview.contracts;
+  const totalContracts = Object.values(groups ?? {}).reduce((total, items) => total + (Array.isArray(items) ? items.length : 0), 0);
+  const activeContracts = groups?.active?.length ?? 0;
+  const activeAccounts = (bankAccounts.list.data ?? []).filter(account => account.isActive !== false);
+  const defaultAccount = activeAccounts.find(account => account.isDefault) ?? activeAccounts[0];
+  const creditLimit = customer.credit?.creditLimit ?? customer.creditLimit;
+  const creditValue = creditLimit != null && Number.isFinite(Number(creditLimit)) ? `${Number(creditLimit).toLocaleString("vi-VN")} ₫` : "Chưa thiết lập";
+  const status = customer.status === "Active" ? { label: "Đang hoạt động", color: "green" } : customer.status === "Blacklisted" ? { label: "Danh sách đen", color: "red" } : { label: "Ngừng hoạt động", color: "default" };
 
-  if (isLoading || !data) {
-    return (
-      <div style={centerStyle}>
-        <Spin />
-      </div>
-    );
-  }
-
-  const overview = data as CustomerOverview;
-  const customer: any = overview.customer;
-  const groups = overview.contracts ?? {};
-
-  const totalContracts =
-    (groups.active?.length ?? 0) +
-    (groups.expired?.length ?? 0) +
-    (groups.upcoming?.length ?? 0) +
-    (groups.cancelled?.length ?? 0) +
-    (groups.terminated?.length ?? 0);
-
-  const salesOwnerName =
-    customer.salesOwner?.fullName ?? customer.salesOwnerName ?? "-";
-  const accountingOwnerName =
-    customer.accountingOwner?.fullName ?? customer.accountingOwnerName ?? "-";
-  const paymentTermText =
-    typeof customer.paymentTermDays === "number"
-      ? `${customer.paymentTermDays} ngày`
-      : "-";
-
-  // Tài khoản đã ngừng dùng vẫn còn trong DB để chứng từ cũ tra lại được, nhưng không
-  // nên chiếm chỗ ở bảng tóm tắt.
-  const activeBankAccounts = (bankAccounts.list.data ?? []).filter(
-    (account) => account.isActive !== false,
-  );
-  const defaultBankAccount =
-    activeBankAccounts.find((account) => account.isDefault) ??
-    activeBankAccounts[0];
-  // console.log("Customer overview data:", customer);
-  // console.log("account", customer?.owners?.accounting?.fullName);
-  // console.log("sale", customer?.owners?.sales?.fullName);
-  return (
-    <>
-      <div
-        style={{
-          height: "100%",
-          padding: "16px 20px",
-          overflowY: "auto",
-          backgroundColor: "#fff",
-        }}
-      >
-        {/* ===== HEADER: TÊN + CODE ===== */}
-        <div style={{ marginBottom: 16 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              gap: 8,
-              justifyContent: "space-between",
-            }}
-          >
-            <div>
-              <Text
-                strong
-                style={{ fontSize: 16, display: "block", lineHeight: 1.4 }}
-              >
-                {customer.name}
-              </Text>
-              {customer.code && (
-                <Tag
-                  color="default"
-                  style={{
-                    marginTop: 4,
-                    border: "none",
-                    backgroundColor: "#f5f5f5",
-                  }}
-                >
-                  {customer.code}
-                </Tag>
-              )}
-            </div>
-            {/* Nút hành động nhanh (Ví dụ: Sửa) - Có thể bỏ nếu không cần */}
-            {/* <Button type="text" size="small" icon={<EditOutlined />} /> */}
-          </div>
+  return <>
+    <div className="customer-sidebar-content">
+      {overviewQuery.isError && <Alert type="warning" showIcon message="Chưa làm mới được thông tin; đang hiển thị dữ liệu gần nhất." action={<Button size="small" onClick={() => void overviewQuery.refetch()}>Thử lại</Button>} />}
+      <div className="customer-profile">
+        <div className="customer-profile-identity">
+          <div className="customer-profile-name" title={customer.name}>{customer.name}</div>
+          <div className="customer-profile-meta"><Text className="customer-profile-code" copyable={customer.code ? { text: customer.code } : false}>{customer.code || "Chưa có mã"}</Text><Tag color={status.color}>{status.label}</Tag></div>
         </div>
-
-        {/* ===== SECTION 1: THÔNG TIN CHÍNH ===== */}
-        <SectionTitle>Thông tin chung</SectionTitle>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <InfoRow label="MST" value={customer.taxCode} copyable />
-          {/*
-            Loại thương nhân quyết định chiều được phép giao dịch (TNPP mua và bán, TNDM
-            chỉ bán cho họ, TNDL chỉ mua của họ), nên nó mới là phân loại đáng nhìn ở đây
-            — thay cho B2B/B2C vốn không còn được khai ở đâu nữa.
-          */}
-          <InfoRow
-            label="Loại thương nhân"
-            value={
-              customer.merchantRole ? (
-                <Tooltip title={customer.merchantLabel}>
-                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                    {customer.merchantRole}
-                  </Tag>
-                </Tooltip>
-              ) : (
-                <Text type="secondary">Không phải thương nhân xăng dầu</Text>
-              )
-            }
-          />
-          {/* <InfoRow
-            label="Trạng thái"
-            value={
-              customer.status ? (
-                <Tag
-                  color={customer.status === "ACTIVE" ? "success" : "default"}
-                >
-                  {customer.status}
-                </Tag>
-              ) : (
-                "-"
-              )
-            }
-          /> */}
-          <InfoRow
-            label="Hạn mức nợ"
-            value={
-              customer.creditLimit != null
-                ? `${customer.creditLimit.toLocaleString("vi-VN")} đ`
-                : "-"
-            }
-            valueStyle={{ fontWeight: 600 }}
-          />
-          <InfoRow label="Kỳ thanh toán" value={paymentTermText} />
-        </div>
-
-        <StyledDivider />
-
-        {/* ===== SECTION 2: PHỤ TRÁCH ===== */}
-        <SectionTitle>Người phụ trách</SectionTitle>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <InfoRow
-            label="Kế toán"
-            value={customer?.owners?.accounting?.fullName}
-          />
-          <InfoRow label="Sales" value={customer?.owners?.sales?.fullName} />
-        </div>
-
-        <StyledDivider />
-
-        {/* ===== SECTION 3: HỢP ĐỒNG (Gọn gàng nhất) ===== */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 8,
-          }}
-        >
-          <SectionTitle style={{ marginBottom: 0 }}>Hợp đồng</SectionTitle>
-          <Tooltip title="Gán thêm hợp đồng">
-            <Button
-              type="dashed"
-              size="small"
-              shape="circle"
-              icon={<PlusOutlined />}
-              onClick={() => setAssignOpen(true)}
-            />
-          </Tooltip>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "#F9FAFB",
-            padding: "10px 12px",
-            borderRadius: 6,
-          }}
-        >
-          {totalContracts === 0 ? (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 13,
-              }}
-            >
-              <Text type="secondary">Chưa có hợp đồng</Text>
-              <Link onClick={() => setAssignOpen(true)}>Gán ngay</Link>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                fontSize: 13,
-              }}
-            >
-              <span>
-                Tổng số: <b>{totalContracts}</b>
-              </span>
-              <Link onClick={() => setContractsOpen(true)}>
-                Xem chi tiết &rarr;
-              </Link>
-            </div>
-          )}
-        </div>
-
-        <StyledDivider />
-
-        {/* ===== SECTION 4: TÀI KHOẢN NGÂN HÀNG ===== */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 8,
-          }}
-        >
-          <SectionTitle style={{ marginBottom: 0 }}>
-            Tài khoản ngân hàng
-          </SectionTitle>
-          <Tooltip title="Thêm tài khoản ngân hàng">
-            <Button
-              type="dashed"
-              size="small"
-              shape="circle"
-              icon={<PlusOutlined />}
-              onClick={() => setBankOpen(true)}
-            />
-          </Tooltip>
-        </div>
-
-        <div
-          style={{
-            backgroundColor: "#F9FAFB",
-            padding: "10px 12px",
-            borderRadius: 6,
-          }}
-        >
-          {activeBankAccounts.length === 0 ? (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 13,
-              }}
-            >
-              <Text type="secondary">Chưa có tài khoản</Text>
-              <Link onClick={() => setBankOpen(true)}>Thêm ngay</Link>
-            </div>
-          ) : (
-            <div style={{ fontSize: 13 }}>
-              {/* Tài khoản mặc định là cái được điền sẵn lên chứng từ, nên nó đứng đầu. */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <span style={{ minWidth: 0 }}>
-                  <b>{defaultBankAccount?.accountNo}</b>
-                  <Text
-                    type="secondary"
-                    style={{ display: "block", fontSize: 12 }}
-                    ellipsis
-                  >
-                    {defaultBankAccount?.bankName}
-                  </Text>
-                </span>
-                <Link onClick={() => setBankOpen(true)}>
-                  {activeBankAccounts.length > 1
-                    ? `+${activeBankAccounts.length - 1} tài khoản →`
-                    : "Xem chi tiết →"}
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ===== GHI CHÚ ===== */}
-        {customer.note && (
-          <>
-            <StyledDivider />
-            <SectionTitle>Ghi chú</SectionTitle>
-            <div
-              style={{
-                fontSize: 13,
-                color: "#4B5563",
-                whiteSpace: "pre-wrap",
-                lineHeight: 1.5,
-                background: "#fff",
-                border: "1px dashed #e5e7eb",
-                padding: 8,
-                borderRadius: 4,
-              }}
-            >
-              {customer.note}
-            </div>
-          </>
-        )}
       </div>
 
-      {/* Modals giữ nguyên */}
-      <CustomerContractsModal
-        open={contractsOpen}
-        onClose={() => setContractsOpen(false)}
-        customerId={customer.id}
-        customerName={customer.name}
-        contractsGroups={overview.contracts}
-      />
-      <AssignContractsModal
-        open={assignOpen}
-        onClose={() => setAssignOpen(false)}
-        customerId={customer.id}
-        customerName={customer.name}
-      />
-      <PartyBankAccountsModal
-        open={bankOpen}
-        onClose={() => setBankOpen(false)}
-        customerId={customer.id}
-        customerName={customer.name}
-      />
-    </>
-  );
-}
+      <SidebarSection title="Thông tin liên hệ" icon={<ContactsOutlined />}>
+        <InfoRow label="Mã số thuế" value={customer.taxCode} copyable />
+        <InfoRow label="Điện thoại" value={customer.contactPhone ? <a href={`tel:${customer.contactPhone}`}>{customer.contactPhone}</a> : null} />
+        <InfoRow label="Email" value={customer.contactEmail ? <a href={`mailto:${customer.contactEmail}`}>{customer.contactEmail}</a> : null} />
+        <InfoRow label="Địa chỉ xuất HĐ" value={customer.billingAddress} stacked />
+        {customer.shippingAddress && <InfoRow label="Địa chỉ giao hàng" value={customer.shippingAddress} stacked />}
+      </SidebarSection>
 
-/* ============ SUB-COMPONENTS TINH GỌN ============ */
+      <SidebarSection title="Thông tin giao dịch" icon={<WalletOutlined />}>
+        <InfoRow label="Loại thương nhân" value={customer.merchantRole ? <Tooltip title={customer.merchantLabel}><Tag color="cyan">{customer.merchantRole}</Tag>{customer.merchantLabel && <span className="customer-merchant-label">{customer.merchantLabel}</span>}</Tooltip> : "Chưa phân loại"} stacked />
+        <div className="customer-credit-summary"><span>Hạn mức công nợ</span><strong>{creditValue}</strong></div>
+        {customer.paymentTermDays != null && <InfoRow label="Kỳ thanh toán" value={`${customer.paymentTermDays} ngày`} />}
+      </SidebarSection>
 
-function StyledDivider() {
-  return <Divider style={{ margin: "16px 0", borderColor: "#f0f0f0" }} />;
-}
+      <SidebarSection title="Người phụ trách" icon={<TeamOutlined />}>
+        <InfoRow label="Kinh doanh" value={customer.owners?.sales?.fullName ?? customer.salesOwnerName} />
+        <InfoRow label="Kế toán" value={customer.owners?.accounting?.fullName ?? customer.accountingOwnerName} />
+        {customer.owners?.legal?.fullName && <InfoRow label="Pháp chế" value={customer.owners.legal.fullName} />}
+      </SidebarSection>
 
-function SectionTitle({
-  children,
-  style,
-}: {
-  children: React.ReactNode;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <div
-      style={{
-        fontSize: 12,
-        fontWeight: 600,
-        textTransform: "uppercase",
-        color: "#9CA3AF",
-        marginBottom: 8,
-        letterSpacing: 0.5,
-        ...style,
-      }}
-    >
-      {children}
+      <SidebarSection title="Hợp đồng" icon={<FileTextOutlined />} action={<Button size="small" type="text" icon={<PlusOutlined />} aria-label="Gán hợp đồng" onClick={() => setAssignOpen(true)}>Gán</Button>}>
+        <div className="customer-sidebar-summary"><div><strong>{totalContracts}</strong><span>hợp đồng</span>{activeContracts > 0 && <Tag color="green">{activeContracts} hiệu lực</Tag>}</div>
+          {totalContracts > 0 ? <Button size="small" type="link" onClick={() => setContractsOpen(true)}>Xem tất cả</Button> : <Button size="small" type="link" onClick={() => setAssignOpen(true)}>Gán hợp đồng</Button>}
+        </div>
+      </SidebarSection>
+
+      <SidebarSection title="Tài khoản ngân hàng" icon={<BankOutlined />} action={<Button size="small" type="text" icon={<PlusOutlined />} aria-label="Quản lý tài khoản ngân hàng" onClick={() => setBankOpen(true)} />}>
+        {bankAccounts.list.isLoading ? <Skeleton active paragraph={{ rows: 1 }} title={false} /> : bankAccounts.list.isError ? <Alert type="warning" showIcon message="Chưa tải được tài khoản ngân hàng" action={<Button size="small" onClick={() => void bankAccounts.list.refetch()}>Thử lại</Button>} /> : defaultAccount ? <div className="customer-bank-summary">
+          <div className="customer-bank-heading"><strong>{defaultAccount.bankName}</strong><Tag color="cyan">Mặc định</Tag></div>
+          <Text className="customer-bank-number" copyable={{ text: defaultAccount.accountNo }}>{defaultAccount.accountNo}</Text>
+          <div className="customer-bank-owner">{defaultAccount.accountName}</div>
+          <Button size="small" type="link" onClick={() => setBankOpen(true)}>{activeAccounts.length > 1 ? `Xem ${activeAccounts.length} tài khoản` : "Quản lý tài khoản"}</Button>
+        </div> : <div className="customer-sidebar-summary"><Text type="secondary">Chưa có tài khoản</Text><Button size="small" type="link" onClick={() => setBankOpen(true)}>Thêm mới</Button></div>}
+      </SidebarSection>
+
+      {customer.note && <SidebarSection title="Ghi chú" icon={<FileTextOutlined />}><div className="customer-sidebar-note">{customer.note}</div></SidebarSection>}
     </div>
-  );
+    {contractsOpen && <CustomerContractsModal open onClose={() => setContractsOpen(false)} customerId={customer.id} customerName={customer.name} contractsGroups={groups} />}
+    {assignOpen && <AssignContractsModal open onClose={() => setAssignOpen(false)} customerId={customer.id} customerName={customer.name} />}
+    {bankOpen && <PartyBankAccountsModal open onClose={() => setBankOpen(false)} customerId={customer.id} customerName={customer.name} partyKind={partyKind} />}
+  </>;
 }
 
-/**
- * InfoRow: Hiển thị Label bên trái, Value bên phải trên cùng 1 dòng.
- * Giúp giao diện gọn gàng, giống Property Sheet.
- */
-interface InfoRowProps {
-  label: string;
-  value: React.ReactNode;
-  valueStyle?: React.CSSProperties;
-  copyable?: boolean;
+function SidebarSection({ title, icon, action, children }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return <section className="customer-sidebar-section"><div className="customer-sidebar-section-heading"><h3>{icon}<span>{title}</span></h3>{action}</div><div className="customer-sidebar-section-body">{children}</div></section>;
 }
 
-function InfoRow({ label, value, valueStyle, copyable }: InfoRowProps) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "baseline",
-        fontSize: 14,
-      }}
-    >
-      <span style={{ color: "#6B7280", flexShrink: 0, marginRight: 16 }}>
-        {label}
-      </span>
-      <div
-        style={{
-          textAlign: "right",
-          color: "#111827",
-          flex: 1,
-          wordBreak: "break-word",
-          ...valueStyle,
-        }}
-      >
-        {value ? (
-          copyable ? (
-            <Text copyable={{ text: String(value) }}>{value}</Text>
-          ) : (
-            value
-          )
-        ) : (
-          "-"
-        )}
-      </div>
-    </div>
-  );
+function InfoRow({ label, value, copyable = false, stacked = false }: { label: string; value?: ReactNode; copyable?: boolean; stacked?: boolean }) {
+  return <div className={`customer-info-row${stacked ? " customer-info-row-stacked" : ""}`}><span className="customer-info-label">{label}</span><div className="customer-info-value">{value == null || value === "" ? <Text type="secondary">Chưa có</Text> : copyable && typeof value === "string" ? <Text copyable={{ text: value }}>{value}</Text> : value}</div></div>;
 }

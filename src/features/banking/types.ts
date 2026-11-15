@@ -333,6 +333,9 @@ export type MatchSuggestionItem = {
   dueDate?: string | null;
   score: number;
   suggestedAllocatedAmount: number;
+  /** Gợi ý theo kế hoạch / đơn mua (không có công nợ cụ thể) dùng làm khóa dự phòng. */
+  paymentPlanId?: UUID;
+  purchaseOrderId?: UUID;
 };
 
 export type MatchSuggestionResponse = {
@@ -671,4 +674,133 @@ export type CashLedger = {
     reconciliationStatus?: string | null;
     balanceAfter: number;
   }>;
+};
+
+/* ---------------- Chi tiền: hàng đợi theo đợt chi (GET /banking/payment-queue) ---------------- */
+
+export type QueueSource = "TM_LOT" | "TM_RETAIL" | "TERM" | "GENERAL";
+export type QueueStage = "PLAN" | "APPROVAL" | "PAY" | "MATCH" | "RETURNED" | "DONE";
+
+export type PaymentQueueRow = {
+  key: string;
+  source: QueueSource;
+  stages: QueueStage[];
+  requestId: string;
+  requestNo: string;
+  requestDate: string;
+  requestStatus: string;
+  purchaseOrderId: string | null;
+  orderNo: string | null;
+  partyCode: string | null;
+  partyName: string;
+  lineId: string | null;
+  lineNo: number | null;
+  lineCount: number | null;
+  dueDate: string | null;
+  paymentDeadline: string | null;
+  amount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  unmatchedAmount: number;
+  method: string | null;
+  sourceAccount: { id: string; bankCode: string; accountNo: string } | null;
+  beneficiary: { bankName: string | null; accountNo: string | null } | null;
+  batch: { id: string; batchNo: string; status: string; hasUnc: boolean; itemId: string; itemStatus: string } | null;
+  matchKeys: string[];
+  content: string | null;
+  category: string | null;
+  note: string | null;
+  flags: string[];
+};
+
+export type PaymentQueueResponse = { rows: PaymentQueueRow[]; counts: Record<QueueStage, number> };
+
+/* ---------------- Khớp tiền ra với hồ sơ chi ---------------- */
+
+export type OutgoingTarget = {
+  key: string;
+  type: "CP" | "CL" | "TI" | "GP" | "GR";
+  source: QueueSource;
+  title: string;
+  subtitle: string;
+  orderNo: string | null;
+  requestNo: string;
+  partyCode: string | null;
+  partyName: string;
+  lineNo: number | null;
+  remaining: number;
+  sourceAccountId: string | null;
+  dueDate: string | null;
+  recorded: boolean;
+  hasUnc?: boolean;
+};
+
+/** feeDiff: dòng sao kê lớn hơn hồ sơ một khoản nhỏ — phí ngân hàng trừ chung vào lệnh. */
+export type OutgoingSuggestion = OutgoingTarget & { confidence: "HIGH" | "MEDIUM"; exact: boolean; feeDiff?: number; reasons: string[] };
+export type OutgoingGroup = "sure" | "review" | "unknown" | "internal";
+
+export type OutgoingTxn = {
+  id: string;
+  bankAccountId: string;
+  txnDate: string;
+  amount: number;
+  remaining: number;
+  matched: number;
+  description: string;
+  counterpartyName: string | null;
+  counterpartyAcc: string | null;
+  externalRef: string | null;
+  importId: string | null;
+  reconciliationStatus: string;
+  bankAccount: { id: string; bankCode: string; accountNo: string };
+};
+
+export type OutgoingQueueRow = OutgoingTxn & {
+  group: OutgoingGroup;
+  suggestions: OutgoingSuggestion[];
+  /** Dòng không tìm thấy hồ sơ mà nội dung có mã đơn: chứng từ đó đang kẹt ở bước nào. */
+  hint: string | null;
+  recognition: {
+    kind: string;
+    reason: string;
+    party: { partyId: string; partyCode: string; partyName: string } | null;
+    payerAccount: string | null;
+    pairedTransaction: { id: string; bankCode: string; accountNo: string; txnDate: string; reconciliationStatus: string } | null;
+    undeclaredCompanyAccount: string | null;
+  } | null;
+};
+
+export type OutgoingQueueResponse = {
+  rows: OutgoingQueueRow[];
+  counts: Record<OutgoingGroup, number>;
+  sums: Record<OutgoingGroup, number>;
+  truncated: boolean;
+};
+
+export type OutgoingLink = { kind: "COMMERCIAL" | "GENERAL" | "TERM" | "PAYABLE" | "FEE"; id: string; batchId?: string; title: string; subtitle: string; amount: number };
+
+export type OutgoingDoneRow = {
+  id: string;
+  txnDate: string;
+  amount: number;
+  description: string;
+  counterpartyName: string | null;
+  externalRef: string | null;
+  reconciliationStatus: string;
+  ignoredReason: string | null;
+  bankAccount: { id: string; bankCode: string; accountNo: string };
+  links: OutgoingLink[];
+};
+
+export type OutgoingTargetsResponse = {
+  transaction: OutgoingTxn & { recognition: any };
+  suggestions: OutgoingSuggestion[];
+  others: OutgoingTarget[];
+  links: OutgoingLink[];
+};
+
+export type OutgoingForTargetResponse = {
+  targets: OutgoingTarget[];
+  suggested: (OutgoingTxn & { suggestion: OutgoingSuggestion })[];
+  others: OutgoingTxn[];
 };

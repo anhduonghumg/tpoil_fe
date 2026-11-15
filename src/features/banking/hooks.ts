@@ -42,6 +42,9 @@ export const bankingKeys = {
   paymentPlanRequests: () => ["banking", "payment-plan-requests"] as const,
   generalPaymentReconciliationQueue: () => ["banking", "general-payment-reconciliation-queue"] as const,
   recentGeneralPaymentReconciliations: () => ["banking", "recent-general-payment-reconciliations"] as const,
+  paymentQueue: () => ["banking", "payment-queue"] as const,
+  outgoingQueue: (query: Record<string, unknown>) => ["banking", "outgoing-queue", query] as const,
+  outgoingDone: (query: Record<string, unknown>) => ["banking", "outgoing-done", query] as const,
 };
 
 export function useGeneralPaymentRequests() {
@@ -55,7 +58,10 @@ export function useCreateGeneralPaymentRequest() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: Record<string, unknown>) => BankingApi.createGeneralPaymentRequest(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() });
+      qc.invalidateQueries({ queryKey: bankingKeys.paymentQueue() });
+    },
   });
 }
 
@@ -64,7 +70,10 @@ export function useGeneralPaymentRequestAction() {
   return useMutation({
     mutationFn: ({ id, action, data = {} }: { id: string; action: "approve" | "reject" | "bankVerify" | "bankReturn" | "resubmit"; data?: Record<string, unknown> }) =>
       BankingApi.generalPaymentRequestAction(id, action, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() });
+      qc.invalidateQueries({ queryKey: bankingKeys.paymentQueue() });
+    },
   });
 }
 
@@ -72,7 +81,10 @@ export function useRecordGeneralPayment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => BankingApi.recordGeneralPayment(id, data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: bankingKeys.generalPaymentRequests() });
+      qc.invalidateQueries({ queryKey: bankingKeys.paymentQueue() });
+    },
   });
 }
 
@@ -281,6 +293,7 @@ function useRefreshPaymentPlans() {
   return () => {
     qc.invalidateQueries({ queryKey: bankingKeys.paymentPlanRequests() });
     qc.invalidateQueries({ queryKey: bankingKeys.termPaymentPendingRequests() });
+    qc.invalidateQueries({ queryKey: bankingKeys.paymentQueue() });
     qc.invalidateQueries({ queryKey: ["commercial-lots"] });
     qc.invalidateQueries({ queryKey: ["purchaseOrders"] });
     qc.invalidateQueries({ queryKey: APP_BOOTSTRAP_QUERY_KEY });
@@ -647,5 +660,88 @@ export function useConfirmTermPaymentBatchItemPaid(batchId?: string) {
       qc.invalidateQueries({ queryKey: bankingKeys.termPaymentBatchDetail(batchId) });
       qc.invalidateQueries({ queryKey: APP_BOOTSTRAP_QUERY_KEY });
     },
+  });
+}
+
+/* ---------------- Chi tiền + khớp tiền ra (màn mới) ---------------- */
+
+/** Hàng đợi chi tiền gộp mọi nguồn, mỗi dòng một đợt chi. */
+export function usePaymentQueue() {
+  return useQuery({
+    queryKey: bankingKeys.paymentQueue(),
+    queryFn: () => BankingApi.paymentQueue(),
+  });
+}
+
+export function useOutgoingQueue(query: { bankAccountId?: string; keyword?: string; importId?: string }) {
+  return useQuery({
+    queryKey: bankingKeys.outgoingQueue(query),
+    queryFn: () => BankingApi.outgoingQueue(query),
+  });
+}
+
+export function useOutgoingDone(query: { bankAccountId?: string; keyword?: string; importId?: string; page: number; pageSize: number }, enabled = true) {
+  return useQuery({
+    queryKey: bankingKeys.outgoingDone(query),
+    queryFn: () => BankingApi.outgoingDone(query),
+    enabled,
+  });
+}
+
+export function useOutgoingTargets(transactionId: string | undefined, keyword: string) {
+  return useQuery({
+    queryKey: ["banking", "outgoing-targets", transactionId, keyword],
+    queryFn: () => BankingApi.outgoingTargets(transactionId!, keyword || undefined),
+    enabled: Boolean(transactionId),
+  });
+}
+
+export function useOutgoingForTarget(keys: string[] | undefined) {
+  return useQuery({
+    queryKey: ["banking", "outgoing-for-target", keys],
+    queryFn: () => BankingApi.outgoingForTarget(keys!),
+    enabled: Boolean(keys?.length),
+  });
+}
+
+/** Sau khi khớp / đảo khớp: làm mới toàn bộ dữ liệu ngân hàng và các màn mua hàng đọc trạng thái chi. */
+function useRefreshAfterMatch() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: bankingKeys.all });
+    qc.invalidateQueries({ queryKey: ["commercial-lots"] });
+    qc.invalidateQueries({ queryKey: ["purchaseOrders"] });
+    qc.invalidateQueries({ queryKey: APP_BOOTSTRAP_QUERY_KEY });
+  };
+}
+
+export function useOutgoingMatch() {
+  const refresh = useRefreshAfterMatch();
+  return useMutation({
+    mutationFn: ({ transactionId, targets, feeVnd, note }: { transactionId: string; targets: { key: string; amountVnd?: number }[]; feeVnd?: number; note?: string }) =>
+      BankingApi.outgoingMatch(transactionId, { targets, feeVnd, note }),
+    onSuccess: refresh,
+    onError: (error) => {
+      refresh();
+      notify.error(extractApiError(error).message || "Không khớp được giao dịch");
+    },
+  });
+}
+
+export function useOutgoingAutoMatch() {
+  const refresh = useRefreshAfterMatch();
+  return useMutation({
+    mutationFn: (transactionIds: string[]) => BankingApi.outgoingAutoMatch(transactionIds),
+    onSuccess: refresh,
+    onError: (error) => notify.error(extractApiError(error).message || "Không khớp được giao dịch"),
+  });
+}
+
+export function useOutgoingUnmatch() {
+  const refresh = useRefreshAfterMatch();
+  return useMutation({
+    mutationFn: ({ transactionId, reason }: { transactionId: string; reason: string }) => BankingApi.outgoingUnmatch(transactionId, reason),
+    onSuccess: refresh,
+    onError: (error) => notify.error(extractApiError(error).message || "Không đảo khớp được"),
   });
 }

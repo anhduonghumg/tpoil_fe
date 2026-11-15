@@ -1,353 +1,335 @@
-import React from "react";
-import {
-  Button,
-  Card,
-  Col,
-  Descriptions,
-  Empty,
-  Modal,
-  Row,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import React, { useState } from "react";
+import { Alert, Button, Dropdown, Empty, Modal, Space, Spin, Tag, Tooltip, Typography } from "antd";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { LeftOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckOutlined, EditOutlined, EllipsisOutlined, PaperClipOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { notify } from "../../../shared/lib/notification";
 import { extractApiError } from "../../../shared/lib/httpError";
-import { usePostSupplierInvoice, useSupplierInvoiceDetail } from "../hooks";
+import "../../../shared/ui/page-shell.css";
+import {
+  useDeleteSupplierInvoice,
+  useInvalidateSupplierInvoice,
+  usePostSupplierInvoice,
+  useSupplierInvoiceDetail,
+  useUnpostSupplierInvoice,
+} from "../hooks";
 import type { SupplierInvoiceDetail } from "../types";
+import { purchaseOrderPath } from "../orderPath";
+import SupplierInvoiceEditor, { lineAmounts } from "../ui/SupplierInvoiceEditor";
+import { formatMoney, formatQty } from "../../commercial-lots/ui/labels";
+import "../../commercial-lots/commercial-lots.css";
+import "../ui/supplier-invoice.css";
 
-function money(n: number): string {
-  return new Intl.NumberFormat("vi-VN").format(Math.round(n));
-}
+type Line = SupplierInvoiceDetail["lines"][number];
 
-function toNumber(x: any): number {
-  const n = Number(String(x ?? "0").replaceAll(",", ""));
-  return Number.isFinite(n) ? n : 0;
-}
+const STATUS: Record<string, { label: string; color: string }> = {
+  DRAFT: { label: "Nháp", color: "gold" },
+  POSTED: { label: "Đã ghi sổ", color: "green" },
+  VOID: { label: "Đã hủy", color: "default" },
+};
+const PAYABLE_STATUS: Record<string, string> = {
+  OPEN: "Chưa trả",
+  PARTIAL: "Trả một phần",
+  SETTLED: "Đã trả đủ",
+  VOID: "Đã hủy",
+};
 
-function statusTag(s: SupplierInvoiceDetail["status"]) {
-  switch (s) {
-    case "DRAFT":
-      return <Tag>Nháp</Tag>;
-    case "POSTED":
-      return <Tag color="green">Đã post</Tag>;
-    case "VOID":
-      return <Tag color="red">Đã void</Tag>;
-    default:
-      return <Tag>{s}</Tag>;
-  }
-}
+const n = (value: unknown) => {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const amountsOf = (line: Line) =>
+  lineAmounts({ qty: n(line.qty), unitPrice: n(line.unitPrice), discount: n(line.discountAmount), taxRate: n(line.taxRate) });
 
 export default function PurchaseInvoiceDetailPage() {
   const navigate = useNavigate();
-  const params = useParams();
-  const id = params.id;
-
+  const { id } = useParams();
   const detailQ = useSupplierInvoiceDetail(id);
   const postMut = usePostSupplierInvoice();
-
+  const unpostMut = useUnpostSupplierInvoice();
+  const deleteMut = useDeleteSupplierInvoice();
+  const refresh = useInvalidateSupplierInvoice();
+  const [editing, setEditing] = useState(false);
   const inv = detailQ.data;
-
-  const onPost = () => {
-    if (!id) return;
-
-    Modal.confirm({
-      title: "Xác nhận post hóa đơn",
-      content:
-        "Sau khi post, hệ thống sẽ chuyển tồn kho từ Pending sang Posted và tạo công nợ phải trả.",
-      okText: "Post hóa đơn",
-      cancelText: "Đóng",
-      onOk: async () => {
-        try {
-          await postMut.mutateAsync({ id, payload: {} });
-          await detailQ.refetch();
-          notify.success("Đã post hóa đơn");
-        } catch (error: any) {
-          const { code, message } = extractApiError(error);
-          const normalized = `${code || ""} ${message}`;
-
-          if (normalized.includes("INVOICE_NOT_DRAFT")) {
-            notify.error("Chỉ được post hóa đơn ở trạng thái nháp");
-            return;
-          }
-
-          if (normalized.includes("INVENTORY_NEGATIVE_PENDING")) {
-            notify.error("Không thể post vì PendingDocQty không đủ");
-            return;
-          }
-
-          if (normalized.includes("INVOICE_LINE_GR_NOT_CONFIRMED")) {
-            notify.error("Có dòng hàng tham chiếu phiếu nhận chưa xác nhận");
-            return;
-          }
-
-          notify.error(message || "Không post được hóa đơn");
-        }
-      },
-    });
-  };
-
-  const cols: ColumnsType<any> = [
-    {
-      title: "Sản phẩm",
-      dataIndex: "productId",
-      render: (_: any, r: any) =>
-        r?.product?.name ? (
-          <span>
-            {r.product?.code ? (
-              <Typography.Text type="secondary">
-                {r.product.code}{" "}
-              </Typography.Text>
-            ) : null}
-            {r.product.name}
-          </span>
-        ) : (
-          r.productId
-        ),
-    },
-    {
-      title: "Kho",
-      dataIndex: "supplierLocationId",
-      render: (_: any, r: any) =>
-        r?.supplierLocation?.name ?? r.supplierLocationId,
-    },
-    {
-      title: "Số lượng",
-      dataIndex: "qty",
-      width: 120,
-      align: "right",
-      render: (v) => money(toNumber(v)),
-    },
-    {
-      title: "Đơn giá",
-      dataIndex: "unitPrice",
-      width: 160,
-      align: "right",
-      render: (v) => (v == null ? "-" : `${money(toNumber(v))} đ`),
-    },
-    {
-      title: "Thành tiền",
-      width: 160,
-      align: "right",
-      render: (_: any, r: any) => {
-        const qty = toNumber(r.qty);
-        const price = toNumber(r.unitPrice);
-        return <Typography.Text strong>{money(qty * price)} đ</Typography.Text>;
-      },
-    },
-  ];
 
   if (detailQ.isLoading) {
     return (
-      <div style={{ padding: 16 }}>
-        <Typography.Text type="secondary">Đang tải hóa đơn...</Typography.Text>
+      <div style={{ padding: 48, textAlign: "center" }}>
+        <Spin />
       </div>
     );
   }
+  if (!inv) return <Empty description="Không tìm thấy hóa đơn" />;
 
-  if (!inv) {
+  const orderPath = inv.purchaseOrderId ? purchaseOrderPath({ ...(inv.purchaseOrder as any), id: inv.purchaseOrderId }) : null;
+  const back = () => (orderPath ? navigate(`${orderPath}?tab=invoices`) : navigate(-1));
+  const fail = (error: unknown, fallback: string) => notify.error(extractApiError(error).message || fallback);
+  const status = STATUS[inv.status] ?? { label: inv.status, color: "default" };
+  const payable = inv.payableSettlement;
+  const total = n(inv.totalAmount);
+  const sums = inv.lines.reduce(
+    (sum, line) => {
+      const amount = amountsOf(line);
+      return { qty: sum.qty + n(line.qty), gross: sum.gross + amount.gross, discount: sum.discount + amount.discount, tax: sum.tax + n(line.taxAmount ?? amount.tax) };
+    },
+    { qty: 0, gross: 0, discount: 0, tax: 0 },
+  );
+  const paid = payable ? n(payable.amountSettled) : 0;
+  // Hóa đơn nhập trước khi có chiết khấu / VAT theo đơn: báo để sửa lại.
+  const differsFromOrder = inv.lines.some((line) => {
+    const order = line.purchaseOrderLine;
+    if (!order) return false;
     return (
-      <div style={{ padding: 16 }}>
-        <Empty description="Không tìm thấy hóa đơn" />
-        <div style={{ marginTop: 12 }}>
-          <Button
-            icon={<LeftOutlined />}
-            onClick={() => navigate("/commercial-purchases/retail")}
-          >
-            Quay lại
-          </Button>
-        </div>
-      </div>
+      Math.abs(n(line.unitPrice) - n(order.unitPrice)) > 1e-6 ||
+      Math.abs(n(line.discountAmount) - n(order.discountAmount)) > 1e-3 ||
+      Math.abs(n(line.taxRate) - n(order.taxRate)) > 1e-6
     );
-  }
+  });
+  const outstanding = payable ? n(payable.outstandingAmount ?? n(payable.amountTotal) - paid) : 0;
+
+  const post = () =>
+    Modal.confirm({
+      title: `Ghi sổ hóa đơn ${inv.invoiceNo}?`,
+      content: `Ghi nhận công nợ phải trả ${formatMoney(total)} đ; tiền đã chi trước theo đơn tự trừ vào hóa đơn.`,
+      okText: "Ghi sổ",
+      cancelText: "Đóng",
+      onOk: async () => {
+        try {
+          await postMut.mutateAsync({ id: inv.id, payload: {} });
+          await refresh();
+          notify.success("Đã ghi sổ hóa đơn");
+        } catch (error) {
+          fail(error, "Không ghi sổ được hóa đơn");
+        }
+      },
+    });
+
+  const unpost = (thenEdit: boolean) =>
+    Modal.confirm({
+      title: thenEdit ? "Bỏ ghi sổ để sửa hóa đơn?" : `Bỏ ghi sổ hóa đơn ${inv.invoiceNo}?`,
+      content: "Công nợ của hóa đơn được đảo về 0, tiền đã chi theo đơn quay về chờ hóa đơn. Hóa đơn về nháp, sửa xong ghi sổ lại.",
+      okText: "Bỏ ghi sổ",
+      cancelText: "Đóng",
+      onOk: async () => {
+        try {
+          await unpostMut.mutateAsync(inv.id);
+          notify.success("Đã bỏ ghi sổ, hóa đơn về nháp");
+          if (thenEdit) setEditing(true);
+        } catch (error) {
+          fail(error, "Không bỏ ghi sổ được hóa đơn");
+        }
+      },
+    });
+
+  const remove = () =>
+    Modal.confirm({
+      title: `Xóa hóa đơn ${inv.invoiceNo}?`,
+      content: "Số lượng của hóa đơn trả lại đơn mua. File hóa đơn vẫn giữ trong hồ sơ đơn.",
+      okText: "Xóa",
+      okButtonProps: { danger: true },
+      cancelText: "Đóng",
+      onOk: async () => {
+        try {
+          await deleteMut.mutateAsync(inv.id);
+          notify.success("Đã xóa hóa đơn");
+          back();
+        } catch (error) {
+          fail(error, "Không xóa được hóa đơn");
+        }
+      },
+    });
+
+  const edit = () => (inv.status === "POSTED" ? unpost(true) : setEditing(true));
+  const menuItems: MenuProps["items"] = [
+    ...(inv.sourceFileUrl ? [{ key: "file", label: "Mở file hóa đơn", icon: <PaperClipOutlined /> }] : []),
+    ...(orderPath ? [{ key: "order", label: "Mở đơn mua / hồ sơ" }] : []),
+    ...(inv.status === "POSTED" ? [{ type: "divider" as const }, { key: "unpost", label: "Bỏ ghi sổ" }] : []),
+    ...(inv.status === "DRAFT" ? [{ type: "divider" as const }, { key: "delete", label: "Xóa hóa đơn", danger: true }] : []),
+  ];
+  const onMenu: MenuProps["onClick"] = ({ key }) => {
+    if (key === "file" && inv.sourceFileUrl) window.open(inv.sourceFileUrl, "_blank");
+    if (key === "order") back();
+    if (key === "unpost") unpost(false);
+    if (key === "delete") remove();
+  };
+
+  const columns: ColumnsType<Line> = [
+    {
+      title: "Mặt hàng",
+      key: "product",
+      width: 110,
+      render: (_, line) => (
+        <Tooltip title={line.product?.name}>
+          <span className="data-grid-clip data-grid-strong">{line.product?.code ?? "-"}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: "Kho / khu vực",
+      key: "place",
+      width: 110,
+      render: (_, line) => {
+        const place = line.supplierLocation ?? line.supplierLocationArea;
+        return (
+          <Tooltip title={place?.name}>
+            <span className="data-grid-clip">{place?.code ?? place?.name ?? "-"}</span>
+          </Tooltip>
+        );
+      },
+    },
+    { title: "Số lượng", key: "qty", width: 110, align: "right", render: (_, line) => <span className="data-grid-num">{formatQty(line.qty)}</span> },
+    { title: "Đơn giá", key: "price", width: 110, align: "right", render: (_, line) => <span className="data-grid-num">{formatMoney(line.unitPrice)}</span> },
+    {
+      title: "CK/đv",
+      key: "discount",
+      width: 96,
+      align: "right",
+      render: (_, line) => (
+        <div className="data-grid-stack">
+          <span className="data-grid-num">{n(line.discountAmount) ? formatMoney(line.discountAmount) : "-"}</span>
+          {line.purchaseOrderLine && Math.abs(n(line.discountAmount) - n(line.purchaseOrderLine.discountAmount)) > 1e-3 ? (
+            <span className="data-grid-sub">đơn {formatMoney(line.purchaseOrderLine.discountAmount)}</span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      title: "Thành tiền",
+      key: "net",
+      width: 140,
+      align: "right",
+      render: (_, line) => {
+        const amount = amountsOf(line);
+        return (
+          <div className="data-grid-stack">
+            <span className="data-grid-num">{formatMoney(line.netAmount ?? amount.net)}</span>
+            {amount.discount ? <span className="data-grid-sub">trước CK {formatMoney(amount.gross)}</span> : null}
+          </div>
+        );
+      },
+    },
+    { title: "VAT", key: "taxRate", width: 64, align: "right", render: (_, line) => `${n(line.taxRate)}%` },
+    { title: "Tiền thuế", key: "tax", width: 120, align: "right", render: (_, line) => <span className="data-grid-num">{formatMoney(line.taxAmount ?? amountsOf(line).tax)}</span> },
+    {
+      title: "Tổng",
+      key: "total",
+      width: 140,
+      align: "right",
+      render: (_, line) => <span className="data-grid-num data-grid-strong">{formatMoney(n(line.netAmount ?? amountsOf(line).net) + n(line.taxAmount ?? amountsOf(line).tax))}</span>,
+    },
+  ];
 
   return (
-    <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: 16,
-          gap: 12,
-        }}
-      >
-        <div>
-          <Space size={8} wrap>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {inv.invoiceNo}
-            </Typography.Title>
-            {statusTag(inv.status)}
-          </Space>
-          <Typography.Text type="secondary">
-            Chi tiết hóa đơn nhà cung cấp.
-          </Typography.Text>
+    <div className="page-shell lot-detail">
+      <div className="lot-detail-header">
+        <div className="lot-detail-identity">
+          <Button size="small" icon={<ArrowLeftOutlined />} title="Quay lại" onClick={back} />
+          <Typography.Title level={4} className="lot-detail-title">
+            HĐ {inv.invoiceNo}
+          </Typography.Title>
+          <Tag color={status.color}>{status.label}</Tag>
+          <span className="lot-detail-meta">
+            <Tooltip title={inv.supplier?.name}>
+              <strong>{inv.supplier?.code ?? inv.supplier?.name}</strong>
+            </Tooltip>
+            {inv.invoiceSymbol ? <span>Ký hiệu {inv.invoiceSymbol}</span> : null}
+            <span>Ngày {dayjs(inv.invoiceDate).format("DD/MM/YYYY")}</span>
+            {inv.purchaseOrder?.orderNo && orderPath ? (
+              <a onClick={back}>Đơn {inv.purchaseOrder.orderNo}</a>
+            ) : null}
+            {inv.sourceFileUrl ? (
+              <a href={inv.sourceFileUrl} target="_blank" rel="noreferrer" title={inv.sourceFileName ?? undefined}>
+                <PaperClipOutlined /> {inv.sourceFileName || "File hóa đơn"}
+              </a>
+            ) : (
+              <span className="data-grid-sub">Chưa có file</span>
+            )}
+          </span>
         </div>
-
-        <Button
-          size="small"
-          icon={<LeftOutlined />}
-          onClick={() =>
-            inv.purchaseOrderId
-              ? navigate(
-                  inv.purchaseOrder?.orderType === "LOT"
-                    ? `/commercial-purchases/lots/${inv.purchaseOrderId}`
-                    : `/purchase-orders/${inv.purchaseOrderId}`,
-                )
-              : navigate("/commercial-purchases/retail")
-          }
-        >
-          Quay lại
-        </Button>
+        <Space size={6}>
+          {inv.status === "DRAFT" ? (
+            <Button size="small" type="primary" icon={<CheckOutlined />} loading={postMut.isPending} onClick={post}>
+              Ghi sổ
+            </Button>
+          ) : null}
+          {inv.status !== "VOID" ? (
+            <Button size="small" icon={<EditOutlined />} loading={unpostMut.isPending} onClick={edit}>
+              Sửa
+            </Button>
+          ) : null}
+          <Dropdown menu={{ items: menuItems, onClick: onMenu }} trigger={["click"]} placement="bottomRight">
+            <Button size="small" icon={<EllipsisOutlined />} aria-label="Thao tác khác" />
+          </Dropdown>
+        </Space>
       </div>
 
-      <Row gutter={16} align="top">
-        <Col xs={24} xl={14}>
-          <Card
-            title="Thông tin hóa đơn"
-            size="small"
-            style={{ marginBottom: 16 }}
-          >
-            <Descriptions bordered size="small" column={2}>
-              <Descriptions.Item label="Số hóa đơn">
-                {inv.invoiceNo}
-              </Descriptions.Item>
-              <Descriptions.Item label="Ký hiệu">
-                {inv.invoiceSymbol || "-"}
-              </Descriptions.Item>
+      <section className="lot-detail-block">
+        <header>
+          <span>Tiền</span>
+          <span className="data-grid-sub">
+            {inv.status === "POSTED" && inv.postedAt
+              ? `Ghi sổ ${dayjs(inv.postedAt).format("DD/MM/YYYY HH:mm")}`
+              : inv.status === "DRAFT"
+                ? "Chưa ghi sổ: chưa tính công nợ"
+                : ""}
+          </span>
+        </header>
+        <div className="invoice-detail-block-grid">
+          <Figure label="Tiền hàng" value={formatMoney(sums.gross)} sub={`SL ${formatQty(sums.qty)}`} />
+          <Figure label="Chiết khấu" value={formatMoney(sums.discount)} />
+          <Figure label="Thuế GTGT" value={formatMoney(sums.tax)} />
+          <Figure label="Tổng thanh toán" value={formatMoney(total)} strong />
+          <Figure label="Đã trả" value={payable ? formatMoney(paid) : "—"} sub={payable ? PAYABLE_STATUS[payable.status] ?? payable.status : undefined} />
+          <Figure label="Còn nợ" value={payable ? formatMoney(outstanding) : "—"} danger={outstanding > 0} />
+        </div>
+      </section>
 
-              <Descriptions.Item label="Nhà cung cấp">
-                {inv.supplier?.name ?? inv.supplierCustomerId}
-              </Descriptions.Item>
-              <Descriptions.Item label="Ngày hóa đơn">
-                {inv.invoiceDate
-                  ? dayjs(inv.invoiceDate).format("DD/MM/YYYY")
-                  : "-"}
-              </Descriptions.Item>
+      {differsFromOrder && inv.status !== "VOID" ? (
+        <Alert
+          type="warning"
+          showIcon
+          message={
+            <span>
+              Đơn giá / chiết khấu / VAT trên hóa đơn khác đơn mua.{" "}
+              <a onClick={edit}>Sửa hóa đơn</a> và bấm "lấy tất cả theo đơn" nếu hóa đơn NCC đúng như đơn.
+            </span>
+          }
+        />
+      ) : null}
 
-              <Descriptions.Item label="Đơn mua">
-                {inv.purchaseOrder?.orderNo ?? inv.purchaseOrderId ?? "-"}
-              </Descriptions.Item>
-              <Descriptions.Item label="Tổng tiền">
-                {inv.totalAmount != null
-                  ? `${money(toNumber(inv.totalAmount))} đ`
-                  : "-"}
-              </Descriptions.Item>
+      {inv.note || inv.paymentRequests?.length ? (
+        <div className="invoice-detail-links">
+          {inv.note ? <span className="invoice-detail-note">Ghi chú: {inv.note}</span> : null}
+          {inv.paymentRequests?.map((request) => (
+            <span key={request.id} className="data-grid-sub">
+              Đề nghị TT {request.requestNo}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
-              <Descriptions.Item label="Posted lúc">
-                {inv.postedAt
-                  ? dayjs(inv.postedAt).format("DD/MM/YYYY HH:mm")
-                  : "-"}
-              </Descriptions.Item>
-              <Descriptions.Item label="File PDF">
-                {inv.sourceFileName ||
-                  (inv.sourceFileUrl ? "Có file đính kèm" : "-")}
-              </Descriptions.Item>
+      <CommonTable<Line> tableKey="purchases:invoice-detail:lines:v2" rowKey="id" size="small" pagination={false} columns={columns} dataSource={inv.lines} />
 
-              <Descriptions.Item label="Ghi chú" span={2}>
-                {inv.note ?? "-"}
-              </Descriptions.Item>
-            </Descriptions>
-          </Card>
+      <SupplierInvoiceEditor
+        open={editing}
+        poId={inv.purchaseOrderId}
+        invoiceId={inv.id}
+        onClose={() => setEditing(false)}
+        onSaved={() => detailQ.refetch()}
+      />
+    </div>
+  );
+}
 
-          <Card title="Dòng hàng hóa đơn" size="small">
-            <Table
-              rowKey="id"
-              size="middle"
-              dataSource={inv.lines}
-              columns={cols}
-              pagination={false}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24} xl={10}>
-          <Card title="Thao tác" size="small" style={{ marginBottom: 16 }}>
-            <Typography.Paragraph type="secondary">
-              {inv.status === "DRAFT"
-                ? "Hóa đơn này đang ở trạng thái nháp. Có thể post để ghi nhận công nợ và chuyển tồn kho Pending sang Posted."
-                : inv.status === "POSTED"
-                ? "Hóa đơn đã được ghi nhận và đã tạo công nợ phải trả."
-                : "Hóa đơn đã bị void."}
-            </Typography.Paragraph>
-
-            <Space direction="vertical" style={{ width: "100%" }}>
-              {inv.status === "DRAFT" ? (
-                <Button
-                  type="primary"
-                  block
-                  loading={postMut.isPending}
-                  onClick={onPost}
-                >
-                  Post hóa đơn
-                </Button>
-              ) : null}
-
-              {inv.sourceFileUrl ? (
-                <Button
-                  block
-                  onClick={() => window.open(inv.sourceFileUrl!, "_blank")}
-                >
-                  Mở PDF ở tab mới
-                </Button>
-              ) : null}
-
-              {inv.payableSettlement?.id ? (
-                <Card size="small">
-                  <Typography.Text>
-                    <b>Công nợ:</b> {inv.payableSettlement.status}
-                  </Typography.Text>
-                  <br />
-                  <Typography.Text>
-                    <b>Tổng phải trả:</b>{" "}
-                    {inv.payableSettlement.amountTotal != null
-                      ? `${money(
-                          toNumber(inv.payableSettlement.amountTotal),
-                        )} đ`
-                      : "-"}
-                  </Typography.Text>
-                </Card>
-              ) : null}
-            </Space>
-          </Card>
-
-          <Card title="Tệp đính kèm" size="small">
-            {inv.sourceFileName || inv.sourceFileUrl ? (
-              <Space direction="vertical" style={{ width: "100%" }}>
-                <Typography.Text>
-                  <b>Tên file:</b> {inv.sourceFileName || "-"}
-                </Typography.Text>
-
-                {inv.sourceFileChecksum ? (
-                  <Typography.Text
-                    type="secondary"
-                    style={{ wordBreak: "break-all" }}
-                  >
-                    <b>Checksum:</b> {inv.sourceFileChecksum}
-                  </Typography.Text>
-                ) : null}
-
-                {inv.sourceFileUrl ? (
-                  <Button
-                    onClick={() => window.open(inv.sourceFileUrl!, "_blank")}
-                  >
-                    Mở file ở tab mới
-                  </Button>
-                ) : null}
-              </Space>
-            ) : (
-              <Typography.Text type="secondary">
-                Hóa đơn này chưa có file PDF đính kèm.
-              </Typography.Text>
-            )}
-          </Card>
-        </Col>
-      </Row>
+function Figure({ label, value, sub, strong, danger }: { label: string; value: React.ReactNode; sub?: string; strong?: boolean; danger?: boolean }) {
+  return (
+    <div className="lot-figure">
+      <span className="lot-figure-label">{label}</span>
+      <span className={`lot-figure-value${strong ? " lot-figure-strong" : ""}${danger ? " lot-money-due" : ""}`}>{value}</span>
+      {sub ? <span className="lot-figure-sub">{sub}</span> : null}
     </div>
   );
 }

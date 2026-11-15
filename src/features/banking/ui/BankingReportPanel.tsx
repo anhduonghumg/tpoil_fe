@@ -1,26 +1,26 @@
-import React, { useMemo, useState } from "react";
-import { Alert, Button, DatePicker, Empty, Select, Table, Tag } from "antd";
-import { ArrowDownOutlined, ArrowUpOutlined, ClockCircleOutlined, DownloadOutlined, FilterOutlined, SwapOutlined } from "@ant-design/icons";
+import { useMemo, useState, type ReactNode } from "react";
+import { Alert, Button, DatePicker, Empty, Select, Table } from "antd";
+import { DownloadOutlined, FilterOutlined } from "@ant-design/icons";
 import { CommonTable } from "../../../shared/ui/CommonTable";
+import { RefreshButton } from "../../../shared/ui/TableFilter";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
 import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
 import { useBankAccountsOptions, useBankTransactions } from "../hooks";
 import type { BankTransactionItem } from "../types";
-import { PageHeader } from "../../../shared/ui/PageHeader";
 import "../../../shared/ui/data-grid.css";
 import "../../../shared/ui/table-filter.css";
 import { RECONCILIATION_STATUS, accountText, downloadCsv, formatMoney, isReconciled } from "../lib/format";
-import { BankingKpis } from "./BankingKpis";
+import "../banking.css";
 
 const { RangePicker } = DatePicker;
 const REPORT_LIMIT = 1000;
 
 type AccountRow = { key: string; account: string; incoming: number; outgoing: number; count: number; pending: number };
 
-/* embedded: nằm trong một tab của trang báo cáo, nên bỏ khung trang và tiêu đề riêng. */
-export function BankingReportPanel({ embedded = false }: { embedded?: boolean }) {
+/** Dòng tiền theo kỳ, một tab của trang Số dư & dòng tiền. renderTabs: trang vẽ dải tab, bộ lọc nằm bên phải dải tab. */
+export function BankingReportPanel({ renderTabs }: { renderTabs?: (extra: ReactNode) => ReactNode }) {
   const mobile = useIsMobile();
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf("month"), dayjs().endOf("day")]);
@@ -78,57 +78,43 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
   );
   const num = (value: number) => <span className="data-grid-num">{formatMoney(value)}</span>;
 
-  const exportButton = <Button size="small" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!rows.length}>Xuất Excel</Button>;
-  const Shell = embedded ? React.Fragment : PageShell;
+  const accountOptions = ((accountsQuery.data ?? []) as any[]).map((item) => ({ value: item.id, label: `${accountText(item)}${item.accountName ? ` — ${item.accountName}` : ""}` }));
+  const pendingCell = (value: number) => <span className="data-grid-num" style={value ? { color: "#b7791f", fontWeight: 600 } : { color: "#94a3b8" }}>{value}</span>;
 
-  return (
-    <Shell>
-      {embedded ? null : (
-        <PageHeader
-          title="Báo cáo dòng tiền"
-          subtitle="Tổng hợp tiền vào, tiền ra theo tài khoản và tình trạng đối soát trong kỳ."
-          actions={exportButton}
-        />
-      )}
-      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
-        <div className="table-filter-toolbar-left">
-          <RangePicker
-            size="small"
-            allowClear={false}
-            format="DD/MM/YYYY"
-            value={range}
-            onChange={(value) => value?.[0] && value?.[1] && setRange([value[0], value[1]])}
-            presets={[
-              { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("day")] },
-              { label: "Tháng trước", value: [dayjs().subtract(1, "month").startOf("month"), dayjs().subtract(1, "month").endOf("month")] },
-              { label: "Quý này", value: [dayjs().startOf("month").subtract(dayjs().month() % 3, "month"), dayjs().endOf("day")] },
-              { label: "Năm nay", value: [dayjs().startOf("year"), dayjs().endOf("day")] },
-            ]}
-          />
-          <Select
-            size="small"
-            allowClear
-            placeholder="Tất cả tài khoản"
-            value={bankAccountId}
-            onChange={setBankAccountId}
-            style={{ width: 220 }}
-            options={((accountsQuery.data ?? []) as any[]).map((item) => ({ value: item.id, label: `${accountText(item)}${item.accountName ? ` — ${item.accountName}` : ""}` }))}
-          />
-        </div>
-        {embedded ? <div className="table-filter-toolbar-right">{exportButton}</div> : null}
-      </div>}
-      {query.isError && <Alert type="error" showIcon message="Không tải được báo cáo dòng tiền" />}
-      {total > rows.length ? (
-        <Alert type="warning" showIcon message={`Kỳ này có ${total} giao dịch, báo cáo đang tính trên ${rows.length} giao dịch mới nhất. Thu hẹp khoảng ngày để số liệu đầy đủ.`} />
-      ) : null}
-      <BankingKpis
-        items={[
-          { key: "in", label: "Tổng tiền vào", value: formatMoney(summary.incoming), icon: <ArrowDownOutlined />, color: "#1d7a3a" },
-          { key: "out", label: "Tổng tiền ra", value: formatMoney(summary.outgoing), icon: <ArrowUpOutlined />, color: "#c0392b" },
-          { key: "net", label: "Dòng tiền thuần", value: <span style={{ color: summary.net < 0 ? "#c0392b" : "#1d7a3a" }}>{formatMoney(summary.net)}</span>, icon: <SwapOutlined />, color: "#3b6fd4" },
-          { key: "pending", label: "Chưa đối soát", value: summary.pending, hint: `trên ${rows.length} giao dịch`, icon: <ClockCircleOutlined />, color: "#b7791f", warning: summary.pending > 0 },
+  const toolbar = mobile ? null : (
+    <div className="bank-tabs-extra">
+      <RangePicker
+        size="small"
+        allowClear={false}
+        format="DD/MM/YYYY"
+        style={{ width: 220 }}
+        value={range}
+        onChange={(value) => value?.[0] && value?.[1] && setRange([value[0], value[1]])}
+        presets={[
+          { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("day")] },
+          { label: "Tháng trước", value: [dayjs().subtract(1, "month").startOf("month"), dayjs().subtract(1, "month").endOf("month")] },
+          { label: "Quý này", value: [dayjs().startOf("month").subtract(dayjs().month() % 3, "month"), dayjs().endOf("day")] },
+          { label: "Năm nay", value: [dayjs().startOf("year"), dayjs().endOf("day")] },
         ]}
       />
+      <Select size="small" allowClear placeholder="Tất cả tài khoản" value={bankAccountId} onChange={setBankAccountId} style={{ width: 200 }} options={accountOptions} popupMatchSelectWidth={false} />
+      <Button size="small" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!rows.length}>Excel</Button>
+      <RefreshButton loading={query.isFetching} onClick={() => query.refetch()} />
+    </div>
+  );
+
+  return (
+    <>
+      {renderTabs ? renderTabs(toolbar) : null}
+      {query.isError && <Alert type="error" showIcon message="Không tải được báo cáo dòng tiền" />}
+      {query.data ? (
+        <div className="cash-notes">
+          <span>{range[0].format("DD/MM/YYYY")} – {range[1].format("DD/MM/YYYY")}</span>
+          <span>{total} giao dịch</span>
+          {summary.pending ? <span className="bank-flag">{summary.pending} giao dịch chưa đối soát</span> : null}
+          {total > rows.length ? <span className="bank-flag is-danger">Chỉ tính {rows.length} giao dịch mới nhất, thu hẹp khoảng ngày để đủ số</span> : null}
+        </div>
+      ) : null}
       {mobile ? <>
         <MobileActiveFilters items={[
           { key: "range", label: `Kỳ: ${range[0].format("DD/MM/YYYY")} – ${range[1].format("DD/MM/YYYY")}`, onClear: () => setRange([dayjs().startOf("month"), dayjs().endOf("day")]) },
@@ -152,31 +138,28 @@ export function BankingReportPanel({ embedded = false }: { embedded?: boolean })
         loading={query.isLoading}
         dataSource={byAccount}
         pagination={false}
+        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có giao dịch trong kỳ" /> }}
         columns={[
           { title: "Tài khoản", dataIndex: "account", width: 240 },
           { title: "Số GD", dataIndex: "count", align: "right", width: 90 },
-          { title: "Tiền vào", dataIndex: "incoming", align: "right", width: 160, render: num },
+          { title: "Tiền vào", dataIndex: "incoming", align: "right", width: 160, render: (value: number) => <span className={`data-grid-num${value > 0 ? " cash-up" : ""}`}>{formatMoney(value)}</span> },
           { title: "Tiền ra", dataIndex: "outgoing", align: "right", width: 160, render: num },
           { title: "Thuần", key: "net", align: "right", width: 160, render: (_value, row) => <span className="data-grid-num" style={{ color: row.incoming - row.outgoing < 0 ? "#c0392b" : undefined }}>{formatMoney(row.incoming - row.outgoing)}</span> },
-          { title: "Chưa đối soát", dataIndex: "pending", align: "center", width: 120, render: (value) => <Tag color={value ? "orange" : "green"}>{value}</Tag> },
+          { title: "Chưa đối soát", dataIndex: "pending", align: "right", width: 120, render: pendingCell },
         ]}
         summary={() =>
-          byAccount.length > 1 ? (
+          byAccount.length ? (
             <Table.Summary.Row>
               <Table.Summary.Cell index={0}><b>{totals.account}</b></Table.Summary.Cell>
               <Table.Summary.Cell index={1} align="right"><b>{totals.count}</b></Table.Summary.Cell>
               <Table.Summary.Cell index={2} align="right"><b>{num(totals.incoming)}</b></Table.Summary.Cell>
               <Table.Summary.Cell index={3} align="right"><b>{num(totals.outgoing)}</b></Table.Summary.Cell>
               <Table.Summary.Cell index={4} align="right"><b>{num(totals.incoming - totals.outgoing)}</b></Table.Summary.Cell>
-              <Table.Summary.Cell index={5} align="center"><b>{totals.pending}</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={5} align="right">{pendingCell(totals.pending)}</Table.Summary.Cell>
             </Table.Summary.Row>
           ) : null
         }
       />}
-    </Shell>
+    </>
   );
-}
-
-function PageShell({ children }: { children: React.ReactNode }) {
-  return <div className="page-shell">{children}</div>;
 }

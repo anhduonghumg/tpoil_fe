@@ -92,7 +92,7 @@ export function GeneralPaymentCreateModal({ open, onClose }: { open: boolean; on
                 precision={0}
                 style={{ width: "100%" }}
                 formatter={(value) => formatMoney(value)}
-                parser={(value) => Number(String(value || "").replace(/[^\d.-]/g, ""))}
+                parser={(value) => String(value || "").replace(/[^\d-]/g, "") as unknown as number}
               />
             </Form.Item>
           </Col>

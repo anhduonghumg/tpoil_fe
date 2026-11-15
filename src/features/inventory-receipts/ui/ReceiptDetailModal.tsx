@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { useInventoryReceiptDetail } from "../hooks";
 import "../inventory-receipts.css";
+import { purchaseOrderPath } from "../../purchases/orderPath";
 
 /**
  * Chi tiết một phiếu nhập. Tách ra khỏi màn danh sách vì Thẻ kho cũng cần mở đúng
@@ -37,11 +38,7 @@ export function ReceiptDetailModal({
           <Button
             type="primary"
             onClick={() =>
-              navigate(
-                receipt.purchaseOrder?.orderType === "LOT"
-                  ? `/commercial-purchases/lots/${receipt.purchaseOrder.id}`
-                  : `/purchase-orders/${receipt.purchaseOrder?.id}`,
-              )
+              navigate(purchaseOrderPath(receipt.purchaseOrder!))
             }
           >
             Mở đơn mua

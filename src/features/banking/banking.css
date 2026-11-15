@@ -254,46 +254,6 @@ button.banking-kpi:hover {
 
 /* ===== Tiền tại ngân hàng ===== */
 
-.cash-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 28px;
-  padding: 14px 16px;
-  border: 1px solid #e3eaf5;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.cash-hero-label {
-  color: #596579;
-  font-size: 12px;
-}
-
-.cash-hero-value {
-  color: #16305f;
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.cash-hero-value small {
-  margin-left: 4px;
-  color: #596579;
-  font-size: 14px;
-  font-weight: 400;
-}
-
-.cash-hero-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-  padding-bottom: 4px;
-  color: #334155;
-  font-size: 13px;
-}
-
 .cash-up {
   color: #1d7a3a;
 }
@@ -302,57 +262,268 @@ button.banking-kpi:hover {
   color: #c0392b;
 }
 
-.cash-bank-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
+/* ===== Khung màn ngân hàng kiểu bán hàng: tiêu đề "Ngân hàng / Màn", tab có số đếm, ô tìm trên hàng tab ===== */
+.bank-page {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 10px;
 }
 
-.cash-bank-card {
+.bank-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 42px;
+  margin-bottom: 6px;
+}
+
+.bank-page-header h4.ant-typography {
+  margin: 0;
+  color: #172033;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.bank-page-separator {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.bank-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bank-tabs {
+  margin: 0 -16px 10px;
+  padding: 0 16px;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+  background: #fff;
+}
+
+.bank-tabs .ant-tabs {
+  margin-bottom: -1px;
+}
+
+.bank-tabs .ant-tabs-nav {
+  margin: 0;
+}
+
+.bank-tabs .ant-tabs-tab {
+  padding: 12px 12px;
+  font-size: 13px;
+}
+
+.bank-tabs .ant-tabs-nav-wrap {
+  flex: 1 1 auto;
+}
+
+.bank-tabs .ant-tabs-extra-content {
+  display: flex;
+  align-items: center;
+}
+
+.bank-tabs-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 12px;
+}
+
+.bank-tab-attention {
+  color: #c2410c;
+  font-weight: 600;
+}
+
+.bank-row-overdue td:first-child {
+  box-shadow: inset 3px 0 0 #e35d4f;
+}
+
+.bank-flag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 16px;
+  background: #fff4e5;
+  color: #b45309;
+}
+
+.bank-flag.is-danger {
+  background: #fdecea;
+  color: #b42318;
+}
+
+.bank-note {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.bank-target-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid #e3eaf5;
-  border-radius: 8px;
+  gap: 4px;
+}
+
+.bank-target {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 150px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #edf0f5;
+  border-radius: 4px;
   background: #fff;
+}
+
+.bank-target.is-checked {
+  border-color: #3b6fd4;
+  background: #f5f8ff;
+}
+
+.bank-target-main {
+  min-width: 0;
+}
+
+.bank-match-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: #f6f8fb;
+  font-size: 12px;
+}
+
+/* Số dư: một dòng chú thích thay cho ô số to và thẻ ngân hàng. */
+.cash-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.cash-notes b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-notes .bank-flag {
+  margin-right: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Dải tổng tiền hiện có: số to nhất màn, một hàng mảnh. */
+.cash-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  margin-bottom: 6px;
+  border: 1px solid #dfe6f1;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.cash-total-main,
+.cash-total-bank,
+.cash-total-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 16px;
+}
+
+.cash-total-main {
+  min-width: 260px;
+  border-left: 3px solid #1d4ed8;
+  border-radius: 6px 0 0 6px;
+}
+
+.cash-total-label {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.cash-total-value {
+  color: #16305f;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-total-value small {
+  margin-left: 4px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.cash-total-banks {
+  display: flex;
+  flex-wrap: wrap;
+  border-left: 1px solid #edf0f5;
+}
+
+.cash-total-bank {
+  border: 0;
+  border-right: 1px solid #edf0f5;
+  background: transparent;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.cash-bank-card:hover {
-  border-color: #9dbbf0;
-  box-shadow: 0 2px 8px rgba(33, 65, 143, 0.08);
+.cash-total-bank:hover {
+  background: #f5f8fd;
 }
 
-.cash-bank-card.is-active {
-  border-color: #3b6fd4;
-  background: #f3f7ff;
+.cash-total-bank.is-active {
+  background: #eef4ff;
   box-shadow: inset 0 -2px 0 #3b6fd4;
 }
 
-.cash-bank-name {
-  overflow: hidden;
-  color: #334155;
-  font-size: 13px;
+.cash-total-bank-value {
+  color: #16305f;
+  font-size: 15px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
 }
 
-.cash-bank-value {
-  color: #16305f;
-  font-size: 20px;
+.cash-total-side {
+  margin-left: auto;
+  align-items: flex-end;
+  gap: 2px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.cash-total-side b {
+  color: #334155;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.cash-bank-meta {
-  color: #596579;
-  font-size: 12px;
+.cash-total-side b.cash-down {
+  color: #c0392b;
 }
 
-.cash-bank-meta.is-stale {
-  color: #b7791f;
+.cash-total-value.cash-down,
+.cash-total-bank-value.cash-down {
+  color: #c0392b;
 }

@@ -864,6 +864,13 @@
   background: #fff1e6;
 }
 
+/* CK chốt khác CK gốc: chữ xanh đậm để người duyệt thấy dòng nào đã được điều chỉnh. */
+.approval-queue .approval-discount-changed,
+.approval-queue .approval-discount-changed .ant-input-number-input {
+  color: #0958d9;
+  font-weight: 600;
+}
+
 .approval-queue .approval-discount-input.ant-input-number-disabled {
   background: #f5f5f5;
   border-color: #d9d9d9;
@@ -922,6 +929,13 @@
 .sales-grid .ant-table-tbody > tr > td {
   padding: 5px 8px !important;
   border-bottom: 1px solid #f2f4f7;
+}
+
+/* Hàng đo bề ngang ẩn của antd: không được ăn phần đệm ở trên (xem data-grid.css). */
+.sales-grid .ant-table-tbody > tr.ant-table-measure-row > td,
+.sales-grid.approval-queue .ant-table-tbody > tr.ant-table-measure-row > td {
+  padding: 0 !important;
+  border: 0 !important;
 }
 
 /* Kẻ sọc nhẹ: mắt dò ngang cả chục cột mà không lạc dòng. */

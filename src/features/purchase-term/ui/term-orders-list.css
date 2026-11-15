@@ -5,3 +5,27 @@
 .term-orders-grid .ant-table-selection-column { padding-inline: 2px !important; }
 .term-orders-grid .ant-table-cell:last-child { padding-inline: 2px !important; }
 .term-orders-grid .ant-table-pagination { flex-wrap: wrap; row-gap: 8px; }
+
+/* ===== Bộ hồ sơ: 6 mục chính ===== */
+.term-orders-grid .term-list-doc-head { font-size: 11px; line-height: 13px; }
+.term-list-doc {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; border: 0; background: none;
+  color: #d0d5dd; font-size: 13px; cursor: pointer;
+}
+.term-list-doc.is-ok {
+  color: #12b76a;
+  filter: drop-shadow(0 0 3px rgba(18, 183, 106, .7));
+}
+.term-list-doc.is-ok .anticon { stroke: currentColor; stroke-width: 40; }
+.term-list-doc.is-na { color: #d0d5dd; cursor: default; font-weight: 600; }
+
+/* ===== Đã trả NCC ===== */
+.term-list-muted { color: rgba(0, 0, 0, .45); font-size: 11px; }
+.term-list-bar { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: #eaecf0; overflow: hidden; }
+.term-list-bar > i { display: block; height: 100%; background: #2a78d6; border-radius: 2px; }
+.term-list-bar > i.is-full { background: #12b76a; }
+
+/* ===== Đang chờ ===== */
+.term-list-dept { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.term-list-late { color: #dc6803; }

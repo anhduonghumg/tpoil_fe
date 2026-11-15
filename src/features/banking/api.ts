@@ -20,6 +20,12 @@ import type {
   BankTransactionRecognition,
   PaymentPlanRequest,
   SavePaymentPlanPayload,
+  PaymentQueueResponse,
+  OutgoingQueueResponse,
+  OutgoingDoneRow,
+  OutgoingTargetsResponse,
+  OutgoingForTargetResponse,
+  OutgoingLink,
 } from "./types";
 
 const unwrap = (r: any) => r.data?.data ?? r.data;
@@ -236,4 +242,28 @@ export const BankingApi = {
     apiCall<any>("banking.confirmTermPaymentBatchItemPaid", {
       params: { id, itemId },
     }).then((r) => r.data?.data ?? r.data),
+
+  paymentQueue: () => apiCall<PaymentQueueResponse>("banking.paymentQueue").then(unwrap) as Promise<PaymentQueueResponse>,
+
+  outgoingQueue: (query: { bankAccountId?: string; keyword?: string; importId?: string }) =>
+    apiCall<OutgoingQueueResponse>("banking.outgoingQueue", { query }).then(unwrap) as Promise<OutgoingQueueResponse>,
+
+  outgoingDone: (query: { bankAccountId?: string; keyword?: string; importId?: string; page: number; pageSize: number }) =>
+    apiCall("banking.outgoingDone", { query }).then(unwrap) as Promise<{ total: number; page: number; pageSize: number; rows: OutgoingDoneRow[] }>,
+
+  outgoingForTarget: (keys: string[]) =>
+    apiCall<OutgoingForTargetResponse>("banking.outgoingForTarget", { query: { keys: keys.join(",") } }).then(unwrap) as Promise<OutgoingForTargetResponse>,
+
+  outgoingTargets: (id: string, keyword?: string) =>
+    apiCall<OutgoingTargetsResponse>("banking.outgoingTargets", { params: { id }, query: keyword ? { keyword } : {} }).then(unwrap) as Promise<OutgoingTargetsResponse>,
+
+  outgoingLinks: (id: string) => apiCall<OutgoingLink[]>("banking.outgoingLinks", { params: { id } }).then(unwrap) as Promise<OutgoingLink[]>,
+
+  outgoingMatch: (id: string, data: { targets: { key: string; amountVnd?: number }[]; feeVnd?: number; note?: string }) =>
+    apiCall("banking.outgoingMatch", { params: { id }, data }).then(unwrap),
+
+  outgoingAutoMatch: (transactionIds: string[]) =>
+    apiCall("banking.outgoingAutoMatch", { data: { transactionIds } }).then(unwrap) as Promise<{ matched: string[]; failed: { id: string; message: string }[] }>,
+
+  outgoingUnmatch: (id: string, reason: string) => apiCall("banking.outgoingUnmatch", { params: { id }, data: { reason } }).then(unwrap),
 };

@@ -354,11 +354,15 @@ export type ApprovalOrderLine = {
   discountBaseAmount: string;
   /** CK điều chỉnh — người duyệt sửa được ngay trên hàng đợi. */
   discountAdjustmentAmount: string;
-  /** Luôn = gốc + điều chỉnh. */
+  /** CK chốt (CK cuối) — luôn = gốc + điều chỉnh; người duyệt gõ thẳng số này. */
   discountAmount: string;
   /** Cước vận chuyển thu khách trên mỗi đơn vị. */
   transportFeeUnitPrice?: string | null;
   taxRate?: string | null;
+  /** Xe chở dòng này; đơn có cước là một xe riêng nên cước nhập theo xe. */
+  vehiclePlate?: string | null;
+  driverName?: string | null;
+  customerOrderRef?: string | null;
   lineNetAmount: string;
   product: { code?: string | null; name: string; uom: string };
   issueWarehouse?: { name: string } | null;
@@ -1718,6 +1722,11 @@ export type QuickEntryConfirmResult = {
   requestNo?: string;
   /** Những cách viết vừa được ghi nhớ trong lần xác nhận này. */
   learnedAliases?: string[];
+  /**
+   * Đơn lẻ tự nối vào nháp cùng khách, cùng ngày. Có mergedIntoOrderNo là đã nối (id/orderNo
+   * ở trên là nháp đó); có separateReason là để nháp riêng và vì sao.
+   */
+  autoMerge?: { mergedIntoOrderNo?: string; separateReason?: string };
 };
 
 /** Một mốc phải trả của đơn trả chậm. */

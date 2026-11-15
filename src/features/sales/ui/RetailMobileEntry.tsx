@@ -94,7 +94,7 @@ export function RetailMobileEntry(props: Props) {
                 {field("unitPrice", "Đơn giá", false, line)}
               </div>
               <div className="retail-mobile-two-fields">{field("supplySource", "Nguồn hàng", false, line)}{field("transportFeeUnitPrice", "Phí vận chuyển / đơn vị", false, line)}</div>
-              <div className="retail-mobile-line-total">Thành tiền <strong>{money(Number(line.quantity ?? 0) * (Number(line.unitPrice ?? 0) - Number(line.discountBaseAmount ?? 0) - Number(line.discountAdjustmentAmount ?? 0) + Number(line.transportFeeUnitPrice ?? 0)))} đ</strong></div>
+              <div className="retail-mobile-line-total">Thành tiền <strong>{money(Number(line.quantity ?? 0) * (Number(line.unitPrice ?? 0) - Number(line.discountBaseAmount ?? 0) - Number(line.discountAdjustmentAmount ?? 0)))} đ</strong></div>
               <Button size="small" type="text" danger disabled={disabled} icon={<DeleteOutlined />} onClick={() => props.onRemoveLine(order.key, line.key)}>Xóa dòng hàng</Button>
             </div>,
           }))} />

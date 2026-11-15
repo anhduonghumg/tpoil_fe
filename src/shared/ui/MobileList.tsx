@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Badge, Button, ConfigProvider, Popover, Space, Tag } from "antd";
 import { EllipsisOutlined } from "@ant-design/icons";
 import { MobilePageFooter } from "./MobilePageFooter";
@@ -9,19 +9,21 @@ export function MobileList({ children }: { children: React.ReactNode }) {
   return <div className="mobile-list">{children}</div>;
 }
 
-export function MobileListItem({ title, status, description, details, detailsTitle = "Thông tin chi tiết", moreLabel = "Xem thông tin chi tiết", children }: {
+export function MobileListItem({ title, status, description, details, detailsTitle = "Thông tin chi tiết", moreLabel = "Xem thông tin chi tiết", closeDetailsOnAction = false, children }: {
   title: React.ReactNode;
   status?: React.ReactNode;
   description?: React.ReactNode;
   details?: React.ReactNode;
   detailsTitle?: React.ReactNode;
   moreLabel?: string;
+  closeDetailsOnAction?: boolean;
   children?: React.ReactNode;
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return <article className="mobile-list-row">
     <div className="mobile-list-row-heading">
       <strong>{title}</strong>{status}
-      {details ? <Popover trigger="click" placement="bottomRight" title={detailsTitle} content={<div className="mobile-list-details">{details}</div>}>
+      {details ? <Popover trigger="click" placement="bottomRight" open={detailsOpen} onOpenChange={setDetailsOpen} title={detailsTitle} content={<div className="mobile-list-details" onClick={event => { if (closeDetailsOnAction && event.target instanceof Element && event.target.closest("button, a")) setDetailsOpen(false); }}>{details}</div>}>
         <Button size="small" type="text" aria-label={moreLabel} icon={<EllipsisOutlined />} />
       </Popover> : null}
     </div>

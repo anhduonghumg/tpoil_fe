@@ -12,7 +12,8 @@ import "../banking.css";
 type Props = {
   open: boolean;
   onCancel: () => void;
-  onSuccess: () => void;
+  /** importId: lô vừa import, để màn đối soát lọc đúng các dòng vừa vào. */
+  onSuccess: (importId?: string) => void;
 };
 
 export default function ImportStatementModal({
@@ -108,18 +109,18 @@ export default function ImportStatementModal({
       const response = await apiCall("banking.importCommit", {
         data: formData,
       });
-      const result = ((response.data as any)?.data ?? response.data) as { importedCount?: number; duplicatedCount?: number } | undefined;
+      const result = ((response.data as any)?.data ?? response.data) as { id?: string; importedCount?: number; duplicatedCount?: number } | undefined;
       const summary = previewData?.summary;
 
       // Nói rõ dòng nào đi đâu: tiền vào sang Thu tiền, tiền ra sang Sao kê & đối soát.
       notify.success(
         `Đã import ${result?.importedCount ?? summary?.validCount ?? 0} dòng` +
-          (summary?.inCount !== undefined ? ` · ${summary.inCount} thu (xử lý ở Thu tiền) · ${summary.outCount ?? 0} chi (xử lý ở Sao kê)` : "") +
+          (summary?.inCount !== undefined ? ` · ${summary.inCount} tiền vào · ${summary.outCount ?? 0} tiền ra` : "") +
           (result?.duplicatedCount ? ` · bỏ qua ${result.duplicatedCount} dòng trùng` : ""),
       );
       setPreviewOpen(false);
       resetForm();
-      onSuccess();
+      onSuccess(result?.id);
       onCancel();
     } catch (e: any) {
       notifyApiError(e, "Import sao kê thất bại");

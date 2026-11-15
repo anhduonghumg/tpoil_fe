@@ -1,3 +1,20 @@
+import type { CommercialLotOpenTask, LotDossierFile, LotDossierItemState } from "../commercial-lots/types";
+
+/** Số tiền của đơn TM (dùng chung với đơn lô): thanh toán theo đơn, đứng trước hóa đơn. */
+export type RetailPayment = {
+  orderAmount: number;
+  invoicedAmount: number;
+  invoiceDifferenceAmount: number;
+  payableAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  invoiceOutstandingAmount: number;
+  unappliedPrepaidAmount: number;
+  requestedAmount: number;
+  unrequestedAmount: number;
+  isPaid: boolean;
+};
+
 export type RetailLifecycle =
   | "PENDING_APPROVAL"
   | "PENDING_INVOICE"
@@ -17,6 +34,7 @@ export type RetailOrderLine = {
   taxRate?: string | null;
   product?: { id: string; code: string; name: string; uom: string };
   receivingWarehouse?: { id: string; code: string; name: string } | null;
+  plannedReceivingArea?: { id: string; code: string; name: string } | null;
 };
 
 export type RetailReceipt = {
@@ -60,7 +78,12 @@ export type RetailPurchaseListItem = {
     receivedQty: number;
     remainingToReceive: number;
   };
-  salesOrder?: { id: string; orderNo: string } | null;
+  payment: RetailPayment;
+  lines: RetailOrderLine[];
+  contract?: { id: string; code: string; name: string } | null;
+  salesOrder?: { id: string; orderNo: string; customer?: { id: string; code?: string | null; name: string } } | null;
+  /** Việc đang mở trong hộp việc (Việc của tôi). */
+  openTasks?: CommercialLotOpenTask[];
 };
 
 export type RetailPurchaseListResult = {
@@ -68,12 +91,15 @@ export type RetailPurchaseListResult = {
   total: number;
   page: number;
   limit: number;
+  /** Số đơn theo tab: ALL, MINE (cần xử lý), RECEIVE (nhập kho) và từng trạng thái. */
+  counts?: Record<string, number>;
 };
 
 export type RetailPurchaseListQuery = {
   keyword?: string;
   supplierCustomerId?: string;
-  lifecycle?: RetailLifecycle;
+  /** Trạng thái, hoặc nhóm: MINE (cần xử lý), RECEIVE (nhập kho), ALL. */
+  lifecycle?: RetailLifecycle | "MINE" | "RECEIVE" | "ALL";
   dateFrom?: string;
   dateTo?: string;
   page?: number;
@@ -104,12 +130,11 @@ export type RetailPurchaseDetail = {
     receivedQty: number;
     remainingToReceive: number;
   };
-  payment: {
-    payableAmount: number;
-    paidAmount: number;
-    outstandingAmount: number;
-    isPaid: boolean;
-  };
+  payment: RetailPayment;
+  approvedAt?: string | null;
+  openTasks?: CommercialLotOpenTask[];
+  termDossierItems?: LotDossierItemState[];
+  termDossierFiles?: LotDossierFile[];
   profitAndLoss: {
     items: RetailProfitRow[];
     revenue: number;
@@ -126,6 +151,8 @@ export type RetailPurchaseDetail = {
     invoiceDate: string;
     status: "DRAFT" | "POSTED" | "VOIDED";
     totalAmount: string;
+    sourceFileUrl?: string | null;
+    sourceFileName?: string | null;
     openItem?: {
       id: string;
       status: "OPEN" | "PARTIALLY_SETTLED" | "SETTLED" | "VOIDED";
@@ -145,6 +172,7 @@ export type RetailPurchaseDetail = {
     bankCheckNote?: string | null;
     returnedReason?: string | null;
     supplierInvoice?: { id: string; invoiceNo: string } | null;
+    payments?: Array<{ id: string; amountVnd: string; paidAt: string; proofFileUrl?: string | null; proofFileName?: string | null }>;
   }>;
   receipts: RetailReceipt[];
   salesOrder?: {

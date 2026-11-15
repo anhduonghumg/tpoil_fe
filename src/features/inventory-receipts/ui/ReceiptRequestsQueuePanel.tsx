@@ -16,6 +16,7 @@ import {
 } from "../hooks";
 import type { GoodsReceiptIssueMode } from "../types";
 import "../../../shared/components/queue-card.css";
+import { purchaseOrderPath } from "../../purchases/orderPath";
 
 export const RECEIPT_REQUESTS_QUERY = { page: 1, limit: 50, status: "DRAFT" };
 
@@ -74,7 +75,7 @@ export function ReceiptRequestsQueuePanel() {
                   {" · "}
                   <Typography.Link
                     className="queue-card-link"
-                    onClick={() => navigate(`/purchase-orders/${item.purchaseOrder!.id}`)}
+                    onClick={() => navigate(purchaseOrderPath(item.purchaseOrder!))}
                   >
                     {item.purchaseOrder.orderNo}
                   </Typography.Link>

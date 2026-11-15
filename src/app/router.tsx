@@ -3,6 +3,7 @@ import DailyStockReconciliationPage from "../features/operations/DailyStockRecon
 import Login from "../features/auth/pages/Login";
 import ProfilePage from "../features/auth/pages/ProfilePage";
 import Dashboard from "../features/dashboard/pages/Dashboard";
+import MyTasksPage from "../features/workflow/page/MyTasksPage";
 import AppLayout from "../shared/components/Layout/AppLayout";
 import UsersList from "../features/employees/page/UsersList";
 import UserDetail from "../features/employees/page/UserDetail";
@@ -50,10 +51,9 @@ import PurchaseSourceProfitPage from "../features/sales/page/PurchaseSourceProfi
 import SalesManagementReportPage from "../features/sales/page/SalesManagementReportPage";
 import SalesAliasesPage from "../features/sales/page/SalesAliasesPage";
 import CreditConfigPage from "../features/sales/page/CreditConfigPage";
-import BankingDashboardPage from "../features/banking/page/BankingDashboardPage";
 import BankingPaymentsPage from "../features/banking/page/BankingPaymentsPage";
-import BankingReceiptsPage from "../features/banking/page/BankingReceiptsPage";
-import BankingStatementsPage from "../features/banking/page/BankingStatementsPage";
+import BankingApprovalsPage from "../features/banking/page/BankingApprovalsPage";
+import BankingReconcilePage from "../features/banking/page/BankingReconcilePage";
 import BankingReportsPage from "../features/banking/page/BankingReportsPage";
 import BankAccountsPage from "../features/bank-accounts/page/BankAccountsPage";
 import BankImportTemplatesPage from "../features/bank-import-templates/ui/page/BankImportTemplatesPage";
@@ -136,6 +136,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Dashboard /> },
           { path: "dashboard", element: <Dashboard /> },
+          { path: "my-tasks", element: <MyTasksPage /> },
           { path: "profile", element: <ProfilePage /> },
           { path: "notifications", element: <NotificationsCenterPage /> },
           {
@@ -490,34 +491,28 @@ export const router = createBrowserRouter([
               </RouteGuard>
             ),
           },
+          /* Ngân hàng: Số dư (trang đầu) · Chi tiền · Đối soát sao kê · Duyệt chi (GĐ). Đường dẫn cũ chuyển về màn mới. */
           {
             path: "/banking",
-            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingDashboardPage /></RouteGuard>,
-          },
-          {
-            path: "/banking/payment-approvals",
-            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.BANKING_VIEW) || ctx.permissions.has(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE)}><BankingPaymentsPage /></RouteGuard>,
-          },
-          {
-            path: "/banking/receipts",
-            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReceiptsPage /></RouteGuard>,
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReportsPage /></RouteGuard>,
           },
           {
             path: "/banking/payments",
             element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingPaymentsPage /></RouteGuard>,
           },
           {
-            path: "/banking/statements",
-            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingStatementsPage /></RouteGuard>,
+            path: "/banking/approvals",
+            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.BANKING_VIEW) || ctx.permissions.has(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE)}><BankingApprovalsPage /></RouteGuard>,
           },
           {
-            path: "/banking/term-batches",
-            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingPaymentsPage /></RouteGuard>,
+            path: "/banking/reconcile",
+            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReconcilePage /></RouteGuard>,
           },
-          {
-            path: "/banking/reports",
-            element: <RouteGuard need={PERMS.BANKING_VIEW}><BankingReportsPage /></RouteGuard>,
-          },
+          { path: "/banking/payment-approvals", element: <Navigate to="/banking/approvals" replace /> },
+          { path: "/banking/term-batches", element: <Navigate to="/banking/payments?stage=PAY&source=TERM" replace /> },
+          { path: "/banking/statements", element: <Navigate to="/banking/reconcile" replace /> },
+          { path: "/banking/receipts", element: <Navigate to="/banking/reconcile?direction=in" replace /> },
+          { path: "/banking/reports", element: <Navigate to="/banking" replace /> },
           {
             path: "/bank-accounts",
             element: <RouteGuard need={PERMS.BANKING_VIEW}><BankAccountsPage /></RouteGuard>,

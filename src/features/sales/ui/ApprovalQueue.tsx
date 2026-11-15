@@ -12,7 +12,6 @@ import {
   Segmented,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -32,6 +31,8 @@ import type { Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
+import { CommonTable, DateColumnFilter, TextColumnFilter } from "../../../shared/ui/CommonTable";
+import type { CommonColumnTool } from "../../../shared/ui/CommonTable";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
 import {
   useAdjustLineDiscount,
@@ -175,34 +176,70 @@ function violationsOf(request: SalesApprovalRequest) {
 }
 
 /**
- * Ô CK điều chỉnh sửa được tại chỗ. Giữ giá trị cục bộ trong lúc gõ, chỉ gọi API khi
- * rời ô hoặc Enter và giá trị thực sự đổi — backend tính lại thành tiền của cả đơn.
+ * Ô sửa tại chỗ lưu cả khi Enter lẫn khi rời ô. Bấm Enter thì lưu, ô bị khóa trong lúc
+ * lưu nên mất focus và kích hoạt lưu lần hai — cùng một giá trị, hai lần gọi API, hai
+ * thông báo. Nhớ giá trị đang gửi để chỉ gửi một lần; dữ liệu mới về thì mở khóa lại.
  */
-const DiscountAdjustCell: React.FC<{
+function useCommitOnce(stored: number) {
+  const sent = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    sent.current = null;
+  }, [stored]);
+  return {
+    /** true nếu được gửi giá trị này; false nếu không đổi hoặc đang gửi đúng giá trị đó. */
+    take: (next: number) => {
+      if (next === stored || next === sent.current) return false;
+      sent.current = next;
+      return true;
+    },
+    /** Gửi lỗi: cho phép gửi lại. */
+    release: () => {
+      sent.current = null;
+    },
+  };
+}
+
+/**
+ * Ô CK chốt sửa được tại chỗ: người duyệt gõ thẳng mức chiết khấu cuối cùng, không phải
+ * tự tính phần chênh so với CK gốc. Hệ thống vẫn lưu tách gốc + điều chỉnh (= chốt − gốc)
+ * để báo cáo biết đã điều chỉnh bao nhiêu. Chỉ gọi API khi rời ô hoặc Enter và số đổi.
+ */
+const DiscountFinalCell: React.FC<{
   line: ApprovalOrderLine;
   editable: boolean;
-  onCommit: (lineId: string, value: number) => Promise<unknown>;
+  onCommit: (lineId: string, adjustment: number) => Promise<unknown>;
 }> = ({ line, editable, onCommit }) => {
-  const stored = Number(line.discountAdjustmentAmount ?? 0);
+  const base = Number(line.discountBaseAmount ?? 0);
+  const stored = Number(line.discountAmount ?? base);
   const [draft, setDraft] = useState<number | null>(stored);
   const [saving, setSaving] = useState(false);
+  const claim = useCommitOnce(stored);
 
   // Dữ liệu mới về sau khi refetch thì bỏ bản nháp đi.
   React.useEffect(() => {
     setDraft(stored);
   }, [stored]);
 
+  // Chốt khác gốc thì tô màu để người duyệt thấy dòng nào đã được điều chỉnh.
+  const changed = stored !== base;
+  const hint = changed ? `CK gốc ${formatMoney(base)} · điều chỉnh ${formatMoney(stored - base)}` : undefined;
+
   if (!editable) {
-    return <span>{formatMoney(line.discountAdjustmentAmount)}</span>;
+    return (
+      <Tooltip title={hint}>
+        <span className={changed ? "approval-discount-changed" : undefined}>{formatMoney(stored)}</span>
+      </Tooltip>
+    );
   }
 
   const commit = async () => {
     const next = draft ?? 0;
-    if (next === stored) return;
+    if (!claim.take(next)) return;
     setSaving(true);
     try {
-      await onCommit(line.id, next);
+      await onCommit(line.id, next - base);
     } catch {
+      claim.release();
       setDraft(stored);
     } finally {
       setSaving(false);
@@ -210,11 +247,13 @@ const DiscountAdjustCell: React.FC<{
   };
 
   return (
+    <Tooltip title={hint}>
     <InputNumber
       size="small"
       variant="outlined"
-      className={`approval-discount-input${draft !== stored ? " approval-discount-dirty" : ""}`}
+      className={`approval-discount-input${draft !== stored ? " approval-discount-dirty" : ""}${changed ? " approval-discount-changed" : ""}`}
       value={draft}
+      min={0}
       disabled={saving}
       controls={false}
       formatter={(value) =>
@@ -227,26 +266,42 @@ const DiscountAdjustCell: React.FC<{
       onBlur={commit}
       onPressEnter={commit}
     />
+    </Tooltip>
   );
 };
 
+/** Gom BKS về một dạng để "29C-222.22" và "29c 22222" là cùng một xe. */
+const vehicleKey = (plate?: string | null) => (plate ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/**
+ * Đơn có cước là một chuyến xe riêng. Ở đơn chở bằng nhiều xe, nhập cước cho một dòng
+ * thì cả xe đó tách thành đơn riêng — báo trước ngay trên ô để người duyệt không bất ngờ.
+ */
 const TransportFeeAdjustCell: React.FC<{
   line: ApprovalOrderLine;
   editable: boolean;
+  /** Đơn có dòng của xe khác: nhập cước sẽ tách xe này ra. */
+  splitsVehicle: boolean;
   onCommit: (lineId: string, value: number) => Promise<unknown>;
-}> = ({ line, editable, onCommit }) => {
+}> = ({ line, editable, splitsVehicle, onCommit }) => {
   const stored = Number(line.transportFeeUnitPrice ?? 0);
   const [draft, setDraft] = useState<number | null>(stored);
   const [saving, setSaving] = useState(false);
+  const claim = useCommitOnce(stored);
   React.useEffect(() => setDraft(stored), [stored]);
   if (!editable) return <span>{formatMoney(stored)}</span>;
   const commit = async () => {
     const next = draft ?? 0;
-    if (next === stored) return;
+    if (!claim.take(next)) return;
     setSaving(true);
-    try { await onCommit(line.id, next); } catch { setDraft(stored); } finally { setSaving(false); }
+    try { await onCommit(line.id, next); } catch { claim.release(); setDraft(stored); } finally { setSaving(false); }
   };
+  const hint =
+    splitsVehicle && stored === 0
+      ? `Nhập cước sẽ tách xe ${line.vehiclePlate ?? "này"} thành đơn riêng (đơn có cước), cả hai đơn duyệt lại`
+      : undefined;
   return (
+    <Tooltip title={hint}>
     <InputNumber
       size="small"
       variant="outlined"
@@ -261,6 +316,7 @@ const TransportFeeAdjustCell: React.FC<{
       onBlur={commit}
       onPressEnter={commit}
     />
+    </Tooltip>
   );
 };
 
@@ -466,6 +522,80 @@ export function ApprovalQueue({
   /** Ô thuộc về đơn: gộp theo số dòng hàng, dòng sau bị ẩn đi. */
   const orderCell = (row: QueueRow) => ({ rowSpan: row.span });
 
+  /**
+   * Lọc trên tiêu đề cột theo chuẩn bảng chung; dùng chung state với nút Bộ lọc nên hai
+   * chỗ luôn khớp nhau, và backend lọc trước khi phân trang.
+   */
+  const columnTools: Record<string, CommonColumnTool> = {
+    orderNo: {
+      label: "Lọc số đơn",
+      active: Boolean(keyword),
+      render: (close) => (
+        <TextColumnFilter
+          label="Số đơn, mã hoặc tên khách"
+          value={keyword}
+          onApply={(value) => {
+            setKeyword(value ?? "");
+            setKeywordInput(value ?? "");
+            resetView();
+          }}
+          close={close}
+        />
+      ),
+    },
+    date: {
+      label: "Lọc ngày chứng từ",
+      active: Boolean(range),
+      render: (close) => (
+        <DateColumnFilter
+          from={range?.[0]?.format("YYYY-MM-DD")}
+          to={range?.[1]?.format("YYYY-MM-DD")}
+          onApply={(from, to) => {
+            setRange(from && to ? [dayjs(from), dayjs(to)] : null);
+            resetView();
+          }}
+          close={close}
+        />
+      ),
+    },
+    customer: {
+      label: "Lọc khách hàng",
+      active: Boolean(customerPartyId),
+      render: (close) => (
+        <PartySelect
+          partyRole="SELLABLE"
+          size="small"
+          displayMode="code"
+          optionDisplayMode="code"
+          allowClear
+          value={customerPartyId ?? null}
+          placeholder="Mọi khách hàng"
+          onChange={(value) => {
+            setCustomerPartyId(value ?? undefined);
+            resetView();
+            close();
+          }}
+        />
+      ),
+    },
+    kind: {
+      label: "Lọc loại đơn",
+      active: kind !== "ALL",
+      render: (close) => (
+        <Select
+          size="small"
+          value={kind}
+          options={KIND_OPTIONS}
+          onChange={(value) => {
+            setKind(value);
+            resetView();
+            close();
+          }}
+        />
+      ),
+    },
+  };
+
   const columns: ColumnsType<QueueRow> = [
     {
       title: (
@@ -491,7 +621,7 @@ export function ApprovalQueue({
     {
       title: "Số đơn",
       key: "orderNo",
-      width: 176,
+      width: 150,
       fixed: "left",
       onCell: orderCell,
       render: (_, { group }) => {
@@ -546,7 +676,7 @@ export function ApprovalQueue({
     {
       title: "Ngày",
       key: "date",
-      width: 68,
+      width: 62,
       onCell: orderCell,
       render: (_, { group }) => {
         const value =
@@ -558,7 +688,7 @@ export function ApprovalQueue({
       // Chỉ mã khách; tên đầy đủ để ở tooltip cho khỏi chiếm chỗ.
       title: "Khách",
       key: "customer",
-      width: 100,
+      width: 88,
       onCell: orderCell,
       render: (_, { group }) => {
         const customer =
@@ -590,7 +720,7 @@ export function ApprovalQueue({
     {
       title: "Mặt hàng",
       key: "product",
-      width: 90,
+      width: 80,
       render: (_, { line }) => {
         if (!line) return <span className="sales-grid-empty">—</span>;
         const receivingName = line.issueWarehouse?.name ?? line.receivingWarehouseArea?.name;
@@ -613,20 +743,32 @@ export function ApprovalQueue({
         line ? <span className="sales-grid-num">{formatQty(line.orderedActualQty)}</span> : "—",
     },
     {
-      title: "Kho nhận",
+      // Kho nhận kèm xe chở dòng đó: cước nhập theo xe nên người duyệt cần thấy BKS.
+      title: "Kho nhận / xe",
       key: "issueWarehouse",
-      width: 110,
-      ellipsis: true,
+      width: 100,
       render: (_, { line }) => {
         const name = line?.issueWarehouse?.name ?? line?.receivingWarehouseArea?.name;
-        return name ? <Tooltip title={name}><span className="sales-grid-clip">{name}</span></Tooltip> : "—";
+        const truck = [line?.vehiclePlate, line?.driverName].filter(Boolean).join(" · ");
+        return (
+          <div className="sales-grid-stack">
+            <Tooltip title={name}>
+              <span className="sales-grid-clip">{name ?? "—"}</span>
+            </Tooltip>
+            {line?.vehiclePlate ? (
+              <Tooltip title={[truck, line.customerOrderRef].filter(Boolean).join(" · ")}>
+                <span className="sales-grid-clip sales-grid-sub">{line.vehiclePlate}</span>
+              </Tooltip>
+            ) : null}
+          </div>
+        );
       },
     },
     {
       title: "Mã NCC",
       key: "supplierCode",
        // Ưu tiên phần giá/CK/CPVC nằm cùng khung; mã dài vẫn xem được qua tooltip.
-       width: 120,
+      width: 112,
       // Đơn vượt hạn mức bán (lúc khan hàng): ô xin / duyệt vượt đứng trên ô nguồn hàng.
       render: (_, row) => withQuotaCell(row, (({ line, group }: typeof row) => {
         if (!line) return "—";
@@ -759,17 +901,21 @@ export function ApprovalQueue({
         ),
     },
     {
-      title: <Tooltip title="Chiết khấu điều chỉnh — sửa trực tiếp">CK ĐC</Tooltip>,
-      key: "discountAdjustment",
-      width: 56,
+      title: (
+        <Tooltip title="Chiết khấu chốt — CK cuối cùng của dòng, gõ thẳng số chốt. CK gốc chỉ để tham khảo.">
+          CK chốt
+        </Tooltip>
+      ),
+      key: "discountFinal",
+      width: 60,
       align: "right",
       render: (_, { group, line }) =>
         line ? (
-          <DiscountAdjustCell
+          <DiscountFinalCell
             line={line}
             editable={isActionable(group) && Boolean(group.head.salesOrder)}
-            onCommit={(lineId, value) =>
-              adjustMutation.mutateAsync({ lineId, discountAdjustmentAmount: value })
+            onCommit={(lineId, adjustment) =>
+              adjustMutation.mutateAsync({ lineId, discountAdjustmentAmount: adjustment })
             }
           />
         ) : (
@@ -777,23 +923,27 @@ export function ApprovalQueue({
         ),
     },
     {
-      title: <Tooltip title="Chi phí vận chuyển trên mỗi đơn vị">CPVC/đv</Tooltip>,
+      title: <Tooltip title="Chi phí vận chuyển trên mỗi đơn vị — chỉ ghi nhận chuyến xe, không cộng vào thành tiền (CK chốt đã là cuối cùng). Đơn có cước là một đơn riêng.">CPVC/đv</Tooltip>,
       key: "transportFee",
       width: 56,
       align: "right",
-      render: (_, { group, line }) =>
-        line ? (
+      render: (_, { group, line }) => {
+        if (!line) return "—";
+        const vehicles = new Set(group.lines.map((row) => vehicleKey(row.vehiclePlate)));
+        return (
           <TransportFeeAdjustCell
             line={line}
             editable={isActionable(group) && Boolean(group.head.salesOrder)}
+            splitsVehicle={vehicles.size > 1}
             onCommit={(lineId, value) => adjustTransportFeeMutation.mutateAsync({ lineId, transportFeeUnitPrice: value })}
           />
-        ) : "—",
+        );
+      },
     },
     {
       title: "Thành tiền",
       key: "netAmount",
-      width: 104,
+      width: 96,
       align: "right",
       render: (_, { group, line }) => {
         if (!line) return "—";
@@ -818,8 +968,10 @@ export function ApprovalQueue({
     {
       title: "",
       key: "actions",
-      width: 84,
+      // 3 nút nhỏ (duyệt, từ chối, ⋮) + khoảng cách + đệm ô; hẹp hơn là nút ⋮ bị cắt thành "...".
+      width: 96,
       fixed: "right",
+      className: "data-grid-actions",
       onCell: orderCell,
       render: (_, { group }) => {
         const order = group.head.salesOrder;
@@ -1033,15 +1185,17 @@ export function ApprovalQueue({
         </div>
       )}
 
-      <Table<QueueRow>
+      {/* Bảng chung: kéo đổi độ rộng cột (nhớ theo máy), lọc trên tiêu đề cột, khôi phục cột. */}
+      <CommonTable<QueueRow>
+        tableKey="sales-approvals"
         className="sales-grid approval-queue"
         rowKey="key"
         size="small"
         bordered
         loading={query.isLoading}
         columns={columns}
+        columnTools={columnTools}
         dataSource={rows}
-        scroll={{ x: 1240 }}
         rowClassName={(row) =>
           [
             row.isLast ? "approval-row-group-end" : "",

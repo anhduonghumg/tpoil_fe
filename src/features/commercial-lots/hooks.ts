@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
-import { CommercialLotsApi } from "./api";
+import { CommercialLotsApi, type DossierKind } from "./api";
 import type {
   CommercialLotListQuery,
   CommercialLotWithdrawalListQuery,
@@ -64,6 +64,11 @@ function useRefreshLot(id?: string) {
     client.invalidateQueries({ queryKey: keys.all });
     if (id) client.invalidateQueries({ queryKey: keys.detail(id) });
     client.invalidateQueries({ queryKey: ["purchaseOrders"] });
+    // Hộp việc tính lại sau thao tác vài trăm ms: tải lại lần nữa để "việc tiếp theo" kịp đổi.
+    setTimeout(() => {
+      client.invalidateQueries({ queryKey: keys.all });
+      client.invalidateQueries({ queryKey: ["workflow"] });
+    }, 1500);
   };
 }
 
@@ -93,6 +98,34 @@ export function useUpdateCommercialLot(id?: string) {
   });
 }
 
+/** Bộ hồ sơ đơn lô: đính kèm / thay / xóa file và đánh dấu bản giấy (giống hồ sơ TERM). */
+export function useLotDossier(orderId?: string, kind: DossierKind = "lot") {
+  const refresh = useRefreshLot(orderId);
+  const fail = (fallback: string) => (error: unknown) => showLotError(error, fallback);
+  const upload = useMutation({
+    mutationFn: (args: { itemNo: number; files: File[] }) => CommercialLotsApi.uploadDossierFiles(orderId!, args.itemNo, args.files, kind),
+    onSuccess: () => { refresh(); notify.success("Đã đính kèm file"); },
+    onError: fail("Đính kèm file thất bại"),
+  });
+  const replace = useMutation({
+    mutationFn: (args: { fileId: string; file: File }) => CommercialLotsApi.replaceDossierFile(orderId!, args.fileId, args.file, kind),
+    onSuccess: () => { refresh(); notify.success("Đã thay file"); },
+    onError: fail("Thay file thất bại"),
+  });
+  const remove = useMutation({
+    mutationFn: (fileId: string) => CommercialLotsApi.deleteDossierFile(orderId!, fileId, kind),
+    onSuccess: () => { refresh(); notify.success("Đã xóa file"); },
+    onError: fail("Xóa file thất bại"),
+  });
+  const update = useMutation({
+    mutationFn: ({ itemNo, ...data }: { itemNo: number; hasPhoto?: boolean; hasOriginal?: boolean; bothSigned?: boolean }) =>
+      CommercialLotsApi.updateDossierItem(orderId!, itemNo, data, kind),
+    onSuccess: refresh,
+    onError: fail("Cập nhật hồ sơ thất bại"),
+  });
+  return { upload, replace, remove, update };
+}
+
 export function useUpdateCommercialLotActualReceived(id?: string) {
   const refresh = useRefreshLot(id);
   return useMutation({
@@ -106,7 +139,7 @@ export function useUpdateCommercialLotActualReceived(id?: string) {
 export function useCreateCommercialLotPaymentRequest(id?: string) {
   const refresh = useRefreshLot(id);
   return useMutation({
-    mutationFn: (data: { supplierInvoiceId: string; beneficiaryAccountNo?: string; note?: string }) =>
+    mutationFn: (data: { supplierInvoiceId?: string; amountVnd?: number; beneficiaryAccountNo?: string; note?: string }) =>
       CommercialLotsApi.createPaymentRequest(id!, data),
     onSuccess: () => {
       refresh();

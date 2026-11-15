@@ -283,7 +283,7 @@ export function TermBossSheetModal({ open, data, initialStage, loading, onCancel
   const lossRatesQuery = useWarehouseLossRates(open);
   const watched = Form.useWatch([], form) as FormValues | undefined;
 
-  const qty = useMemo(() => bossSheetQuantitiesFromReceipts(data.receipts), [data.receipts]);
+  const qty = useMemo(() => bossSheetQuantitiesFromReceipts(data.receipts, data.pricingMethod === "HAI_LINH"), [data.receipts, data.pricingMethod]);
   const inputs = useMemo(() => toInputs(watched), [watched]);
   const result = useMemo(() => calculateBossSheet(qty, inputs), [qty, inputs]);
   const missingBill = qty.barrels <= 0 || qty.billQty <= 0;

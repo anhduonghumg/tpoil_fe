@@ -32,6 +32,8 @@ import { useAppSession } from "../../authz/AppSessionProvider";
 import { getAuthorizedMenu } from "./MenuUtils";
 import { withMenuTaskCounts } from "./menuTaskCounts";
 import { useNotificationSummary } from "../../../features/notifications/hooks";
+import { useWorkflowBadges } from "../../../features/workflow/hooks";
+import { WORKSPACE_DEPARTMENT } from "../../../features/workflow/lib";
 import { getMenuAncestors, getSelectedMenuKey, getWorkspaceHome } from "../../../features/workspaces/navigation";
 import {
   DepartmentWorkspaceProvider,
@@ -58,8 +60,11 @@ const BREADCRUMB: Record<string, string> = {
   "/purchase/vcb-rates": "Tỷ giá VCB",
   "/purchase/tax-rates": "Thuế GTGT",
   "/purchase/environment-taxes": "Phí BVMT",
-  "/purchase-terms": "Hồ sơ mua TERM",
+  "/purchase-terms": "Mua kỳ hạn",
   "/banking": "Ngân hàng",
+  "/banking/payments": "Chi tiền",
+  "/banking/reconcile": "Đối soát sao kê",
+  "/banking/approvals": "Duyệt chi",
   "/bank-accounts": "Tài khoản ngân hàng",
   "/bank-import-templates": "Mẫu import ngân hàng",
   "/bank-purposes": "Mục đích giao dịch",
@@ -245,10 +250,18 @@ export default function AppLayout() {
 
   const { me, ready, permissions } = useAppSession();
   const taskSummary = useNotificationSummary({ enabled: ready });
+  const workflowBadges = useWorkflowBadges({ enabled: ready });
   const workspaceValue = useDepartmentWorkspaceValue({
     enabled: ready,
     permissions,
   });
+  // Cạnh mục "Việc của tôi": số việc đang mở của phòng ứng với khu vực làm việc đang chọn.
+  const workspaceDepartment = WORKSPACE_DEPARTMENT[workspaceValue.currentWorkspace?.key ?? ""];
+  const menuTaskCounts = useMemo(() => {
+    const badges = workflowBadges.data;
+    const mine = workspaceDepartment ? (badges?.byDepartment[workspaceDepartment] ?? 0) : (badges?.total ?? 0);
+    return { ...(taskSummary.data?.menuCounts ?? {}), "/my-tasks": mine };
+  }, [taskSummary.data?.menuCounts, workflowBadges.data, workspaceDepartment]);
   const logout = useLogout();
   const qc = useQueryClient();
 
@@ -339,7 +352,7 @@ export default function AppLayout() {
         if (isUuidLike(lastSeg)) {
           if (prevSeg === "purchase-orders") title = "Chi tiết đơn mua";
           else if (prevSeg === "purchase-invoices") title = "Chi tiết hóa đơn NCC";
-          else if (prevSeg === "purchase-terms") title = "Chi tiết hồ sơ TERM";
+          else if (prevSeg === "purchase-terms") title = "Chi tiết mua kỳ hạn";
           else title = "Chi tiết";
         } else {
           title = decodeURIComponent(lastSeg || "Home");
@@ -374,7 +387,7 @@ export default function AppLayout() {
               onNavigate={onNavigate}
               items={menuItems}
               selectedKeys={selectedKeys}
-              taskCounts={taskSummary.data?.menuCounts}
+              taskCounts={menuTaskCounts}
             />
           </Sider>
         )}
@@ -432,7 +445,7 @@ export default function AppLayout() {
               onNavigate={onNavigate}
               items={menuItems}
               selectedKeys={selectedKeys}
-              taskCounts={taskSummary.data?.menuCounts}
+              taskCounts={menuTaskCounts}
             />
           </Drawer>
         )}

@@ -1,0 +1,40 @@
+/* Khung bảng giá (Nội dung · Đơn vị tính · Giá trị · Ghi chú) dùng chung cho hộp nhập bảng giá chuẩn và bảng chính thức Hải Linh. */
+.term-price-sheet {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #fff;
+  font-size: 13px;
+}
+.term-price-sheet th,
+.term-price-sheet td {
+  border: 1px solid #1f2937;
+  padding: 4px 6px;
+  vertical-align: middle;
+}
+.term-price-sheet th {
+  background: #f8fafc;
+  text-align: center;
+  font-weight: 900;
+}
+.term-price-sheet-label {
+  font-weight: 700;
+}
+.term-price-sheet-label.strong,
+.term-price-sheet-value.strong {
+  font-weight: 900;
+}
+.term-price-sheet-unit {
+  text-align: center;
+  color: #0f172a;
+}
+.term-price-sheet-value {
+  text-align: right;
+}
+.term-price-sheet-note {
+  color: #64748b;
+  font-size: 12px;
+}
+.term-price-sheet .ant-form-item {
+  margin-bottom: 0;
+}

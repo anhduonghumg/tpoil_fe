@@ -1,5 +1,5 @@
 ﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { notify } from "../../shared/lib/notification";
+import { notify, notifyApiError } from "../../shared/lib/notification";
 import { extractApiError } from "../../shared/lib/httpError";
 import { apiCall } from "../../shared/lib/api";
 import { APP_BOOTSTRAP_QUERY_KEY } from "../app/hooks";
@@ -47,9 +47,9 @@ export function useCreateTermPurchaseOrder() {
     mutationFn: (data: CreateTermPurchaseOrderPayload) => TermPurchaseOrdersApi.create(data),
     onSuccess: () => {
       invalidateTerm(qc);
-      notify.success("Đã tạo hồ sơ TERM");
+      notify.success("Đã tạo đơn mua kỳ hạn");
     },
-    onError: (e: any) => notify.error(e?.message || "Tạo hồ sơ TERM thất bại"),
+    onError: (e: any) => notifyApiError(e, "Tạo đơn mua kỳ hạn thất bại"),
   });
 }
 
@@ -76,19 +76,6 @@ export function useValidateTermPurchaseContract(params?: {
   });
 }
 
-export function useApproveTermPurchaseOrder() {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) => TermPurchaseOrdersApi.approve(id),
-    onSuccess: (_, id) => {
-      invalidateTerm(qc, id);
-      notify.success("Đã sinh đơn đặt hàng TERM");
-    },
-    onError: (e: any) => notify.error(e?.message || "Sinh đơn đặt hàng TERM thất bại"),
-  });
-}
-
 export function useCompleteTermPurchaseOrder() {
   const qc = useQueryClient();
 
@@ -96,9 +83,9 @@ export function useCompleteTermPurchaseOrder() {
     mutationFn: (id: string) => TermPurchaseOrdersApi.complete(id),
     onSuccess: (_, id) => {
       invalidateTerm(qc, id);
-      notify.success("Đã hoàn tất hồ sơ TERM");
+      notify.success("Đã hoàn tất đơn mua kỳ hạn");
     },
-    onError: (e: any) => notify.error(e?.message || "Hoàn tất hồ sơ TERM thất bại"),
+    onError: (e: any) => notifyApiError(e, "Hoàn tất đơn mua kỳ hạn thất bại"),
   });
 }
 
@@ -108,11 +95,12 @@ export function useCreateTermReceipt(orderId?: string) {
   return useMutation({
     mutationFn: (data: CreateTermGoodsReceiptPayload) =>
       TermPurchaseOrdersApi.createReceipt(orderId!, data),
-    onSuccess: () => {
+    onSuccess: (receipt: any) => {
       invalidateTerm(qc, orderId);
-      notify.success("Đã tạo phiếu nhận hàng");
+      if (receipt?.attachmentWarning) notify.warning(receipt.attachmentWarning, { duration: 8 });
+      else notify.success("Đã tạo phiếu nhận hàng");
     },
-    onError: (e: any) => notify.error(e?.message || "Tạo phiếu nhận hàng thất bại"),
+    onError: (e: any) => notifyApiError(e, "Tạo phiếu nhận hàng thất bại"),
   });
 }
 
@@ -122,11 +110,12 @@ export function useUpdateTermReceipt(orderId?: string) {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateTermGoodsReceiptPayload }) =>
       TermPurchaseOrdersApi.updateReceipt(id, data),
-    onSuccess: () => {
+    onSuccess: (receipt) => {
       invalidateTerm(qc, orderId);
-      notify.success("Đã cập nhật phiếu nhận hàng");
+      qc.invalidateQueries({ queryKey: ["receipt-adjustment-queue"] });
+      notify.success(receipt?.adjustmentRequests?.[0]?.status === "PENDING" ? "Đã cập nhật giao nhận và gửi kho duyệt tồn. Mua hàng tiếp tục xử lý hồ sơ." : "Đã cập nhật phiếu nhận hàng");
     },
-    onError: (e: any) => notify.error(e?.message || "Cập nhật phiếu nhận hàng thất bại"),
+    onError: (e: any) => notifyApiError(e, "Cập nhật phiếu nhận hàng thất bại"),
   });
 }
 
@@ -139,7 +128,7 @@ export function useVoidTermReceipt(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã hủy phiếu nhận hàng");
     },
-    onError: (e: any) => notify.error(e?.message || "Hủy phiếu nhận hàng thất bại"),
+    onError: (e: any) => notifyApiError(e, "Hủy phiếu nhận hàng thất bại"),
   });
 }
 
@@ -165,7 +154,7 @@ export function useConfirmTermReceipt(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã xác nhận giao nhận. Bấm Yêu cầu nhập kho để gửi kho nhập hàng.");
     },
-    onError: (e: any) => notify.error(e?.message || "Xác nhận phiếu nhận hàng thất bại"),
+    onError: (e: any) => notifyApiError(e, "Xác nhận phiếu nhận hàng thất bại"),
   });
 }
 
@@ -329,8 +318,19 @@ export function useTermDossier(orderId?: string) {
   });
   const remove = useMutation({
     mutationFn: (fileId: string) => TermPurchaseOrdersApi.deleteDossierFile(orderId!, fileId),
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã xóa file");
+    },
     onError: fail("Xóa file thất bại"),
+  });
+  const replace = useMutation({
+    mutationFn: (args: { fileId: string; file: File }) => TermPurchaseOrdersApi.replaceDossierFile(orderId!, args.fileId, args.file),
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã thay file");
+    },
+    onError: fail("Thay file thất bại"),
   });
   const update = useMutation({
     mutationFn: (args: { itemNo: number; hasPhoto?: boolean; hasOriginal?: boolean; bothSigned?: boolean; note?: string }) => {
@@ -340,7 +340,24 @@ export function useTermDossier(orderId?: string) {
     onSuccess: refresh,
     onError: fail("Cập nhật hồ sơ thất bại"),
   });
-  return { upload, remove, update };
+  // File chứng từ của phiếu giao nhận (hiện ở mục 6 và 10).
+  const replaceReceipt = useMutation({
+    mutationFn: (args: { receiptId: string; file: File }) => TermPurchaseOrdersApi.replaceReceiptFile(args.receiptId, args.file),
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã thay file chứng từ");
+    },
+    onError: fail("Thay file thất bại"),
+  });
+  const removeReceipt = useMutation({
+    mutationFn: (receiptId: string) => TermPurchaseOrdersApi.removeReceiptFile(receiptId),
+    onSuccess: () => {
+      refresh();
+      notify.success("Đã xóa file chứng từ");
+    },
+    onError: fail("Xóa file thất bại"),
+  });
+  return { upload, remove, replace, update, replaceReceipt, removeReceipt };
 }
 
 /** Lấy lại chi phí (cước theo bill, bảo hiểm, giám định, đại lý) từ các lệnh thuê tàu đã xác nhận. */
@@ -416,7 +433,7 @@ export function useCreateTermShipment(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã tạo chuyến vận chuyển");
     },
-    onError: (e: any) => notify.error(e?.message || "Tạo chuyến vận chuyển thất bại"),
+    onError: (e: any) => notifyApiError(e, "Tạo chuyến vận chuyển thất bại"),
   });
 }
 
@@ -430,7 +447,7 @@ export function useUpdateTermShipment(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã cập nhật chuyến vận chuyển");
     },
-    onError: (e: any) => notify.error(e?.message || "Cập nhật chuyến vận chuyển thất bại"),
+    onError: (e: any) => notifyApiError(e, "Cập nhật chuyến vận chuyển thất bại"),
   });
 }
 
@@ -443,7 +460,7 @@ export function useDeleteTermShipment(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã xóa chuyến vận chuyển");
     },
-    onError: (e: any) => notify.error(e?.message || "Xóa chuyến vận chuyển thất bại"),
+    onError: (e: any) => notifyApiError(e, "Xóa chuyến vận chuyển thất bại"),
   });
 }
 
@@ -457,7 +474,7 @@ export function useCreateTermLogisticsCost(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã tạo chi phí logistics");
     },
-    onError: (e: any) => notify.error(e?.message || "Tạo chi phí logistics thất bại"),
+    onError: (e: any) => notifyApiError(e, "Tạo chi phí logistics thất bại"),
   });
 }
 
@@ -471,7 +488,7 @@ export function useUpdateTermLogisticsCost(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã cập nhật chi phí logistics");
     },
-    onError: (e: any) => notify.error(e?.message || "Cập nhật chi phí logistics thất bại"),
+    onError: (e: any) => notifyApiError(e, "Cập nhật chi phí logistics thất bại"),
   });
 }
 
@@ -484,7 +501,7 @@ export function useDeleteTermLogisticsCost(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã xóa chi phí logistics");
     },
-    onError: (e: any) => notify.error(e?.message || "Xóa chi phí logistics thất bại"),
+    onError: (e: any) => notifyApiError(e, "Xóa chi phí logistics thất bại"),
   });
 }
 
@@ -497,7 +514,7 @@ export function useConfirmTermLogisticsCost(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã xác nhận chi phí logistics");
     },
-    onError: (e: any) => notify.error(e?.message || "Xác nhận chi phí logistics thất bại"),
+    onError: (e: any) => notifyApiError(e, "Xác nhận chi phí logistics thất bại"),
   });
 }
 
@@ -510,6 +527,6 @@ export function useVoidTermLogisticsCost(orderId?: string) {
       invalidateTerm(qc, orderId);
       notify.success("Đã hủy chi phí logistics");
     },
-    onError: (e: any) => notify.error(e?.message || "Hủy chi phí logistics thất bại"),
+    onError: (e: any) => notifyApiError(e, "Hủy chi phí logistics thất bại"),
   });
 }

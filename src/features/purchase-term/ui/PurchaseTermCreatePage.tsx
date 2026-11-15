@@ -15,15 +15,19 @@ import {
   Upload,
   message,
 } from "antd";
-import { UploadOutlined } from "@ant-design/icons";
+import { DeleteOutlined, LeftOutlined, PlusOutlined, RightOutlined, UploadOutlined } from "@ant-design/icons";
+
+const SIDE_PANEL_KEY = "term-create.sidePanel";
 import dayjs, { Dayjs } from "dayjs";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiCall } from "../../../shared/lib/api";
 
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { extractApiError } from "../../../shared/lib/httpError";
 import { useProductSelect } from "../../products/hooks";
 import { useSupplierLocationsSelect } from "../../purchases/hooks";
 import { TermPurchaseOrdersApi } from "../api";
+import { HaiLinhApi } from "../haiLinh";
 import {
   useCreateTermPurchaseOrder,
   useValidateTermPurchaseContract,
@@ -91,7 +95,43 @@ type FormValues = {
   contractPaymentRate?: number;
   bankGuaranteeRate?: number;
   pricingNote?: string;
+
+  // Hải Linh: hồ sơ bắt đầu bằng đề nghị mua hàng (giá bán lẻ − chiết khấu tạm tính), không có bảng giá tạm tính.
+  hlAppendixNo?: string;
+  /** Phụ lục cho chọn 2 phương án giá → in mục 6 trên đề nghị mua hàng. */
+  hlPriceChoice?: boolean;
+  /** Nhà máy nguồn hàng theo phụ lục (in vào câu giá tạm tính). */
+  hlOrigin?: "BINH_SON" | "NGHI_SON";
+  /** Mỗi dòng một sản phẩm → một hồ sơ TERM riêng; các hồ sơ in chung một đề nghị mua hàng. */
+  hlLines?: HaiLinhLineForm[];
+  hlBillDate?: Dayjs;
+  hlVesselName?: string;
 };
+
+type HaiLinhLineForm = {
+  productId?: UUID;
+  orderedQty?: number;
+  retail?: number;
+  discount?: number;
+  supplierLocationId?: UUID;
+};
+
+const hlLineUnit = (row?: HaiLinhLineForm) => Math.max(0, Number(row?.retail || 0) - Number(row?.discount || 0));
+
+/**
+ * Gom dòng thành hồ sơ: cùng mặt hàng + cùng giá (thường là cùng hàng, khác kho nhận HP/BN) là một lô,
+ * một hồ sơ, một lần thanh toán. Khác mặt hàng hoặc khác giá thì tách hồ sơ riêng.
+ */
+function groupHaiLinhRows(rows: HaiLinhLineForm[]) {
+  const groups = new Map<string, HaiLinhLineForm[]>();
+  for (const row of rows) {
+    const key = `${row.productId}|${Number(row.retail || 0)}|${Number(row.discount || 0)}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()];
+}
+
+const HAI_LINH_DELIVERY_LOCATION = "Kho xăng dầu Hải Linh Hải Phòng + Hải Linh Bắc Ninh";
 
 type FundAdjustmentMode = "TRICH" | "CHI";
 
@@ -511,6 +551,8 @@ function RateAmountInput({
 export default function TermPurchaseOrderCreatePage() {
   const [form] = Form.useForm<FormValues>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const presetSupplierCode = searchParams.get("ncc")?.trim().toUpperCase() || null;
   const [locKeyword, setLocKeyword] = useState("");
   const [savingEstimate, setSavingEstimate] = useState(false);
   const [fetchingPlatts, setFetchingPlatts] = useState(false);
@@ -519,6 +561,13 @@ export default function TermPurchaseOrderCreatePage() {
   const [importingSheet, setImportingSheet] = useState(false);
   const [showPlattsRows, setShowPlattsRows] = useState(false);
   const [showCostRows, setShowCostRows] = useState(false);
+  // Cột phải (tóm tắt, hợp đồng, ghi chú) đóng/mở được để bảng nhập rộng hơn; nhớ lựa chọn cho lần sau.
+  const [sideOpen, setSideOpen] = useState(() => localStorage.getItem(SIDE_PANEL_KEY) !== "closed");
+  const toggleSide = () =>
+    setSideOpen((open) => {
+      localStorage.setItem(SIDE_PANEL_KEY, open ? "closed" : "open");
+      return !open;
+    });
 
   const supplierCustomerId = Form.useWatch("supplierCustomerId", form);
   const orderDate = Form.useWatch("orderDate", form);
@@ -535,6 +584,35 @@ export default function TermPurchaseOrderCreatePage() {
     !!supplierCustomerId && contractValidation?.valid === false;
   const contractLoading =
     !!supplierCustomerId && contractValidationQuery.isFetching;
+  // Kiểu giá theo NCC: Hải Linh không có bảng giá tạm tính, hồ sơ bắt đầu bằng đề nghị mua hàng.
+  const haiLinh = !!supplierCustomerId && contractValidation?.pricingMethod === "HAI_LINH";
+  const hlRows = watched?.hlLines ?? [];
+  const hlQty = hlRows.reduce((t, row) => t + Number(row?.orderedQty || 0), 0);
+  const hlAmount = hlRows.reduce((t, row) => t + Math.round(hlLineUnit(row) * Number(row?.orderedQty || 0)), 0);
+  const hlOrderCount = groupHaiLinhRows(hlRows.filter((row) => row?.productId)).length;
+  // Mở từ lựa chọn "Đề nghị mua hàng – Hải Linh" (?ncc=HAILINH): chọn sẵn NCC theo mã.
+  React.useEffect(() => {
+    if (!presetSupplierCode) return;
+    let cancelled = false;
+    apiCall<any>("customer.select", { query: { keyword: presetSupplierCode, page: 1, pageSize: 20, role: "SUPPLIER" } })
+      .then((res) => {
+        const items: Array<{ id: string; code: string }> = res.data?.data?.items ?? [];
+        const hit = items.find((item) => item.code?.toUpperCase() === presetSupplierCode);
+        if (!cancelled && hit && !form.getFieldValue("supplierCustomerId")) {
+          form.setFieldValue("supplierCustomerId", hit.id);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [presetSupplierCode, form]);
+
+  React.useEffect(() => {
+    if (haiLinh && !form.getFieldValue("deliveryLocation")) {
+      form.setFieldValue("deliveryLocation", HAI_LINH_DELIVERY_LOCATION);
+    }
+  }, [haiLinh, form]);
 
   const productsQuery = useProductSelect("");
   const locQuery = useSupplierLocationsSelect(supplierCustomerId, locKeyword);
@@ -794,6 +872,92 @@ export default function TermPurchaseOrderCreatePage() {
         taxRate: 8,
       },
     ],
+    hlLines: [{}],
+    hlOrigin: "BINH_SON",
+  };
+
+  /**
+   * Hải Linh: mỗi sản phẩm một hồ sơ (thanh toán, giao nhận, giá chính thức riêng) nhưng chung một đề nghị
+   * mua hàng. Tạo lần lượt từng hồ sơ → lưu giá bán lẻ/chiết khấu/phụ lục + gắn nhóm → lập đề nghị.
+   */
+  const submitHaiLinh = async (values: FormValues) => {
+    const rows = (values.hlLines || []).filter((row) => row && (row.productId || row.orderedQty || row.retail));
+    if (!rows.length) {
+      notify.error("Thêm ít nhất một sản phẩm.");
+      return;
+    }
+    const bad = rows.findIndex((row) => !row.productId || !(Number(row.orderedQty) > 0) || !(Number(row.retail) > 0));
+    if (bad >= 0) {
+      notify.error(`Dòng ${bad + 1}: cần chọn mặt hàng, nhập số lượng và giá bán lẻ.`);
+      return;
+    }
+    const vat = cleanNumber(values.lines?.[0]?.taxRate) ?? 8;
+    const groups = groupHaiLinhRows(rows);
+
+    setSavingEstimate(true);
+    const created: Array<{ id: string; orderNo?: string }> = [];
+    try {
+      for (const group of groups) {
+        const row = group[0];
+        const payload: CreateTermPurchaseOrderPayload = {
+          supplierCustomerId: values.supplierCustomerId!,
+          supplierLocationId: row.supplierLocationId,
+          orderDate: toDate(values.orderDate)!,
+          expectedDate: toDate(values.expectedDate),
+          // Nhận tại kho Hải Linh, xe lấy hàng: không thuê tàu.
+          transportMode: "ROAD",
+          charterVessel: false,
+          deliveryLocation: values.deliveryLocation?.trim() || undefined,
+          paymentNote: values.paymentNote?.trim() || undefined,
+          note: values.note?.trim() || undefined,
+          lines: group.map((line) => ({
+            productId: line.productId!,
+            supplierLocationId: line.supplierLocationId,
+            orderedQty: Number(line.orderedQty),
+            unitPrice: Math.round((hlLineUnit(line) / (1 + vat / 100)) * 100) / 100,
+            taxRate: vat,
+            discountAmount: 0,
+          })),
+        };
+        const result = await createMutation.mutateAsync(payload);
+        created.push({ id: result.id, orderNo: (result as any).orderNo });
+      }
+
+      const leaderId = created[0].id;
+      for (let i = 0; i < created.length; i += 1) {
+        await HaiLinhApi.updateSetup(created[i].id, {
+          retailPriceVndPerLiter: Number(groups[i][0].retail),
+          provisionalDiscountVndPerLiter: Number(groups[i][0].discount || 0),
+          appendixNo: values.hlAppendixNo?.trim() || null,
+          cargoBillDate: values.hlBillDate ? values.hlBillDate.format("YYYY-MM-DD") : null,
+          cargoVesselName: values.hlVesselName?.trim() || null,
+          orderGroupId: created.length > 1 ? leaderId : null,
+          params: { priceChoice: !!values.hlPriceChoice },
+        });
+        await TermPurchaseOrdersApi.generateOrderDocument(created[i].id, {
+          originSource: values.hlOrigin ?? "BINH_SON",
+          paymentMethodText: values.paymentNote?.trim() || undefined,
+        });
+      }
+      message.success(
+        created.length > 1
+          ? `Đã tạo ${created.length} hồ sơ (${created.map((c) => c.orderNo).filter(Boolean).join(", ")}) và lập chung một đề nghị mua hàng.`
+          : "Đã tạo hồ sơ và lập đề nghị mua hàng. Bấm In ở mục Đơn đặt hàng để in.",
+      );
+      navigate(`/purchase-terms/${leaderId}`);
+    } catch (error) {
+      console.error(error);
+      if (created.length) {
+        message.error(
+          `Đã tạo ${created.length}/${groups.length} hồ sơ (${created.map((c) => c.orderNo).filter(Boolean).join(", ")}), nhưng bước sau bị lỗi: ${extractApiError(error).message}`,
+        );
+        navigate(`/purchase-terms/${created[0].id}`);
+      } else {
+        notifyApiError(error, "Tạo hồ sơ thất bại.");
+      }
+    } finally {
+      setSavingEstimate(false);
+    }
   };
 
   const onFinish = async (submitted: FormValues) => {
@@ -805,6 +969,11 @@ export default function TermPurchaseOrderCreatePage() {
         contractValidation.message ||
           "Nhà cung cấp chưa có hợp đồng mua hàng TERM hợp lệ",
       );
+      return;
+    }
+
+    if (haiLinh) {
+      await submitHaiLinh(values);
       return;
     }
 
@@ -857,7 +1026,7 @@ export default function TermPurchaseOrderCreatePage() {
         buildEstimatePayload(values, createdDetail),
       );
 
-      message.success("Đã tạo hồ sơ TERM và bảng giá tạm tính.");
+      message.success("Đã tạo đơn mua kỳ hạn và bảng giá tạm tính.");
       navigate(`/purchase-terms/${result.id}`);
     } catch (error) {
       console.error(error);
@@ -865,7 +1034,7 @@ export default function TermPurchaseOrderCreatePage() {
       if (result?.id) {
         const apiError = extractApiError(error);
         message.error(
-          `Đã tạo hồ sơ TERM, nhưng bảng giá tạm tính chưa lưu được: ${apiError.message}`,
+          `Đã tạo đơn mua kỳ hạn, nhưng bảng giá tạm tính chưa lưu được: ${apiError.message}`,
         );
         navigate(`/purchase-terms/${result.id}`);
       }
@@ -876,9 +1045,8 @@ export default function TermPurchaseOrderCreatePage() {
 
   return (
     <div
+      // Không tự cuộn riêng: để khung app cuộn, tránh hai thanh cuộn chồng nhau.
       style={{
-        height: "calc(100vh - 96px)",
-        overflow: "auto",
         background: "#f6f8fb",
         padding: 10,
       }}
@@ -903,14 +1071,16 @@ export default function TermPurchaseOrderCreatePage() {
           >
             <div>
               <Title level={4} style={{ margin: 0 }}>
-                Bảng giá tạm tính TERM
+                {haiLinh ? "Đề nghị mua hàng TERM – Hải Linh" : "Bảng giá tạm tính TERM"}
               </Title>
               <Text type="secondary">
-                Nhập hồ sơ theo đúng bố cục bảng giá tạm tính, sau khi lưu hệ
-                thống tự tạo hồ sơ TERM.
+                {haiLinh
+                  ? "Hải Linh không có bảng giá tạm tính: hồ sơ bắt đầu bằng đề nghị mua hàng theo giá bán lẻ − chiết khấu tạm tính."
+                  : "Nhập hồ sơ theo đúng bố cục bảng giá tạm tính, sau khi lưu hệ thống tự tạo đơn mua kỳ hạn."}
               </Text>
             </div>
             <Space>
+              {haiLinh ? null : (
               <Upload
                 accept=".pdf,.txt,image/*"
                 showUploadList={false}
@@ -923,6 +1093,7 @@ export default function TermPurchaseOrderCreatePage() {
                   Đọc ảnh/PDF
                 </Button>
               </Upload>
+              )}
               <Button onClick={() => navigate(-1)}>Quay lại</Button>
               <Button
                 type="primary"
@@ -930,15 +1101,19 @@ export default function TermPurchaseOrderCreatePage() {
                 disabled={contractInvalid || contractLoading || savingEstimate}
                 onClick={() => form.submit()}
               >
-                Lưu bảng giá tạm tính
+                {haiLinh ? "Lưu & lập đề nghị mua hàng" : "Lưu bảng giá tạm tính"}
               </Button>
             </Space>
           </div>
 
+          {!sideOpen && contractInvalid ? (
+            <Alert type="error" showIcon style={{ marginBottom: 8 }} message={contractValidation?.message || "Nhà cung cấp chưa có hợp đồng mua hàng TERM hợp lệ"} />
+          ) : null}
+
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) 300px",
+              gridTemplateColumns: sideOpen ? "minmax(0, 1fr) 300px" : "minmax(0, 1fr) 6px",
               gap: 10,
               alignItems: "start",
             }}
@@ -948,7 +1123,7 @@ export default function TermPurchaseOrderCreatePage() {
               style={{ borderRadius: 8 }}
               styles={{ body: { padding: 10 } }}
             >
-              <div className="term-sheet-title">BẢNG GIÁ TẠM TÍNH</div>
+              <div className="term-sheet-title">{haiLinh ? "ĐỀ NGHỊ MUA HÀNG" : "BẢNG GIÁ TẠM TÍNH"}</div>
               <table className="term-sheet">
                 <colgroup>
                   <col style={{ width: "44%" }} />
@@ -976,6 +1151,9 @@ export default function TermPurchaseOrderCreatePage() {
                     >
                       <PartySelect
                         partyRole="SUPPLIER"
+                        style={{ width: "100%" }}
+                        displayMode="code"
+                        fallbackLabel={presetSupplierCode}
                         placeholder="Chọn nhà cung cấp"
                         onChange={(value) => {
                           form.setFieldsValue({
@@ -1022,6 +1200,177 @@ export default function TermPurchaseOrderCreatePage() {
                     </Space.Compact>
                   </SheetRow>
 
+                  {haiLinh ? (
+                    <>
+                      <SheetRow
+                        label="Số phụ lục hợp đồng"
+                        note={
+                          <Form.Item name="hlPriceChoice" valuePropName="checked" noStyle>
+                            <Checkbox>Cho chọn 2 phương án giá</Checkbox>
+                          </Form.Item>
+                        }
+                      >
+                        <Form.Item name="hlAppendixNo" noStyle>
+                          <Input placeholder="VD 87.2025" />
+                        </Form.Item>
+                      </SheetRow>
+                      <tr>
+                        <td colSpan={4} style={{ padding: 0, height: "auto" }}>
+                          <Form.List name="hlLines">
+                            {(fields, { add, remove }) => (
+                              <table className="term-sheet hl-lines">
+                                <colgroup>
+                                  <col style={{ width: 34 }} />
+                                  <col style={{ width: "20%" }} />
+                                  <col style={{ width: "12%" }} />
+                                  <col style={{ width: "10%" }} />
+                                  <col style={{ width: "9%" }} />
+                                  <col style={{ width: "9%" }} />
+                                  <col style={{ width: "16%" }} />
+                                  <col style={{ width: "13%" }} />
+                                  <col style={{ width: 34 }} />
+                                </colgroup>
+                                <thead>
+                                  <tr>
+                                    <th>TT</th>
+                                    <th>Mặt hàng</th>
+                                    <th>Số lượng (lít)</th>
+                                    <th>Giá bán lẻ</th>
+                                    <th>CK tạm tính</th>
+                                    <th>Giá thanh toán</th>
+                                    <th>Thành tiền</th>
+                                    <th>Kho nhận</th>
+                                    <th />
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {fields.map((field, index) => {
+                                    const row = hlRows[field.name];
+                                    const unit = hlLineUnit(row);
+                                    return (
+                                      <tr key={field.key}>
+                                        <td style={{ textAlign: "center" }}>{index + 1}</td>
+                                        <td>
+                                          <Form.Item name={[field.name, "productId"]} noStyle>
+                                            <Select
+                                              style={{ width: "100%" }}
+                                              showSearch
+                                              placeholder="Chọn mặt hàng"
+                                              optionFilterProp="label"
+                                              loading={productsQuery.isLoading}
+                                              options={productOptions}
+                                            />
+                                          </Form.Item>
+                                        </td>
+                                        <td>
+                                          <Form.Item name={[field.name, "orderedQty"]} noStyle>
+                                            <InputNumber min={0} style={{ width: "100%" }} placeholder="2.000.000" />
+                                          </Form.Item>
+                                        </td>
+                                        <td>
+                                          <Form.Item name={[field.name, "retail"]} noStyle>
+                                            <InputNumber min={0} style={{ width: "100%" }} />
+                                          </Form.Item>
+                                        </td>
+                                        <td>
+                                          <Form.Item name={[field.name, "discount"]} noStyle>
+                                            <InputNumber min={0} style={{ width: "100%" }} />
+                                          </Form.Item>
+                                        </td>
+                                        <td className="term-sheet-value">{unit ? fmt(unit) : ""}</td>
+                                        <td className="term-sheet-value">{unit ? fmt(Math.round(unit * Number(row?.orderedQty || 0))) : ""}</td>
+                                        <td>
+                                          <Form.Item name={[field.name, "supplierLocationId"]} noStyle>
+                                            <Select
+                                              style={{ width: "100%" }}
+                                              showSearch
+                                              allowClear
+                                              placeholder="Kho"
+                                              filterOption={false}
+                                              onSearch={setLocKeyword}
+                                              loading={locQuery.isLoading}
+                                              options={locationOptions}
+                                            />
+                                          </Form.Item>
+                                        </td>
+                                        <td style={{ textAlign: "center" }}>
+                                          {fields.length > 1 ? (
+                                            <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => remove(field.name)} />
+                                          ) : null}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                  <tr>
+                                    <td />
+                                    <td style={{ fontWeight: 900, textAlign: "center" }}>Tổng cộng</td>
+                                    <td className="term-sheet-value strong">{fmt(hlQty)}</td>
+                                    <td />
+                                    <td />
+                                    <td />
+                                    <td className="term-sheet-value strong">{fmt(hlAmount)}</td>
+                                    <td colSpan={2} />
+                                  </tr>
+                                  <tr>
+                                    <td colSpan={9}>
+                                      <Space size={8}>
+                                        <Button
+                                          size="small"
+                                          type="dashed"
+                                          icon={<PlusOutlined />}
+                                          onClick={() => {
+                                            const last = hlRows[hlRows.length - 1];
+                                            add({ productId: last?.productId, retail: last?.retail, discount: last?.discount });
+                                          }}
+                                        >
+                                          Thêm dòng
+                                        </Button>
+                                        <Text type="secondary" style={{ fontSize: 12 }}>
+                                          Cùng mặt hàng, cùng giá (VD khác kho nhận) gộp một hồ sơ; khác mặt hàng thì tách hồ sơ, in chung một đề nghị.
+                                        </Text>
+                                      </Space>
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            )}
+                          </Form.List>
+                        </td>
+                      </tr>
+                      <SheetRow label="Thuế GTGT" unit="%">
+                        <Form.Item name={["lines", 0, "taxRate"]} noStyle>
+                          <InputNumber min={0} max={100} style={{ width: "100%" }} />
+                        </Form.Item>
+                      </SheetRow>
+                      <SheetRow label="Địa điểm nhận hàng">
+                        <Form.Item name="deliveryLocation" noStyle>
+                          <Input />
+                        </Form.Item>
+                      </SheetRow>
+                      <SheetRow label="Nguồn hàng (nhà máy)">
+                        <Form.Item name="hlOrigin" noStyle>
+                          <Select
+                            style={{ width: "100%" }}
+                            options={[
+                              { value: "BINH_SON", label: "NMLD Bình Sơn" },
+                              { value: "NGHI_SON", label: "NMLD Nghi Sơn" },
+                            ]}
+                          />
+                        </Form.Item>
+                      </SheetRow>
+                      <SheetRow label="Bill nhà máy / tàu (nếu đã biết)">
+                        <Space.Compact style={{ width: "100%" }}>
+                          <Form.Item name="hlBillDate" noStyle>
+                            <DatePicker style={{ width: "45%" }} format="DD/MM/YYYY" placeholder="Ngày bill" />
+                          </Form.Item>
+                          <Form.Item name="hlVesselName" noStyle>
+                            <Input style={{ width: "55%" }} placeholder="Tên tàu, VD Hải Linh 02" />
+                          </Form.Item>
+                        </Space.Compact>
+                      </SheetRow>
+                    </>
+                  ) : (
+                  <>
                   <SheetRow label="Hình thức nhận hàng">
                     <Space.Compact style={{ width: "100%" }}>
                       <Form.Item
@@ -1515,14 +1864,17 @@ export default function TermPurchaseOrderCreatePage() {
 
                   <SheetRow
                     label={
-                      <Form.Item name={["lines", 0, "taxRate"]} noStyle>
-                        <InputNumber
-                          min={0}
-                          max={100}
-                          style={{ width: 80 }}
-                          addonAfter="%"
-                        />
-                      </Form.Item>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span>VAT</span>
+                        <Form.Item name={["lines", 0, "taxRate"]} noStyle>
+                          <InputNumber
+                            min={0}
+                            max={100}
+                            style={{ width: 84 }}
+                            addonAfter="%"
+                          />
+                        </Form.Item>
+                      </div>
                     }
                     unit="VND"
                   >
@@ -1589,10 +1941,12 @@ export default function TermPurchaseOrderCreatePage() {
                   >
                     <SheetText>{fmt(preview.bankGuaranteeFee)}</SheetText>
                   </SheetRow>
+                  </>
+                  )}
                 </tbody>
               </table>
 
-              <div style={{ marginTop: 8 }}>
+              <div style={{ marginTop: 8, display: haiLinh ? "none" : undefined }}>
                 <Form.Item
                   name="pricingNote"
                   label="Ghi chú bảng giá"
@@ -1603,10 +1957,20 @@ export default function TermPurchaseOrderCreatePage() {
               </div>
             </Card>
 
+            <div className="term-side">
+              <Button
+                className="term-side-toggle"
+                shape="circle"
+                size="small"
+                icon={sideOpen ? <RightOutlined /> : <LeftOutlined />}
+                onClick={toggleSide}
+                title={sideOpen ? "Thu gọn cột tóm tắt" : "Mở cột tóm tắt"}
+              />
             <Space
               direction="vertical"
               size={8}
-              style={{ width: "100%", position: "sticky", top: 8 }}
+              // Ẩn bằng CSS (không gỡ) để giữ giá trị các ô ghi chú trong form.
+              style={{ width: "100%", display: sideOpen ? undefined : "none" }}
             >
               <Card
                 size="small"
@@ -1614,6 +1978,27 @@ export default function TermPurchaseOrderCreatePage() {
                 styles={{ body: { padding: 10 } }}
               >
                 <div style={{ fontWeight: 900, marginBottom: 8 }}>Tóm tắt</div>
+                {haiLinh ? (
+                  <>
+                    <div className="term-summary-row">
+                      <span>Số hồ sơ sẽ tạo</span>
+                      <b>{hlOrderCount}</b>
+                    </div>
+                    <div className="term-summary-row">
+                      <span>Tổng số lượng</span>
+                      <b>{fmt(hlQty)} L</b>
+                    </div>
+                    <div className="term-summary-row total">
+                      <span>Tổng thành tiền</span>
+                      <b>{fmt(hlAmount)}</b>
+                    </div>
+                    <div style={{ marginTop: 10 }}>
+                      <Tag color="blue">TERM</Tag>
+                      <Tag color="purple">Hải Linh · đặt hàng trực tiếp</Tag>
+                    </div>
+                  </>
+                ) : (
+                <>
                 <div className="term-summary-row">
                   <span>Số lượng nhập</span>
                   <b>{fmt(preview.qty)} L</b>
@@ -1638,6 +2023,8 @@ export default function TermPurchaseOrderCreatePage() {
                   <Tag color="blue">TERM</Tag>
                   <Tag color="gold">Bảng giá tạm tính</Tag>
                 </div>
+                </>
+                )}
               </Card>
 
               {supplierCustomerId ? (
@@ -1686,6 +2073,7 @@ export default function TermPurchaseOrderCreatePage() {
                 </Form.Item>
               </Card>
             </Space>
+            </div>
           </div>
         </Form>
       </div>
@@ -1743,6 +2131,24 @@ export default function TermPurchaseOrderCreatePage() {
           .term-sheet .ant-input-number,
           .term-sheet .ant-input-number-input {
             border-radius: 0;
+          }
+          .term-sheet.hl-lines { border-style: hidden; }
+          .term-sheet.hl-lines th { font-weight: 700; font-size: 12px; }
+          .term-side {
+            position: sticky;
+            top: 8px;
+            min-width: 0;
+          }
+          .term-side-toggle {
+            position: absolute;
+            left: -13px;
+            top: 10px;
+            z-index: 3;
+            width: 22px !important;
+            min-width: 22px !important;
+            height: 22px !important;
+            font-size: 10px;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
           }
           .term-summary-row {
             display: flex;

@@ -60,7 +60,7 @@ export function WorkspaceSwitcher() {
         value: item.key,
         label: item.name,
       }))}
-      onChange={workspace.setWorkspaceKey}
+      onChange={(key: string) => workspace.setWorkspaceKey(key)}
       popupMatchSelectWidth={false}
     />
   );

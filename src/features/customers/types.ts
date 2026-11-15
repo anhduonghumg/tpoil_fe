@@ -171,6 +171,10 @@ export interface CustomerOverview {
 }
 
 export interface CustomerListQuery {
+  code?: string;
+  name?: string;
+  taxCode?: string;
+  billingAddress?: string;
   keyword?: string;
   status?: CustomerStatus;
   // partyType?: PartyType;

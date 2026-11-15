@@ -1,14 +1,18 @@
 // features/customers/page/CustomerPage.tsx
-import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { Drawer, Grid } from "antd";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { Alert, Button, Drawer, Pagination, Tooltip } from "antd";
+import { LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
+import { extractApiError } from "../../../shared/lib/httpError";
+import "../customer-layout.css";
+import { CustomerImportOverlay } from "../ui/CustomerImportOverlay";
+import { useCan } from "../../../shared/authz/useCan";
 import { useSearchParams } from "react-router-dom";
 import { CustomerFilters } from "../ui/CustomerFilters";
 import { CustomerTable } from "../ui/CustomerTable";
-import { CustomerOverviewPanel } from "../ui/CustomerOverviewPanel";
 import { CustomerUpsertOverlay } from "../ui/CustomerUpsertOverlay";
 import {
   useCustomerList,
-  useCustomerOverview,
   useDeleteCustomer,
 } from "../hooks";
 import type { CustomerListQuery, PartyType } from "../types";
@@ -18,16 +22,20 @@ import CustomerOverviewSidebar from "../ui/CustomerOverviewSidebar";
 import CustomerAddressHistoryModal from "../ui/CustomerAddressHistoryModal";
 import CustomerPurchaseDefaultsModal from "../ui/CustomerPurchaseDefaultsModal";
 
-const { useBreakpoint } = Grid;
-const SIDEBAR_WIDTH = 350;
-
 const EMPTY_ARRAY: any[] = [];
 
 export const CustomerPage: React.FC<{
   partyTypeDefault?: PartyType;
 }> = ({ partyTypeDefault }) => {
-  const screens = useBreakpoint();
-  const isMobile = !screens.lg;
+  const { can } = useCan();
+  const [importOpen, setImportOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { return window.localStorage.getItem("tpoil:customers:sidebar-open") !== "false"; } catch { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem("tpoil:customers:sidebar-open", String(sidebarOpen)); } catch { /* Storage must not block the screen. */ }
+  }, [sidebarOpen]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCustomerId = searchParams.get("customerId");
@@ -67,13 +75,15 @@ export const CustomerPage: React.FC<{
     name: string;
   } | null>(null);
 
-  const { data: listData, isLoading: listLoading } = useCustomerList(filters);
-  const { data: overviewData, isLoading: overviewLoading } =
-    useCustomerOverview(selectedCustomerId || undefined);
+  const listQuery = useCustomerList(filters);
+  const { data: listData, isLoading: listLoading } = listQuery;
 
   const deleteMutation = useDeleteCustomer();
 
+  const previousRole = useRef(listRole);
   useEffect(() => {
+    if (previousRole.current === listRole) return;
+    previousRole.current = listRole;
     setFilters((prev) => ({
       ...prev,
       role: listRole,
@@ -85,7 +95,7 @@ export const CustomerPage: React.FC<{
       next.delete("customerId");
       return next;
     });
-  }, [listRole]);
+  }, [listRole, setSearchParams]);
 
   useEffect(() => {
     if (
@@ -203,6 +213,10 @@ export const CustomerPage: React.FC<{
 
   const filterProps = useMemo(
     () => ({
+      code: filters.code,
+      name: filters.name,
+      taxCode: filters.taxCode,
+      billingAddress: filters.billingAddress,
       keyword: filters.keyword,
       status: filters.status,
       salesOwnerEmpId: filters.salesOwnerEmpId,
@@ -210,6 +224,10 @@ export const CustomerPage: React.FC<{
       documentOwnerEmpId: filters.documentOwnerEmpId,
     }),
     [
+      filters.code,
+      filters.name,
+      filters.taxCode,
+      filters.billingAddress,
       filters.keyword,
       filters.status,
       filters.salesOwnerEmpId,
@@ -221,14 +239,19 @@ export const CustomerPage: React.FC<{
   const tableProps = {
     data: listData?.items ?? EMPTY_ARRAY,
     loading: listLoading,
+    error: listQuery.isError,
+    partyKind: listRole,
+    filters,
+    onFilterChange: handleFilterChange,
     total: listData?.total ?? 0,
     page: filters.page ?? 1,
     pageSize: filters.pageSize ?? 20,
     selectedCustomerId: selectedCustomerId ?? undefined,
     onPageChange: handlePageChange,
     onSelect: handleSelectCustomer,
-    onEdit: openEdit,
-    onDelete: handleDelete,
+    onView: (id: string) => { handleSelectCustomer(id); setSidebarOpen(true); },
+    onEdit: can("customers.update") ? openEdit : undefined,
+    onDelete: can("customers.delete") ? handleDelete : undefined,
     onOpenAddressHistory: (id: string, name: string) => {
       setAddrModal({ open: true, customerId: id, customerName: name });
     },
@@ -238,142 +261,31 @@ export const CustomerPage: React.FC<{
   const pageTitle =
     partyTypeDefault === "SUPPLIER" ? "Nhà cung cấp" : "Khách hàng";
 
-  if (isMobile) {
-    return (
-      <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-        <CustomerFilters
-          value={filterProps}
-          onChange={handleFilterChange}
-          onCreate={openCreate}
-          loading={listLoading}
-        />
-
-        <div style={{ flex: 1 }}>
-          <CustomerTable {...tableProps} />
-        </div>
-
-        <Drawer
-          placement="right"
-          open={!!selectedCustomerId}
-          width="100%"
-          onClose={() => handleSelectCustomer("")}
-          title={`Chi tiết ${pageTitle.toLowerCase()}`}
-        >
-          <CustomerOverviewPanel
-            data={overviewData}
-            loading={overviewLoading}
-            customerId={selectedCustomerId}
-          />
-        </Drawer>
-
-        {upsertState.open && (
-          <CustomerUpsertOverlay
-            mode={upsertState.mode}
-            open={upsertState.open}
-            customerId={
-              upsertState.mode === "edit"
-                ? upsertState.id || undefined
-                : undefined
-            }
-            onClose={closeUpsert}
-            onSuccess={handleUpsertSuccess}
-            partyTypeDefault={partyTypeDefault}
-          />
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        height: "100%",
-        padding: 12,
-        background: "#f5f5f5",
-        boxSizing: "border-box",
-      }}
-    >
-      {/* LEFT */}
-      <div
-        style={{
-          flex: 1,
-          marginRight: 12,
-          background: "#fff",
-          borderRadius: 12,
-          boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
-          display: "flex",
-          flexDirection: "column",
-          minWidth: 0,
-        }}
-      >
-        <CustomerFilters
-          value={filterProps}
-          onChange={handleFilterChange}
-          onCreate={openCreate}
-          loading={listLoading}
-        />
-
-        <div style={{ flex: 1, padding: "4px 8px 8px" }}>
-          <CustomerTable {...tableProps} />
-        </div>
-      </div>
-
-      <div style={{ width: 1, background: "#e5e7eb", margin: "4px 4px" }} />
-
-      {/* RIGHT SIDEBAR */}
-      <div
-        style={{
-          width: SIDEBAR_WIDTH,
-          flex: `0 0 ${SIDEBAR_WIDTH}px`,
-          background: "#fff",
-          borderRadius: 12,
-          boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
-          padding: 12,
-          boxSizing: "border-box",
-          overflowY: "auto",
-        }}
-      >
-        <CustomerOverviewSidebar
-          customerId={selectedCustomerId}
-          partyKind={partyTypeDefault === "SUPPLIER" ? "SUPPLIER" : "CUSTOMER"}
-        />
-      </div>
-
-      {upsertState.open && (
-        <CustomerUpsertOverlay
-          mode={upsertState.mode}
-          open={upsertState.open}
-          customerId={
-            upsertState.mode === "edit"
-              ? upsertState.id || undefined
-              : undefined
-          }
-          onClose={closeUpsert}
-          onSuccess={handleUpsertSuccess}
-          partyTypeDefault={partyTypeDefault}
-        />
-      )}
-
-      <CustomerAddressHistoryModal
-        open={addrModal.open}
-        onClose={() =>
-          setAddrModal({
-            open: false,
-            customerId: null,
-            customerName: undefined,
-          })
-        }
-        customerId={addrModal.customerId || ""}
-        customerName={addrModal.customerName}
-      />
-
-      <CustomerPurchaseDefaultsModal
-        open={!!selectedCustomer}
-        customerId={selectedCustomer?.id}
-        customerName={selectedCustomer?.name}
-        onClose={() => setSelectedCustomer(null)}
-      />
+  const hasFilters = Object.values(filterProps).some(Boolean);
+  const pagination = listData && listData.total > 0 ? <div className="customer-mobile-footer-pagination"><Pagination size="small" simple current={filters.page ?? 1} pageSize={filters.pageSize ?? 20} total={listData.total} onChange={handlePageChange} /></div> : undefined;
+  const partyKind = listRole;
+  return <>
+    <div className="customer-page">
+      <main className="customer-page-main" aria-label={pageTitle}>
+        <CustomerFilters value={filterProps} onChange={handleFilterChange}
+          onCreate={can("customers.create") ? openCreate : undefined}
+          onImport={can("customers.create") ? () => setImportOpen(true) : undefined}
+          loading={listQuery.isFetching} sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen(value => !value)}
+          summary={mobileListSummary(listQuery, listData?.total ?? 0, hasFilters)} pagination={pagination} />
+        {listQuery.isError && <Alert className="customer-page-alert" showIcon type="error" message="Chưa tải được danh sách đối tác" description={extractApiError(listQuery.error).message} action={<Button size="small" onClick={() => void listQuery.refetch()}>Thử lại</Button>} />}
+        <div className="customer-page-table"><CustomerTable {...tableProps} /></div>
+      </main>
+      {!isMobile && (sidebarOpen ? <aside className="customer-sidebar" id="customer-overview-sidebar" aria-label={`Thông tin ${pageTitle.toLowerCase()}`}>
+        <div className="customer-sidebar-header"><Tooltip title="Thu gọn bảng thông tin"><Button size="small" type="text" icon={<RightOutlined />} aria-label="Thu gọn bảng thông tin" aria-controls="customer-overview-sidebar" aria-expanded onClick={() => setSidebarOpen(false)} /></Tooltip></div>
+        <CustomerOverviewSidebar key={selectedCustomerId ?? "empty"} customerId={selectedCustomerId} partyKind={partyKind} />
+      </aside> : <aside className="customer-sidebar-rail" id="customer-overview-sidebar"><Tooltip title="Mở bảng thông tin" placement="left"><button type="button" aria-label="Mở bảng thông tin" aria-controls="customer-overview-sidebar" aria-expanded={false} onClick={() => setSidebarOpen(true)}><LeftOutlined /><span>Thông tin</span></button></Tooltip></aside>)}
     </div>
-  );
+    {isMobile && <Drawer className="customer-detail-drawer" placement="right" open={Boolean(selectedCustomerId)} width="100%" onClose={() => handleSelectCustomer("")} title={`Thông tin ${pageTitle.toLowerCase()}`}>
+      <CustomerOverviewSidebar key={selectedCustomerId ?? "empty"} customerId={selectedCustomerId} partyKind={partyKind} />
+    </Drawer>}
+    {importOpen && <CustomerImportOverlay kind={partyKind} onClose={() => setImportOpen(false)} />}
+    {upsertState.open && <CustomerUpsertOverlay mode={upsertState.mode} open customerId={upsertState.mode === "edit" ? upsertState.id ?? undefined : undefined} onClose={closeUpsert} onSuccess={handleUpsertSuccess} partyTypeDefault={partyTypeDefault} />}
+    <CustomerAddressHistoryModal open={addrModal.open} onClose={() => setAddrModal({ open: false, customerId: null, customerName: undefined })} customerId={addrModal.customerId ?? ""} customerName={addrModal.customerName} />
+    <CustomerPurchaseDefaultsModal open={Boolean(selectedCustomer)} customerId={selectedCustomer?.id} customerName={selectedCustomer?.name} onClose={() => setSelectedCustomer(null)} />
+  </>;
 };

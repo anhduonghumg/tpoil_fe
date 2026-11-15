@@ -330,7 +330,7 @@ export default function SalesOrderDetailPage() {
             <div className="so-price-note so-price-discount">CK −{formatMoney(line.discountAmount)}</div>
           )}
           {Number(line.transportFeeUnitPrice ?? 0) > 0 && (
-            <div className="so-price-note so-price-fee">CPVC +{formatMoney(line.transportFeeUnitPrice)}</div>
+            <div className="so-price-note so-price-fee">CPVC {formatMoney(line.transportFeeUnitPrice)}</div>
           )}
         </div>
       ),
@@ -619,7 +619,7 @@ export default function SalesOrderDetailPage() {
       color: "blue",
       label: "Giá trị hàng (chưa thuế)",
       value: `${formatMoney(total)} đ`,
-      hint: order.hasTransportFee ? `gồm CPVC ${formatMoney(transportTotal)} đ` : undefined,
+      hint: order.hasTransportFee ? `CPVC ghi nhận ${formatMoney(transportTotal)} đ, không cộng vào tiền` : undefined,
     },
     {
       icon: <AppstoreOutlined />,

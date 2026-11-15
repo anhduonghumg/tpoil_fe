@@ -117,13 +117,38 @@ export type CommercialLotPurchase = {
     orderedQty: number;
     invoicedQty: number;
     withdrawnQty: number;
+    /** Còn phải rút theo số đặt. */
     remainingToWithdraw: number;
+    /** Đã có hóa đơn, chưa rút. */
+    withdrawableQty: number;
+    /** Chưa có hóa đơn. */
+    uninvoicedQty: number;
     accountingValue: number;
   };
+  /** Bộ hồ sơ 4 mục: đánh dấu bản giấy và file đính kèm (cùng bảng với hồ sơ TERM). */
+  termDossierItems?: LotDossierItemState[];
+  termDossierFiles?: LotDossierFile[];
+  /** Việc đang mở trong hộp việc (Việc của tôi), việc tới lượt sớm nhất trước. */
+  openTasks?: CommercialLotOpenTask[];
+  approvedAt?: string | null;
+  createdAt?: string;
+  /** Thanh toán đơn lô chạy riêng, đứng trước hóa đơn: đề nghị theo đơn, tiền chi tự trừ vào hóa đơn. */
   payment: {
+    /** Tổng tiền theo đơn (sau chiết khấu, gồm thuế). */
+    orderAmount: number;
+    /** Tổng hóa đơn NCC đã ghi sổ. */
+    invoicedAmount: number;
+    /** Hóa đơn − đơn (dương = hóa đơn lớn hơn). */
+    invoiceDifferenceAmount: number;
+    /** Phải trả = max(tổng đơn, tổng hóa đơn). */
     payableAmount: number;
     paidAmount: number;
     outstandingAmount: number;
+    invoiceOutstandingAmount: number;
+    /** Tiền đã chi theo đơn, chưa có hóa đơn để trừ. */
+    unappliedPrepaidAmount: number;
+    requestedAmount: number;
+    unrequestedAmount: number;
     isPaid: boolean;
   };
   lines: CommercialLotOrderLine[];
@@ -136,6 +161,7 @@ export type CommercialLotPurchase = {
     totalAmount: string;
     sourceFileName?: string | null;
     sourceFileUrl?: string | null;
+    lines?: Array<{ id: string; purchaseOrderLineId?: string | null; actualQty?: string | null }>;
     openItem?: {
       id: string;
       status: "OPEN" | "PARTIALLY_SETTLED" | "SETTLED" | "VOIDED";
@@ -205,17 +231,47 @@ export type CommercialPaymentRequest = {
   payments: CommercialPayment[];
 };
 
+export type LotDossierItemState = {
+  itemNo: number;
+  hasPhoto: boolean;
+  hasOriginal: boolean;
+  bothSigned: boolean;
+};
+
+export type LotDossierFile = {
+  id: string;
+  itemNo: number;
+  fileName: string;
+  fileUrl: string;
+  fileChecksum?: string | null;
+  sizeBytes?: number | null;
+  createdAt: string;
+};
+
+export type CommercialLotOpenTask = {
+  stepKey: string;
+  title: string;
+  departmentKey: string;
+  status: "OPEN" | "IN_PROGRESS";
+  availableAt: string;
+  expectedAt: string;
+  note?: string | null;
+};
+
 export type CommercialLotListResult = {
   items: CommercialLotPurchase[];
   total: number;
   page: number;
   limit: number;
+  /** Số đơn theo tab: ALL, MINE (cần xử lý), WITHDRAW (rút lô) và từng trạng thái. */
+  counts?: Record<string, number>;
 };
 
 export type CommercialLotListQuery = {
   keyword?: string;
   supplierCustomerId?: string;
-  lifecycle?: CommercialLotLifecycle;
+  /** Trạng thái, hoặc nhóm: MINE (cần xử lý), WITHDRAW (rút lô), ALL. */
+  lifecycle?: CommercialLotLifecycle | "MINE" | "WITHDRAW" | "ALL";
   dateFrom?: string;
   dateTo?: string;
   page?: number;

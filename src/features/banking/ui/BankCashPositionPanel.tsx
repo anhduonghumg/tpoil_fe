@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { Alert, Button, DatePicker, Drawer, Empty, Select, Table, Tag, Tooltip } from "antd";
+import { useMemo, useState, type ReactNode } from "react";
+import { Alert, Button, DatePicker, Drawer, Empty, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DownloadOutlined, FilterOutlined } from "@ant-design/icons";
 import { CommonTable } from "../../../shared/ui/CommonTable";
+import { FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
 import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import dayjs from "dayjs";
@@ -19,8 +20,7 @@ const { RangePicker } = DatePicker;
 
 /* Sao kê cũ hơn ngần này ngày thì số dư không còn đáng tin: có thể đã có giao dịch chưa nhập. */
 const STALE_AFTER_DAYS = 3;
-const COMPACT_ALERT = { padding: "4px 10px", fontSize: 12 } as const;
-const UPCOMING_OPTIONS =[7, 14, 30].map((value) => ({ value, label: `Sắp chi ${value} ngày tới` }));
+const UPCOMING_OPTIONS = [7, 14, 30].map((value) => ({ value, label: `Sắp chi ${value} ngày tới` }));
 
 const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatMoney(Math.abs(value))}`;
 const changeClass = (value: number) => (value > 0 ? "cash-up" : value < 0 ? "cash-down" : undefined);
@@ -34,7 +34,8 @@ function staleness(lastTransactionDate: string | null, asOf: string) {
   return { text: `Sao kê đến ${dateText(lastTransactionDate)}`, stale: days > STALE_AFTER_DAYS };
 }
 
-export function BankCashPositionPanel() {
+/** renderTabs: trang vẽ dải tab, bộ lọc của bảng nằm bên phải dải tab (giống các màn bán hàng). */
+export function BankCashPositionPanel({ renderTabs }: { renderTabs?: (extra: ReactNode) => ReactNode }) {
   const mobile = useIsMobile();
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf("month"), dayjs().endOf("day")]);
@@ -51,6 +52,7 @@ export function BankCashPositionPanel() {
   );
   const total = (pick: (row: CashAccountRow) => number) => accounts.reduce((sum, row) => sum + pick(row), 0);
   const shortAccounts = (data?.accounts ?? []).filter((row) => row.projected < 0);
+  const bankOptions = (data?.banks ?? []).map((bank) => ({ value: bank.bankCode, label: bank.bankName && bank.bankName !== bank.bankCode ? `${bank.bankCode} · ${bank.bankName}` : bank.bankCode }));
 
   const exportCsv = () => {
     if (!data) return;
@@ -65,27 +67,27 @@ export function BankCashPositionPanel() {
 
   const columns: ColumnsType<CashAccountRow> = [
     {
-      title: "Tài khoản", key: "account", width: 240, fixed: "left",
+      title: "Tài khoản", key: "account", width: 215,
       render: (_, row) => (
         <div className="data-grid-stack">
           <span className="data-grid-clip data-grid-strong">{row.bankCode} · {row.accountNo}</span>
           <span className="data-grid-clip data-grid-sub">
-            {row.hasOpening ? row.accountName || "—" : <span style={{ color: "#b7791f" }}>Chưa có số dư đầu kỳ</span>}
+            {row.hasOpening ? row.accountName || "—" : <span style={{ color: "#b7791f" }}>Chưa nhập số dư đầu kỳ</span>}
           </span>
         </div>
       ),
     },
-    { title: "Đầu kỳ", dataIndex: "periodOpening", width: 150, align: "right", render: (value) => num(value) },
-    { title: "Tiền vào", dataIndex: "periodIncoming", width: 150, align: "right", render: (value) => num(value, false) },
-    { title: "Tiền ra", dataIndex: "periodOutgoing", width: 150, align: "right", render: (value) => num(value, false) },
+    { title: "Đầu kỳ", dataIndex: "periodOpening", width: 125, align: "right", render: (value) => num(value) },
+    { title: "Tiền vào", dataIndex: "periodIncoming", width: 125, align: "right", render: (value) => num(value, false) },
+    { title: "Tiền ra", dataIndex: "periodOutgoing", width: 125, align: "right", render: (value) => num(value, false) },
     {
-      title: "Hiện có", dataIndex: "current", width: 165, align: "right",
+      title: "Hiện có", dataIndex: "current", width: 135, align: "right",
       render: (value) => <b>{num(value)}</b>,
     },
     {
       /* Chỉ tính các đợt chuyển khoản của kế hoạch đã duyệt. Đợt giải ngân có tiền vay bù vào nên
          hiện riêng ở dòng phụ, không trừ vào tiền sẵn có. */
-      title: `Sắp chi ${data?.upcomingDays ?? upcomingDays} ngày`, key: "upcoming", width: 165, align: "right",
+      title: `Sắp chi ${data?.upcomingDays ?? upcomingDays} ngày`, key: "upcoming", width: 135, align: "right",
       render: (_, row) => (
         <div className="data-grid-stack">
           <span className="data-grid-num">{row.upcomingTransfer ? formatMoney(row.upcomingTransfer) : "—"}</span>
@@ -95,16 +97,16 @@ export function BankCashPositionPanel() {
       ),
     },
     {
-      title: "Còn lại dự kiến", dataIndex: "projected", width: 165, align: "right",
+      title: "Còn lại dự kiến", dataIndex: "projected", width: 135, align: "right",
       render: (value: number) => (value < 0 ? <Tooltip title="Tiền hiện có không đủ cho các đợt sắp chi"><b>{num(value)}</b></Tooltip> : num(value)),
     },
     {
-      title: "Sao kê", key: "statement", width: 170,
+      title: "Sao kê", key: "statement", width: 140,
       render: (_, row) => {
         const state = staleness(row.lastTransactionDate, data?.asOf ?? dayjs().format("YYYY-MM-DD"));
         return (
           <div className="data-grid-stack">
-            <span className="data-grid-clip" style={state.stale ? { color: "#b7791f" } : undefined}>{state.text}</span>
+            <span className="data-grid-clip" style={state.stale ? { color: "#b7791f" } : undefined}>{state.text.replace("Sao kê đến ", "Đến ")}</span>
             {row.pendingReconciliation ? <span className="data-grid-sub">{row.pendingReconciliation} dòng chưa đối soát</span> : null}
           </div>
         );
@@ -112,87 +114,92 @@ export function BankCashPositionPanel() {
     },
   ];
 
+  const toolbar = mobile ? null : (
+    <div className="bank-tabs-extra">
+      <RangePicker
+        size="small"
+        allowClear={false}
+        format="DD/MM/YYYY"
+        style={{ width: 220 }}
+        value={range}
+        onChange={(value) => value?.[0] && value?.[1] && setRange([value[0], value[1]])}
+        presets={[
+          { label: "Hôm nay", value: [dayjs().startOf("day"), dayjs().endOf("day")] },
+          { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("day")] },
+          { label: "Tháng trước", value: [dayjs().subtract(1, "month").startOf("month"), dayjs().subtract(1, "month").endOf("month")] },
+          { label: "Năm nay", value: [dayjs().startOf("year"), dayjs().endOf("day")] },
+        ]}
+      />
+      <Select size="small" value={upcomingDays} onChange={setUpcomingDays} options={UPCOMING_OPTIONS} style={{ width: 160 }} />
+      <Button size="small" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!data?.accounts.length}>Excel</Button>
+      <RefreshButton loading={query.isFetching} onClick={() => query.refetch()} />
+    </div>
+  );
+
+  const columnTools = {
+    account: {
+      label: "Lọc ngân hàng",
+      active: Boolean(bankFilter),
+      render: (close: () => void) => (
+        <Select size="small" style={{ width: 180 }} allowClear placeholder="Mọi ngân hàng" value={bankFilter} options={bankOptions} onChange={(value) => { setBankFilter(value); close(); }} />
+      ),
+    },
+  };
+
+  /* Số quan trọng nhất của màn: tổng tiền hiện có, kèm từng ngân hàng (bấm để lọc bảng). Một dải mảnh, không thẻ to. */
+  const totalStrip = data ? (
+    <div className="cash-total">
+      <div className="cash-total-main">
+        <span className="cash-total-label">Tiền hiện có tại ngân hàng · đến {dateText(data.asOf)}</span>
+        <span className={`cash-total-value${data.totals.current < 0 ? " cash-down" : ""}`}>{formatMoney(data.totals.current)}<small>đ</small></span>
+      </div>
+      {data.banks.length > 1 || bankFilter ? (
+        <div className="cash-total-banks">
+          {data.banks.map((bank) => (
+            <button
+              key={bank.bankCode}
+              type="button"
+              className={`cash-total-bank${bankFilter === bank.bankCode ? " is-active" : ""}`}
+              title={bankFilter === bank.bankCode ? "Bấm để xem tất cả ngân hàng" : `Chỉ xem tài khoản ${bank.bankCode}`}
+              onClick={() => setBankFilter(bankFilter === bank.bankCode ? undefined : bank.bankCode)}
+            >
+              <span className="cash-total-label">{bank.bankCode} · {bank.accountCount} TK</span>
+              <span className={`cash-total-bank-value${bank.current < 0 ? " cash-down" : ""}`}>{formatMoney(bank.current)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="cash-total-side">
+        <span>Sắp chi {data.upcomingDays} ngày <b>{formatMoney(data.totals.upcomingTransfer)}</b></span>
+        <span>Còn lại dự kiến <b className={data.totals.projected < 0 ? "cash-down" : undefined}>{formatMoney(data.totals.projected)}</b></span>
+      </div>
+    </div>
+  ) : null;
+
+  /* Chú thích và cảnh báo gom một dòng nhỏ dưới dải tổng. */
+  const notes = data ? (
+    <div className="cash-notes">
+      <span>Hôm nay <b className={changeClass(data.totals.changeToday)}>{signed(data.totals.changeToday)}</b></span>
+      <span>Từ đầu tháng <b className={changeClass(data.totals.changeThisMonth)}>{signed(data.totals.changeThisMonth)}</b></span>
+      {shortAccounts.length ? (
+        <span className="bank-flag is-danger">
+          Thiếu tiền cho đợt sắp chi: {shortAccounts.map((row) => `${row.bankCode} ${row.accountNo} thiếu ${formatMoney(-row.projected)}`).join("; ")}
+        </span>
+      ) : null}
+      {data.totals.missingOpeningCount ? (
+        <span className="bank-flag">
+          {data.totals.missingOpeningCount} TK chưa có số dư đầu kỳ, số hiện có chưa đúng · <Link to="/settings/opening-balances">Nhập số dư đầu kỳ</Link>
+        </span>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <>
-      {/* Cảnh báo một dòng, gọn: màn này để xem số, không để đọc thông báo. */}
-      {data && data.totals.missingOpeningCount ? (
-        <Alert
-          type="warning"
-          showIcon
-          style={COMPACT_ALERT}
-          message={<>{data.totals.missingOpeningCount} tài khoản chưa có số dư đầu kỳ, số đang hiện chỉ là tiền vào trừ tiền ra. <Link to="/settings/opening-balances">Nhập số dư đầu kỳ</Link></>}
-        />
-      ) : null}
-      {shortAccounts.length ? (
-        <Alert
-          type="error"
-          showIcon
-          style={COMPACT_ALERT}
-          message={`Không đủ tiền cho các đợt sắp chi: ${shortAccounts.map((row) => `${row.bankCode} · ${row.accountNo} thiếu ${formatMoney(-row.projected)}`).join("; ")}`}
-        />
-      ) : null}
-
-      <div className="cash-hero">
-        <div>
-          <div className="cash-hero-label">Tổng tiền hiện có tại ngân hàng{data ? ` · tính đến ${dateText(data.asOf)}` : ""}</div>
-          <div className="cash-hero-value">{formatMoney(data?.totals.current)}<small>đ</small></div>
-        </div>
-        {data ? (
-          <div className="cash-hero-facts">
-            <span>Hôm nay: <b className={changeClass(data.totals.changeToday)}>{signed(data.totals.changeToday)}</b></span>
-            <span>Từ đầu tháng: <b className={changeClass(data.totals.changeThisMonth)}>{signed(data.totals.changeThisMonth)}</b></span>
-            <span>Sắp chi {data.upcomingDays} ngày: <b>{formatMoney(data.totals.upcomingTransfer)}</b></span>
-            <span>Còn lại dự kiến: <b className={data.totals.projected < 0 ? "cash-down" : undefined}>{formatMoney(data.totals.projected)}</b></span>
-          </div>
-        ) : null}
-      </div>
-
-      {/* Bấm một ngân hàng để chỉ xem các tài khoản của ngân hàng đó; bấm lại để bỏ lọc. */}
-      <div className="cash-bank-cards">
-        {/* Thẻ tổng chung đứng đầu; bấm vào để bỏ lọc và xem tất cả tài khoản. */}
-        {data ? (
-          <button type="button" className={`cash-bank-card${bankFilter ? "" : " is-active"}`} onClick={() => setBankFilter(undefined)}>
-            <span className="cash-bank-name">Tất cả ngân hàng</span>
-            <span className="cash-bank-value" style={data.totals.current < 0 ? { color: "#c0392b" } : undefined}>{formatMoney(data.totals.current)}</span>
-            <span className="cash-bank-meta">{data.banks.length} ngân hàng · {data.accounts.length} tài khoản</span>
-            <span className="cash-bank-meta">{data.totals.upcomingTransfer ? `Sắp chi ${formatMoney(data.totals.upcomingTransfer)}` : "Chưa có đợt sắp chi"}</span>
-          </button>
-        ) : null}
-        {(data?.banks ?? []).map((bank) => {
-          const state = staleness(bank.lastTransactionDate, data!.asOf);
-          return (
-            <button key={bank.bankCode} type="button" className={`cash-bank-card${bankFilter === bank.bankCode ? " is-active" : ""}`} onClick={() => setBankFilter(bankFilter === bank.bankCode ? undefined : bank.bankCode)}>
-              <span className="cash-bank-name">{bank.bankCode}{bank.bankName ? ` · ${bank.bankName}` : ""}</span>
-              <span className="cash-bank-value" style={bank.current < 0 ? { color: "#c0392b" } : undefined}>{formatMoney(bank.current)}</span>
-              <span className="cash-bank-meta">{bank.accountCount} tài khoản{bank.upcomingTransfer ? ` · sắp chi ${formatMoney(bank.upcomingTransfer)}` : ""}</span>
-              <span className={`cash-bank-meta${state.stale ? " is-stale" : ""}`}>{state.stale ? "⚠ " : ""}{state.text}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
-        <div className="table-filter-toolbar-left">
-          <RangePicker
-            size="small"
-            allowClear={false}
-            format="DD/MM/YYYY"
-            value={range}
-            onChange={(value) => value?.[0] && value?.[1] && setRange([value[0], value[1]])}
-            presets={[
-              { label: "Hôm nay", value: [dayjs().startOf("day"), dayjs().endOf("day")] },
-              { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("day")] },
-              { label: "Tháng trước", value: [dayjs().subtract(1, "month").startOf("month"), dayjs().subtract(1, "month").endOf("month")] },
-              { label: "Năm nay", value: [dayjs().startOf("year"), dayjs().endOf("day")] },
-            ]}
-          />
-          <Select size="small" value={upcomingDays} onChange={setUpcomingDays} options={UPCOMING_OPTIONS} style={{ width: 180 }} />
-          {bankFilter ? <Tag closable onClose={() => setBankFilter(undefined)}>Ngân hàng: {bankFilter}</Tag> : null}
-        </div>
-        <div className="table-filter-toolbar-right">
-          <Button size="small" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!data?.accounts.length}>Xuất Excel</Button>
-        </div>
-      </div>}
+      {renderTabs ? renderTabs(toolbar) : null}
+      {totalStrip}
+      {notes}
+      {!mobile && bankFilter ? <FilterTags items={[{ key: "bank", label: `Ngân hàng: ${bankFilter}`, onClear: () => setBankFilter(undefined) }]} /> : null}
 
       {query.isError && <Alert type="error" showIcon message="Không tải được số dư ngân hàng" />}
       {mobile ? <>
@@ -209,7 +216,7 @@ export function BankCashPositionPanel() {
         <MobileListToolbar openTool={activeTool} onToolChange={setActiveTool} tools={[{ key: "filter", label: "Lọc báo cáo", icon: <FilterOutlined />, active: Boolean(bankFilter) || upcomingDays !== 7, content: <div>
           <RangePicker size="small" allowClear={false} format="DD/MM/YYYY" value={range} onChange={(value) => { if (value?.[0] && value?.[1]) setRange([value[0], value[1]]); }} />
           <Select size="small" aria-label="Số ngày sắp chi" value={upcomingDays} onChange={setUpcomingDays} options={UPCOMING_OPTIONS} style={{ width: "100%", marginTop: 8 }} />
-          <Select size="small" aria-label="Ngân hàng" allowClear placeholder="Tất cả ngân hàng" value={bankFilter} onChange={setBankFilter} options={(data?.banks ?? []).map((bank) => ({ value: bank.bankCode, label: bank.bankCode }))} style={{ width: "100%", marginTop: 8 }} />
+          <Select size="small" aria-label="Ngân hàng" allowClear placeholder="Tất cả ngân hàng" value={bankFilter} onChange={setBankFilter} options={bankOptions} style={{ width: "100%", marginTop: 8 }} />
           <Button size="small" type="primary" onClick={() => setActiveTool(null)} style={{ marginTop: 8 }}>Đóng</Button>
         </div> }]}
           actions={<Button size="small" type="text" aria-label="Xuất Excel" icon={<DownloadOutlined />} onClick={exportCsv} disabled={!data?.accounts.length} />}
@@ -223,7 +230,8 @@ export function BankCashPositionPanel() {
         dataSource={accounts}
         columns={columns}
         pagination={false}
-        scroll={{ x: 1350 }}
+        columnTools={columnTools}
+        scroll={{ x: 1040 }}
         onRow={(row) => ({ onClick: () => setLedgerAccount(row), style: { cursor: "pointer" } })}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có tài khoản ngân hàng nào đang dùng" /> }}
         summary={() =>
@@ -273,22 +281,13 @@ function CashLedgerDrawer({ account, period, onClose }: { account: CashAccountRo
     <Drawer open={Boolean(account)} onClose={onClose} width={1080} destroyOnClose title={account ? `Sổ chi tiết · ${account.bankCode} · ${account.accountNo}` : ""}>
       {ledger ? (
         <>
-          {!ledger.hasOpening ? (
-            <Alert type="warning" showIcon style={{ ...COMPACT_ALERT, marginBottom: 8 }} message="Tài khoản chưa có số dư đầu kỳ, cột số dư chỉ cộng dồn tiền vào trừ tiền ra." />
-          ) : null}
-          {ledger.truncated ? (
-            <Alert type="warning" showIcon style={{ ...COMPACT_ALERT, marginBottom: 8 }} message="Kỳ này có quá nhiều giao dịch, sổ chỉ hiện 2.000 dòng đầu. Thu hẹp khoảng ngày để xem đủ." />
-          ) : null}
-          <div className="cash-hero" style={{ marginBottom: 12 }}>
-            <div>
-              <div className="cash-hero-label">Số dư cuối {dateText(ledger.toDate)}</div>
-              <div className="cash-hero-value" style={{ fontSize: 24 }}>{formatMoney(ledger.closingBalance)}<small>đ</small></div>
-            </div>
-            <div className="cash-hero-facts">
-              <span>Số dư đầu {dateText(ledger.fromDate)}: <b>{formatMoney(ledger.openingBalance)}</b></span>
-              <span>{ledger.transactions.length} giao dịch</span>
-              {ledger.opening ? <span>Số dư đầu kỳ theo đợt {ledger.opening.batchNo}, chốt {dateText(ledger.opening.cutoverDate)}</span> : null}
-            </div>
+          <div className="cash-notes">
+            <span>Đầu {dateText(ledger.fromDate)} <b>{formatMoney(ledger.openingBalance)}</b></span>
+            <span>Cuối {dateText(ledger.toDate)} <b className={ledger.closingBalance < 0 ? "cash-down" : undefined}>{formatMoney(ledger.closingBalance)}</b></span>
+            <span>{ledger.transactions.length} giao dịch</span>
+            {ledger.opening ? <span>Số dư đầu kỳ theo đợt {ledger.opening.batchNo}, chốt {dateText(ledger.opening.cutoverDate)}</span> : null}
+            {!ledger.hasOpening ? <span className="bank-flag">Chưa nhập số dư đầu kỳ: số dư chỉ cộng dồn vào − ra</span> : null}
+            {ledger.truncated ? <span className="bank-flag">Chỉ hiện 2.000 dòng đầu, thu hẹp khoảng ngày để xem đủ</span> : null}
           </div>
         </>
       ) : null}

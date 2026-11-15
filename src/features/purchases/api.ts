@@ -13,6 +13,8 @@ import type {
   CreateGoodsReceiptPayload,
   CreatePurchaseOrderResponse,
   CreateSupplierInvoicePayload,
+  UpdateSupplierInvoicePayload,
+  SupplierInvoicePdfExtracted,
   PriceQuoteBatchResult,
   PriceQuoteResult,
   PriceRegionOption,
@@ -216,6 +218,31 @@ export const PurchasesApi = {
       params: { id },
       data: payload ?? {},
     }).then((r) => (r.data!.data ?? (r.data as any)) as SupplierInvoiceDetail),
+
+  updateSupplierInvoice: (id: string, payload: UpdateSupplierInvoicePayload) =>
+    apiCall<ApiResponse<SupplierInvoiceDetail>>("supplierInvoices.update", {
+      params: { id },
+      data: payload,
+    }).then((r) => (r.data!.data ?? (r.data as any)) as SupplierInvoiceDetail),
+
+  deleteSupplierInvoice: (id: string) =>
+    apiCall<ApiResponse<{ id: string }>>("supplierInvoices.remove", { params: { id } }).then(
+      (r) => (r.data!.data ?? (r.data as any)) as { id: string },
+    ),
+
+  unpostSupplierInvoice: (id: string) =>
+    apiCall<ApiResponse<SupplierInvoiceDetail>>("supplierInvoices.unpost", { params: { id }, data: {} }).then(
+      (r) => (r.data!.data ?? (r.data as any)) as SupplierInvoiceDetail,
+    ),
+
+  /** Chỉ đọc số / ký hiệu / ngày trên PDF (file đã lưu vào hồ sơ đơn). */
+  parseSupplierInvoicePdf: (file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    return apiCall<ApiResponse<{ extracted: SupplierInvoicePdfExtracted | null }>>("supplierInvoices.parsePdf", { data }).then(
+      (r) => (r.data!.data ?? (r.data as any)) as { extracted: SupplierInvoicePdfExtracted | null },
+    );
+  },
 
   getPrintSingleUrl: (id: UUID) => `/api/purchase-orders/${id}/print`,
 };

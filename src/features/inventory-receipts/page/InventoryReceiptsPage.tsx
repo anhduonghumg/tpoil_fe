@@ -50,6 +50,7 @@ import {
 } from "../hooks";
 import type { GoodsReceiptIssueMode, InventoryReceipt, InventoryReceiptListQuery } from "../types";
 import { ReceiptDetailModal } from "../ui/ReceiptDetailModal";
+import { ReceiptAdjustmentQueuePanel } from "../ui/ReceiptAdjustmentQueuePanel";
 import "../inventory-receipts.css";
 
 const { RangePicker } = DatePicker;
@@ -426,6 +427,7 @@ export default function InventoryReceiptsPage() {
 
   return (
     <div className="inventory-receipts-page">
+      <ReceiptAdjustmentQueuePanel />
       {!mobile && <div className="inventory-receipts-heading">
         <Typography.Title level={4} style={{ margin: 0 }}>
           Nhập kho mua hàng

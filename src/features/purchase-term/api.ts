@@ -14,6 +14,8 @@ import type {
   PrintTermOrderDocumentsResult,
   TermOrderDocument,
   TermGoodsReceipt,
+  TermReceiptAttachment,
+  ReceiptAdjustmentRequest,
   TermLogisticsCost,
   TermPurchaseOrderDetail,
   TermShipment,
@@ -41,11 +43,6 @@ export const TermPurchaseOrdersApi = {
       params: { id },
     }).then((r) => (r.data!.data ?? r.data) as any),
 
-  approve: (id: string) =>
-    apiCall<ApiResponse<TermPurchaseOrderDetail>>("purchaseTerm.approve", {
-      params: { id },
-    }).then((r) => (r.data!.data ?? r.data) as any),
-
   complete: (id: string) =>
     apiCall<ApiResponse<TermPurchaseOrderDetail>>("purchaseTerm.complete", {
       params: { id },
@@ -63,22 +60,24 @@ export const TermPurchaseOrdersApi = {
     }).then((r) => (r.data!.data ?? r.data) as any),
 
   createReceipt: (orderId: string, data: CreateTermGoodsReceiptPayload) => {
-    if (data.sourceFile) {
+    const files = [...(data.sourceFiles ?? []), ...(data.sourceFile ? [data.sourceFile] : [])].slice(0, 3);
+    if (files.length) {
       const form = new FormData();
       Object.entries(data).forEach(([key, value]) => {
-        if (value === undefined || value === null || key === "sourceFile") return;
+        if (value === undefined || value === null || key === "sourceFile" || key === "sourceFiles") return;
         form.append(key, value instanceof File ? value : String(value));
       });
-      form.append("file", data.sourceFile);
+      files.forEach((file) => form.append("files", file));
       return apiCall<ApiResponse<TermGoodsReceipt>>("purchaseTerm.createReceipt", {
         params: { orderId },
         data: form,
       }).then((r) => (r.data!.data ?? r.data) as any);
     }
 
+    const { sourceFile: _file, sourceFiles: _files, ...body } = data;
     return apiCall<ApiResponse<TermGoodsReceipt>>("purchaseTerm.createReceipt", {
       params: { orderId },
-      data,
+      data: body,
     }).then((r) => (r.data!.data ?? r.data) as any);
   },
 
@@ -87,6 +86,31 @@ export const TermPurchaseOrdersApi = {
       params: { id },
       data,
     }).then((r) => (r.data!.data ?? r.data) as any),
+
+  receiptFiles: (id: string) =>
+    apiCall<ApiResponse<TermReceiptAttachment[]>>("purchaseTerm.receiptFiles", { params: { id } })
+      .then((r) => (r.data!.data ?? r.data) as TermReceiptAttachment[]),
+
+  addReceiptFiles: (id: string, files: File[]) => {
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    return apiCall<ApiResponse<TermReceiptAttachment[]>>("purchaseTerm.addReceiptFiles", { params: { id }, data: form })
+      .then((r) => (r.data!.data ?? r.data) as TermReceiptAttachment[]);
+  },
+
+  receiptAdjustmentHistory: (id: string) =>
+    apiCall<ApiResponse<ReceiptAdjustmentRequest[]>>("purchaseTerm.receiptAdjustmentHistory", { params: { id } })
+      .then((r) => (r.data!.data ?? r.data) as ReceiptAdjustmentRequest[]),
+
+  resubmitReceiptAdjustment: (id: string, reason: string) =>
+    apiCall("purchaseTerm.resubmitReceiptAdjustment", { params: { id }, data: { reason } }),
+
+  warehouseReceiptAdjustments: (page = 1) =>
+    apiCall<ApiResponse<{ items: ReceiptAdjustmentRequest[]; total: number }>>("purchaseTerm.warehouseReceiptAdjustments", { query: { page, limit: 20 } })
+      .then((r) => (r.data!.data ?? r.data) as { items: ReceiptAdjustmentRequest[]; total: number }),
+
+  reviewReceiptAdjustment: (requestId: string, decision: "APPROVE" | "REJECT", note?: string) =>
+    apiCall("purchaseTerm.reviewReceiptAdjustment", { params: { requestId }, data: { decision, note } }),
 
   confirmReceipt: (id: string) =>
     apiCall<ApiResponse<TermGoodsReceipt>>("purchaseTerm.confirmReceipt", {
@@ -213,6 +237,23 @@ export const TermPurchaseOrdersApi = {
       (r) => (r.data!.data ?? r.data) as any,
     );
   },
+
+  replaceDossierFile: (orderId: string, fileId: string, file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    return apiCall<ApiResponse<any>>("purchaseTerm.replaceDossierFile", { params: { orderId, fileId }, data }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    );
+  },
+
+  replaceReceiptFile: (receiptId: string, file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    return apiCall<ApiResponse<any>>("purchaseTerm.replaceReceiptFile", { params: { id: receiptId }, data }).then((r) => (r.data!.data ?? r.data) as any);
+  },
+
+  removeReceiptFile: (receiptId: string) =>
+    apiCall<ApiResponse<any>>("purchaseTerm.removeReceiptFile", { params: { id: receiptId } }).then((r) => (r.data!.data ?? r.data) as any),
 
   deleteDossierFile: (orderId: string, fileId: string) =>
     apiCall<ApiResponse<any>>("purchaseTerm.deleteDossierFile", { params: { orderId, fileId } }).then((r) => (r.data!.data ?? r.data) as any),

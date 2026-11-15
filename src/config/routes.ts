@@ -209,9 +209,12 @@ export const ROUTES = {
   purchaseTerm: {
     list: ["GET", "/purchase-terms"] as RouteTuple,
     detail: ["GET", "/purchase-terms/:id"] as RouteTuple,
+    haiLinhSheet: ["GET", "/purchase-terms/:orderId/hai-linh"] as RouteTuple,
+    pricingSetup: ["PATCH", "/purchase-terms/:orderId/pricing-setup"] as RouteTuple,
+    haiLinhFinalPreview: ["POST", "/purchase-terms/:orderId/hai-linh/final/preview"] as RouteTuple,
+    haiLinhFinalSave: ["POST", "/purchase-terms/:orderId/hai-linh/final"] as RouteTuple,
     create: ["POST", "/purchase-terms"] as RouteTuple,
     update: ["PATCH", "/purchase-terms/:id"] as RouteTuple,
-    approve: ["POST", "/purchase-terms/:id/approve"] as RouteTuple,
     validateContract: ["GET", "/purchase-terms/validate-contract"] as RouteTuple,
     cancel: ["POST", "/purchase-terms/:id/cancel"] as RouteTuple,
     nextAction: ["GET", "/purchase-terms/:id/next-action"] as RouteTuple,
@@ -248,6 +251,12 @@ export const ROUTES = {
       "POST",
       "/purchase-terms/pricing/import-preview",
     ] as RouteTuple,
+    receiptAdjustmentHistory: ["GET", "/purchase-terms/receipts/:id/adjustment-requests"] as RouteTuple,
+    resubmitReceiptAdjustment: ["POST", "/purchase-terms/receipts/:id/adjustment-requests"] as RouteTuple,
+    warehouseReceiptAdjustments: ["GET", "/purchase-terms/receipt-adjustments"] as RouteTuple,
+    reviewReceiptAdjustment: ["POST", "/purchase-terms/receipt-adjustments/:requestId/review"] as RouteTuple,
+    receiptFiles: ["GET", "/purchase-terms/receipts/:id/files"] as RouteTuple,
+    addReceiptFiles: ["POST", "/purchase-terms/receipts/:id/files"] as RouteTuple,
     importReceiptDocument: [
       "POST",
       "/purchase-terms/:orderId/receipts/import-preview",
@@ -280,6 +289,9 @@ export const ROUTES = {
     confirmSettlement: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/confirm"] as RouteTuple,
     uploadDossierFiles: ["POST", "/purchase-terms/:orderId/dossier/:itemNo/files"] as RouteTuple,
     deleteDossierFile: ["DELETE", "/purchase-terms/:orderId/dossier/files/:fileId"] as RouteTuple,
+    replaceDossierFile: ["POST", "/purchase-terms/:orderId/dossier/files/:fileId/replace"] as RouteTuple,
+    replaceReceiptFile: ["POST", "/purchase-terms/receipts/:id/source-file"] as RouteTuple,
+    removeReceiptFile: ["DELETE", "/purchase-terms/receipts/:id/source-file"] as RouteTuple,
     updateDossierItem: ["PATCH", "/purchase-terms/:orderId/dossier/:itemNo"] as RouteTuple,
     cancelSettlement: ["POST", "/purchase-terms/:orderId/settlement-adjustment/:id/cancel"] as RouteTuple,
     settlementRefundCandidates: ["GET", "/purchase-terms/:orderId/settlement-adjustment/:id/refund-candidates"] as RouteTuple,
@@ -406,6 +418,16 @@ export const ROUTES = {
       "POST",
       "/commercial-lot-purchases/:id/withdrawals/:withdrawalId/cancel",
     ] as RouteTuple,
+    // Bộ hồ sơ 4 mục, cùng API với hồ sơ TERM.
+    uploadDossierFiles: ["POST", "/commercial-lot-purchases/:orderId/dossier/:itemNo/files"] as RouteTuple,
+    replaceDossierFile: ["POST", "/commercial-lot-purchases/:orderId/dossier/files/:fileId/replace"] as RouteTuple,
+    deleteDossierFile: ["DELETE", "/commercial-lot-purchases/:orderId/dossier/files/:fileId"] as RouteTuple,
+    updateDossierItem: ["PATCH", "/commercial-lot-purchases/:orderId/dossier/:itemNo"] as RouteTuple,
+    // Hồ sơ đơn lẻ: cùng 4 mục, cùng API.
+    uploadRetailDossierFiles: ["POST", "/commercial-retail-purchases/:orderId/dossier/:itemNo/files"] as RouteTuple,
+    replaceRetailDossierFile: ["POST", "/commercial-retail-purchases/:orderId/dossier/files/:fileId/replace"] as RouteTuple,
+    deleteRetailDossierFile: ["DELETE", "/commercial-retail-purchases/:orderId/dossier/files/:fileId"] as RouteTuple,
+    updateRetailDossierItem: ["PATCH", "/commercial-retail-purchases/:orderId/dossier/:itemNo"] as RouteTuple,
   },
 
   salesDashboard: {
@@ -690,6 +712,10 @@ export const ROUTES = {
     ] as RouteTuple,
     detail: ["GET", "/supplier-invoices"] as RouteTuple,
     post: ["POST", "/supplier-invoices/:id/post"] as RouteTuple,
+    update: ["PATCH", "/supplier-invoices/:id"] as RouteTuple,
+    remove: ["DELETE", "/supplier-invoices/:id"] as RouteTuple,
+    unpost: ["POST", "/supplier-invoices/:id/unpost"] as RouteTuple,
+    parsePdf: ["POST", "/supplier-invoices/parse-pdf"] as RouteTuple,
   },
 
   banking: {
@@ -739,6 +765,15 @@ export const ROUTES = {
     ] as RouteTuple,
     unmatchTermPaymentBatchItem: ["POST", "/banking/term-payment-batches/:id/items/:itemId/unmatch"] as RouteTuple,
     cancelTermPaymentBatch: ["POST", "/banking/term-payment-batches/:id/cancel"] as RouteTuple,
+    paymentQueue: ["GET", "/banking/payment-queue"] as RouteTuple,
+    outgoingQueue: ["GET", "/banking/outgoing/queue"] as RouteTuple,
+    outgoingDone: ["GET", "/banking/outgoing/done"] as RouteTuple,
+    outgoingForTarget: ["GET", "/banking/outgoing/for-target"] as RouteTuple,
+    outgoingAutoMatch: ["POST", "/banking/outgoing/auto-match"] as RouteTuple,
+    outgoingTargets: ["GET", "/banking/transactions/:id/outgoing-targets"] as RouteTuple,
+    outgoingLinks: ["GET", "/banking/transactions/:id/outgoing-links"] as RouteTuple,
+    outgoingMatch: ["POST", "/banking/transactions/:id/outgoing-match"] as RouteTuple,
+    outgoingUnmatch: ["POST", "/banking/transactions/:id/outgoing-unmatch"] as RouteTuple,
   },
 
   bankPurposes: {
@@ -853,6 +888,14 @@ export const ROUTES = {
     createRole: ["POST", "/rbac/admin/roles"] as RouteTuple,
     updateRole: ["PATCH", "/rbac/admin/roles/:id"] as RouteTuple,
     deleteRole: ["DELETE", "/rbac/admin/roles/:id"] as RouteTuple,
+  },
+  workflow: {
+    myTasks: ["GET", "/workflow/my-tasks"] as RouteTuple,
+    performance: ["GET", "/workflow/performance"] as RouteTuple,
+    badges: ["GET", "/workflow/badges"] as RouteTuple,
+    overview: ["GET", "/workflow/overview"] as RouteTuple,
+    caseDetail: ["GET", "/workflow/cases/:flowCode/:caseId"] as RouteTuple,
+    updateStatus: ["PATCH", "/workflow/tasks/:id/status"] as RouteTuple,
   },
 };
 

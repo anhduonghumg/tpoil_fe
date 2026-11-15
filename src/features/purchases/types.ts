@@ -294,6 +294,9 @@ export type SupplierInvoiceDetail = {
   invoiceDate: string;
   status: SupplierInvoiceStatus;
   postedAt?: string | null;
+  version?: number;
+
+  paymentRequests?: Array<{ id: UUID; requestNo: string; status: string }>;
 
   totalAmount?: number | string | null;
   note?: string | null;
@@ -320,11 +323,12 @@ export type SupplierInvoiceDetail = {
     status: string;
     amountTotal?: number | string | null;
     amountSettled?: number | string | null;
+    outstandingAmount?: number | string | null;
   } | null;
 
   lines: Array<{
     id: UUID;
-    supplierLocationId: UUID;
+    supplierLocationId?: UUID | null;
     productId: UUID;
     purchaseOrderLineId?: UUID | null;
     qty: number | string;
@@ -332,10 +336,22 @@ export type SupplierInvoiceDetail = {
     density?: number | string | null;
     standardQtyV15?: number | string | null;
     unitPrice?: number | string | null;
+    discountAmount?: number | string | null;
+    /** Dòng đơn mua nguồn: giá / CK / VAT trên đơn để đối chiếu. */
+    purchaseOrderLine?: { unitPrice?: number | string | null; discountAmount?: number | string | null; taxRate?: number | string | null } | null;
+    netAmount?: number | string | null;
+    taxAmount?: number | string | null;
     taxRate?: number | string | null;
     goodsReceiptId?: UUID | null;
 
     product?: {
+      id: UUID;
+      code?: string | null;
+      name: string;
+    } | null;
+
+    supplierLocationAreaId?: UUID | null;
+    supplierLocationArea?: {
       id: UUID;
       code?: string | null;
       name: string;
@@ -399,7 +415,7 @@ export type CreateSupplierInvoicePayload = {
   sourceFileChecksum?: string;
 
   lines: Array<{
-    supplierLocationId: string;
+    supplierLocationId?: string;
     productId: string;
     /** Exact source row when this invoice is created from a purchase order. */
     purchaseOrderLineId?: string;
@@ -408,9 +424,20 @@ export type CreateSupplierInvoicePayload = {
     density?: number;
     standardQtyV15?: number;
     unitPrice?: number;
+    /** Chiết khấu trên một đơn vị (đ/lít). */
+    discountAmount?: number;
+    /** Thuế suất % (VD 10). */
     taxRate?: number;
     goodsReceiptId?: string;
   }>;
+};
+
+/** Sửa hóa đơn nháp: NCC và đơn mua giữ nguyên. */
+export type UpdateSupplierInvoicePayload = Omit<CreateSupplierInvoicePayload, "supplierCustomerId" | "purchaseOrderId" | "sourceFileId" | "sourceFileUrl" | "sourceFileName" | "sourceFileChecksum"> & {
+  sourceFileId?: string | null;
+  sourceFileUrl?: string | null;
+  sourceFileName?: string | null;
+  sourceFileChecksum?: string | null;
 };
 
 export type PurchaseOrderPaymentStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID";

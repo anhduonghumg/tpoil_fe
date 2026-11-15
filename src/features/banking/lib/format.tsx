@@ -92,3 +92,45 @@ export const downloadCsv = (fileName: string, rows: unknown[][]) => {
   link.click();
   URL.revokeObjectURL(url);
 };
+
+/* ---------------- Chi tiền: nguồn, bước và nhãn thống nhất ---------------- */
+
+export const SOURCE_META: Record<string, { label: string; color: string }> = {
+  TM_LOT: { label: "TM lô", color: "blue" },
+  TM_RETAIL: { label: "TM lẻ", color: "cyan" },
+  TERM: { label: "TERM", color: "purple" },
+  GENERAL: { label: "Chi khác", color: "default" },
+};
+
+/** Năm bước chung cho mọi nguồn chi (cộng trả lại / hủy). */
+export const STAGE_META: Record<string, { label: string; color?: string }> = {
+  PLAN: { label: "Chờ lập KH", color: "purple" },
+  APPROVAL: { label: "Chờ GĐ duyệt", color: "gold" },
+  PAY: { label: "Chờ chi", color: "cyan" },
+  MATCH: { label: "Đã chi · chờ khớp", color: "blue" },
+  RETURNED: { label: "Trả lại", color: "orange" },
+  DONE: { label: "Hoàn tất", color: "green" },
+};
+
+export const sourceTag = (source?: string | null) => {
+  const meta = (source && SOURCE_META[source]) || { label: source || "—", color: "default" };
+  return <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
+};
+
+export const FLAG_META: Record<string, { label: string; danger?: boolean }> = {
+  OVERDUE: { label: "Quá hạn", danger: true },
+  MISSING_UNC: { label: "Thiếu UNC" },
+  NO_BENEFICIARY_ACCOUNT: { label: "Thiếu TK nhận", danger: true },
+};
+
+export const flagChips = (flags: string[] = []) =>
+  flags.map((flag) => (
+    <span key={flag} className={`bank-flag${FLAG_META[flag]?.danger ? " is-danger" : ""}`}>
+      {FLAG_META[flag]?.label ?? flag}
+    </span>
+  ));
+
+/** Phí chuyển tiền tối đa được tách khỏi một dòng sao kê (khớp với backend). */
+export const FEE_TOLERANCE = 200_000;
+
+export const parseMoneyInput = (value?: string) => String(value || "").replace(/[^\d-]/g, "") as unknown as number;

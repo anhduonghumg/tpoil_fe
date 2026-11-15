@@ -9,6 +9,7 @@ import {
   FileExcelOutlined,
   CalculatorOutlined,
   CheckCircleOutlined,
+  CheckSquareOutlined,
   ClockCircleOutlined,
   ContainerOutlined,
   DashboardOutlined,
@@ -103,9 +104,10 @@ export const DEFAULT_WORKSPACES: DepartmentWorkspace[] = [
 
 export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
   purchase: [
+    { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },
     { key: "/dashboard", label: "Tổng quan", icon: <DashboardOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/contracts", label: "Hợp đồng", icon: <SolutionOutlined />, need: PERMS.CONTRACTS_VIEW },
-    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <FileDoneOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/purchase-terms", label: "Mua kỳ hạn", icon: <FileDoneOutlined />, need: PERMS.PURCHASES_VIEW },
     {
       key: "commercial-purchases",
       label: "Mua thương mại",
@@ -130,15 +132,26 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
       ],
     },
   ],
+  /**
+   * Ngân hàng theo vòng việc hằng ngày: chi tiền → đối soát sao kê → xem số dư. Trước đây 8 mục
+   * chia theo loại chứng từ (duyệt chi / thực hiện chi / sao kê / thu tiền / báo cáo…).
+   */
   banking: [
-    { key: "/banking", label: "Tổng quan", icon: <DashboardOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/banking/receipts", label: "Thu tiền", icon: <DollarOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/banking/payment-approvals", label: "Đề nghị duyệt chi", icon: <CheckCircleOutlined />, needAny: [PERMS.BANKING_VIEW, PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE] },
-    { key: "/banking/payments", label: "Thực hiện chi", icon: <BankOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/banking/statements", label: "Sao kê & đối soát", icon: <ReconciliationOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/banking/reports", label: "Báo cáo", icon: <FileTextOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/bank-accounts", label: "Tài khoản công ty", icon: <BankOutlined />, need: PERMS.BANKING_VIEW },
-    { key: "/bank-import-templates", label: "Mẫu import sao kê", icon: <SettingOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },
+    { key: "/banking/payments", label: "Chi tiền", icon: <BankOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/reconcile", label: "Đối soát sao kê", icon: <ReconciliationOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking", label: "Số dư & dòng tiền", icon: <DollarOutlined />, need: PERMS.BANKING_VIEW },
+    { key: "/banking/approvals", label: "Duyệt chi", icon: <CheckCircleOutlined />, need: PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE },
+    {
+      key: "banking-settings",
+      label: "Cài đặt",
+      icon: <SettingOutlined />,
+      children: [
+        { key: "/bank-accounts", label: "Tài khoản công ty", need: PERMS.BANKING_VIEW },
+        { key: "/bank-import-templates", label: "Mẫu import sao kê", need: PERMS.BANKING_VIEW },
+        { key: "/bank-purposes", label: "Mục đích chi", need: PERMS.BANKING_VIEW },
+      ],
+    },
   ],
   /**
    * Gom nhóm theo loại việc, cùng kiểu với menu mua hàng. Trước đây 18 mục để phẳng nên
@@ -256,6 +269,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
     { key: "/purchase-terms", label: "Hao hụt", icon: <WarningOutlined /> },
   ],
   operations: [
+    { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },
     {
       key: "/operations",
       label: "Tổng quan vận hành",
@@ -357,6 +371,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
    * Dashboard kho, tránh hai bản danh sách kho trôi lệch nhau.
    */
   warehouse: [
+    { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },
     {
       key: "warehouse-overview",
       label: "TỔNG QUAN",
@@ -468,8 +483,10 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
     { key: "/customers", label: "Khách hàng", icon: <SafetyCertificateOutlined />, needAny: [PERMS.CONTRACTS_VIEW, PERMS.CUSTOMERS_VIEW] },
   ],
   executive: [
+    { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },
     { key: "/dashboard", label: "Tổng quan tổng hợp", icon: <DashboardOutlined />, need: PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE },
-    { key: "/purchase-terms", label: "Hồ sơ mua TERM", icon: <BarChartOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/purchase-terms", label: "Mua kỳ hạn", icon: <BarChartOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/banking/approvals", label: "Duyệt chi", icon: <CheckCircleOutlined />, need: PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE },
     { key: "/banking", label: "Dòng tiền", icon: <DollarOutlined />, need: PERMS.BANKING_VIEW },
     { key: "/suppliers", label: "Công nợ", icon: <FileSearchOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/operations/inventory-availability", label: "Tồn kho kinh doanh", icon: <DatabaseOutlined />, need: PERMS.OPERATIONS_VIEW },
@@ -530,23 +547,23 @@ type WorkspaceDefaultConfig = {
 const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
   "purchase.dashboard": {
     title: "Mua hàng",
-    description: "Theo dõi hồ sơ mua TERM, thanh toán NCC, nhận hàng và giá vốn.",
+    description: "Theo dõi mua kỳ hạn, thanh toán NCC, nhận hàng và giá vốn.",
     metrics: [
-      { label: "Hồ sơ TERM đang mở", value: "-", hint: "Theo trạng thái xử lý" },
+      { label: "Mua kỳ hạn đang mở", value: "-", hint: "Theo trạng thái xử lý" },
       { label: "Thanh toán chờ duyệt", value: "-", hint: "Đề nghị chưa hoàn tất" },
       { label: "Giá chính thức chưa chốt", value: "-", hint: "Cần cập nhật bảng chính thức" },
       { label: "Công nợ NCC", value: "-", hint: "Chờ dữ liệu kế toán" },
     ],
     quickActions: [
-      { label: "Tạo hồ sơ TERM", href: "/purchase-terms/create" },
+      { label: "Tạo đơn mua kỳ hạn", href: "/purchase-terms/create" },
       { label: "Tạo đơn mua lô", href: "/commercial-purchases/lots/create" },
     ],
     processSteps: [
       { label: "Hợp đồng mua hàng", href: "/contracts", icon: <SolutionOutlined /> },
-      { label: "Hồ sơ mua TERM / Bảng tạm", href: "/purchase-terms", icon: <FileDoneOutlined /> },
+      { label: "Mua kỳ hạn / Bảng tạm", href: "/purchase-terms", icon: <FileDoneOutlined /> },
       { label: "Mua thương mại lô", href: "/commercial-purchases/lots", icon: <ShoppingCartOutlined /> },
-      { label: "Đề nghị thanh toán", href: "/banking", icon: <FileTextOutlined /> },
-      { label: "Chi tiền / Ủy nhiệm chi", href: "/banking", icon: <BankOutlined /> },
+      { label: "Đề nghị thanh toán", href: "/banking/payments?stage=PLAN", icon: <FileTextOutlined /> },
+      { label: "Chi tiền / Ủy nhiệm chi", href: "/banking/payments", icon: <BankOutlined /> },
       { label: "Nhận hàng hóa, dịch vụ", href: "/purchase-terms", icon: <TruckOutlined /> },
       { label: "Nhận hóa đơn", href: "/purchase-invoices/create", icon: <FileSyncOutlined /> },
       { label: "Xử lý hóa đơn đầu vào", href: "/purchase-invoices/create", icon: <ReconciliationOutlined /> },
@@ -573,34 +590,33 @@ const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
   },
   "banking.dashboard": {
     title: "Ngân hàng",
-    description: "Kiểm tra đề nghị chi, thực hiện thanh toán, đối chiếu sao kê và theo dõi cảnh báo.",
+    description: "Chi tiền theo đợt, đối soát sao kê và theo dõi số dư.",
     metrics: [
-      { label: "Đề nghị chờ duyệt", value: "-", hint: "Chờ giám đốc hoặc người có thẩm quyền" },
-      { label: "Chờ ngân hàng kiểm tra", value: "-", hint: "Đề nghị đã được duyệt" },
-      { label: "Sẵn sàng thanh toán", value: "-", hint: "Có thể ghi nhận chi tiền" },
-      { label: "Sao kê chưa đối chiếu", value: "-", hint: "Theo giao dịch ngân hàng" },
+      { label: "Chờ lập kế hoạch", value: "-", hint: "Đề nghị mua hàng gửi sang" },
+      { label: "Chờ chi", value: "-", hint: "Đợt đã được duyệt" },
+      { label: "Đã chi · chờ khớp", value: "-", hint: "Chưa khớp sao kê" },
+      { label: "Số dư", value: "-", hint: "Theo sao kê đã import" },
     ],
     quickActions: [
-      { label: "Mở đề nghị duyệt chi", href: "/banking/payment-approvals" },
-      { label: "Thanh toán", href: "/banking/payments" },
+      { label: "Chi tiền", href: "/banking/payments" },
+      { label: "Đối soát sao kê", href: "/banking/reconcile" },
     ],
     processSteps: [
-      { label: "Dashboard cảnh báo", href: "/banking", icon: <DashboardOutlined /> },
-      { label: "Đề nghị duyệt chi", href: "/banking/payment-approvals", icon: <CheckCircleOutlined /> },
-      { label: "Kiểm tra thông tin chi", href: "/banking/payments", icon: <FileSearchOutlined /> },
-      { label: "Thanh toán nhiều lần", href: "/banking/payments", icon: <BankOutlined /> },
-      { label: "Import và đối chiếu sao kê", href: "/banking/statements", icon: <ReconciliationOutlined /> },
-      { label: "Chi Mua TERM theo bảng kê", href: "/banking/payments?source=term", icon: <FileDoneOutlined /> },
+      { label: "Lập kế hoạch thanh toán", href: "/banking/payments?stage=PLAN", icon: <FileTextOutlined /> },
+      { label: "Giám đốc duyệt chi", href: "/banking/approvals", icon: <CheckCircleOutlined /> },
+      { label: "Chi tiền / lập bảng kê TERM", href: "/banking/payments?stage=PAY", icon: <BankOutlined /> },
+      { label: "Import và khớp sao kê", href: "/banking/reconcile", icon: <ReconciliationOutlined /> },
+      { label: "Số dư & dòng tiền", href: "/banking", icon: <DollarOutlined /> },
     ],
     reports: [
-      { label: "Danh sách đề nghị chi", href: "/banking/payment-approvals" },
-      { label: "Lịch sử thanh toán", href: "/banking/payments" },
-      { label: "Sao kê ngân hàng", href: "/banking/statements" },
+      { label: "Số dư ngân hàng", href: "/banking" },
+      { label: "Dòng tiền theo kỳ", href: "/banking?tab=flow" },
+      { label: "Đợt chi đã hoàn tất", href: "/banking/payments?stage=DONE" },
     ],
     shortcuts: [
       { label: "Tài khoản công ty", href: "/bank-accounts", icon: <BankOutlined /> },
       { label: "Mẫu import sao kê", href: "/bank-import-templates", icon: <SettingOutlined /> },
-      { label: "Mục đích thanh toán", href: "/bank-purposes", icon: <FileTextOutlined /> },
+      { label: "Mục đích chi", href: "/bank-purposes", icon: <FileTextOutlined /> },
     ],
   },
   "sales.dashboard": {
@@ -622,7 +638,7 @@ const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
       { label: "Đơn bán hàng", href: "/purchase-orders", icon: <OrderedListOutlined /> },
       { label: "Xuất hàng", href: "/settings/inventory", icon: <TruckOutlined /> },
       { label: "Hóa đơn bán hàng", href: "/purchase-invoices/create", icon: <FileTextOutlined /> },
-      { label: "Thu tiền", href: "/banking", icon: <BankOutlined /> },
+      { label: "Thu tiền", href: "/banking/reconcile?direction=in", icon: <BankOutlined /> },
       { label: "Trả lại hàng bán", href: "/purchase-orders", icon: <SwapOutlined /> },
       { label: "Giảm giá hàng bán", href: "/operations/price-discounts?tab=discount", icon: <PercentageOutlined /> },
       { label: "Đối chiếu công nợ khách hàng", href: "/customers", icon: <ReconciliationOutlined /> },
@@ -764,7 +780,7 @@ const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
     ],
     processSteps: [
       { label: "Dashboard tổng hợp", href: "/dashboard", icon: <DashboardOutlined /> },
-      { label: "Duyệt đề nghị thanh toán", href: "/banking", icon: <CheckCircleOutlined /> },
+      { label: "Duyệt đề nghị thanh toán", href: "/banking/approvals", icon: <CheckCircleOutlined /> },
       { label: "Duyệt hợp đồng", href: "/contracts", icon: <SolutionOutlined /> },
       { label: "Xem giá vốn / bảng sếp", href: "/purchase-terms", icon: <BarChartOutlined /> },
       { label: "Xem dòng tiền", href: "/banking", icon: <DollarOutlined /> },
@@ -779,7 +795,7 @@ const WORKSPACE_DASHBOARDS: Record<string, WorkspaceDefaultConfig> = {
       { label: "Công nợ tổng hợp", href: "/suppliers" },
     ],
     shortcuts: [
-      { label: "Hồ sơ TERM", href: "/purchase-terms", icon: <FileDoneOutlined /> },
+      { label: "Mua kỳ hạn", href: "/purchase-terms", icon: <FileDoneOutlined /> },
       { label: "Ngân hàng", href: "/banking", icon: <BankOutlined /> },
       { label: "Hợp đồng", href: "/contracts", icon: <SolutionOutlined /> },
       { label: "Tồn kho", href: "/settings/inventory", icon: <DatabaseOutlined /> },

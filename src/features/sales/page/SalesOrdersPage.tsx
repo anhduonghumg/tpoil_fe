@@ -33,6 +33,8 @@ import dayjs from "dayjs";
 import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
+import { CommonTable, TextColumnFilter } from "../../../shared/ui/CommonTable";
+import type { CommonColumnTool } from "../../../shared/ui/CommonTable";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
 import { PermissionGate } from "../../../shared/authz/PermissionGate";
 import { PERMS } from "../../../shared/authz/perms";
@@ -76,8 +78,8 @@ const ENTRY_TABS = [RETAIL_ENTRY_TAB, LOT_ENTRY_TAB];
 /** Đơn đang chờ bù hàng vì hàng giữ của nó đã được phân bổ lại cho đơn khác. */
 const HOLD_BACKFILL_TAB = "HOLD_BACKFILL";
 /**
- * Đơn lẻ lưu xong nằm ở nháp (số tạm N…) cho Sale gom/gộp các "Đơn 1, 2, 3…" của khách,
- * rồi mới gửi duyệt. Chỉ người nhập/gửi đơn thấy tab này.
+ * Đơn lẻ lưu xong nằm ở nháp (số tạm N…). Đơn không cước cùng khách, cùng ngày tự nối vào
+ * một nháp; Sale tách khi khách cần hóa đơn riêng rồi gửi duyệt. Chỉ người nhập/gửi đơn thấy tab này.
  */
 const DRAFT_TAB = "DRAFT";
 /** Gửi duyệt hàng loạt theo từng lượt nhỏ để có tiến độ và không giữ request quá lâu. */
@@ -143,6 +145,13 @@ const STATUS_OPTIONS = Object.entries(ORDER_STATUS_LABELS).map(([value, label]) 
   label,
 }));
 
+/**
+ * Tab "Tất cả" mặc định không hiện đơn đã hủy (kể cả nháp đã gộp vào đơn khác) — đơn hủy
+ * không còn việc gì để làm. Muốn xem thì lọc trạng thái "Đã hủy". Đơn đã qua kiểm duyệt
+ * không xóa hẳn được vì đã có số BH và lịch sử duyệt.
+ */
+const LIVE_STATUSES = Object.keys(ORDER_STATUS_LABELS).filter((value) => value !== "CANCELLED");
+
 function orderTotal(order: SalesOrder) {
   return order.lines.reduce((sum, line) => sum + lineNetAmount(line), 0);
 }
@@ -195,9 +204,7 @@ function removalOf(order: SalesOrder) {
       };
 }
 
-/** Bề ngang ô chọn dòng của antd, phải cộng vào khi tự tính bề ngang bảng. */
-const SELECTION_COL_WIDTH = 40;
-/** Cột nút xổ chi tiết dòng hàng; tính vào bề ngang tối thiểu như cột chọn. */
+/** Cột nút xổ chi tiết dòng hàng. */
 const EXPAND_COL_WIDTH = 34;
 
 /** Danh sách đơn bán nội bộ — màn hình Sale dùng hằng ngày. */
@@ -314,7 +321,7 @@ export default function SalesOrdersPage() {
       }
       let count = item.statuses
         ? item.statuses.reduce((sum, status) => sum + (byStatus[status] ?? 0), 0)
-        : total;
+        : total - (byStatus.CANCELLED ?? 0);
       if (item.key === "PENDING_REVIEW") {
         count += pendingWithdrawalsQuery.data?.total ?? 0;
       }
@@ -327,7 +334,7 @@ export default function SalesOrdersPage() {
     kind: kind === "ALL" ? undefined : kind,
     // Tab gộp nhiều trạng thái thì gửi cả danh sách; backend lọc, không lọc phía client
     // nữa để phân trang còn đúng.
-    status: tabStatuses?.join(",") ?? status,
+    status: tabStatuses?.join(",") ?? status ?? (tab === ALL_TAB ? LIVE_STATUSES.join(",") : undefined),
     customerPartyId,
     page,
     limit: 20,
@@ -420,6 +427,33 @@ export default function SalesOrdersPage() {
     setSplitTarget(order);
     setSplitLineIds([]);
   };
+
+  /**
+   * Nhóm dòng theo "Đơn k" của khách và xe: đơn tự gộp cả ngày nên tách thường là tách
+   * nguyên một lần đặt/một xe — bấm một nhóm là chọn đủ các dòng của nó.
+   */
+  const splitGroups = useMemo(() => {
+    const groups = new Map<string, { label: string; lineIds: string[] }>();
+    for (const line of splitTarget?.lines ?? []) {
+      const ref = line.customerOrderRef?.trim() || null;
+      const plate = line.vehiclePlate?.trim() || null;
+      const key = `${ref ?? ""}|${plate ?? ""}`;
+      const group = groups.get(key) ?? {
+        label: [ref, plate].filter(Boolean).join(" · ") || "Chưa ghi xe",
+        lineIds: [],
+      };
+      group.lineIds.push(line.id);
+      groups.set(key, group);
+    }
+    return [...groups.values()];
+  }, [splitTarget]);
+
+  const toggleSplitGroup = (lineIds: string[]) =>
+    setSplitLineIds((current) =>
+      lineIds.every((id) => current.includes(id))
+        ? current.filter((id) => !lineIds.includes(id))
+        : [...new Set([...current, ...lineIds])],
+    );
 
   const confirmSplit = async () => {
     if (!splitTarget) return;
@@ -526,7 +560,7 @@ export default function SalesOrdersPage() {
             allowClear
             size="small"
             style={{ width: "100%" }}
-            placeholder="Mọi trạng thái"
+            placeholder="Mọi trạng thái (trừ đã hủy)"
             value={status}
             options={STATUS_OPTIONS}
             onChange={(value) => {
@@ -581,9 +615,74 @@ export default function SalesOrdersPage() {
   /** Cột nào cũng phải đáng chỗ nó chiếm — màn 15" không có chỗ cho cột thừa. */
   const showReason = tab === "REJECTED";
 
+  /**
+   * Lọc ngay trên tiêu đề cột theo chuẩn bảng chung. Dùng chung state với ô tìm kiếm và
+   * nút Bộ lọc, nên lọc ở đâu thì các chỗ kia cùng hiện, và backend lọc trước khi phân trang.
+   */
+  const columnTools: Record<string, CommonColumnTool> = {
+    orderNo: {
+      label: "Lọc số đơn",
+      active: Boolean(keyword.trim()),
+      render: (close) => (
+        <TextColumnFilter
+          label="Số đơn, mã hoặc tên khách"
+          value={keyword}
+          onApply={(value) => {
+            setKeyword(value ?? "");
+            setSearchText(value ?? "");
+            setPage(1);
+          }}
+          close={close}
+        />
+      ),
+    },
+    customer: {
+      label: "Lọc khách hàng",
+      active: Boolean(customerPartyId),
+      render: (close) => (
+        <PartySelect
+          partyRole="SELLABLE"
+          size="small"
+          displayMode="code"
+          optionDisplayMode="code"
+          allowClear
+          value={customerPartyId ?? null}
+          placeholder="Mọi khách hàng"
+          onChange={(value) => {
+            setCustomerPartyId(value ?? undefined);
+            setPage(1);
+            close();
+          }}
+        />
+      ),
+    },
+    kind: {
+      label: "Lọc loại đơn",
+      active: kind !== "ALL",
+      render: (close) => (
+        <Select
+          size="small"
+          value={kind}
+          options={[
+            { value: "ALL", label: "Mọi loại" },
+            { value: "SINGLE", label: "Lấy 1 lần" },
+            { value: "LOT", label: "Đơn lô" },
+            { value: "DAY_TRADE", label: "Mua bán trong ngày" },
+          ]}
+          onChange={(value) => {
+            setKind(value);
+            setPage(1);
+            close();
+          }}
+        />
+      ),
+    },
+  };
+
   const columns: ColumnsType<SalesOrder> = [
     {
       title: "Số đơn",
+      key: "orderNo",
       dataIndex: "orderNo",
       width: 152,
       fixed: "left",
@@ -623,15 +722,18 @@ export default function SalesOrdersPage() {
     },
     {
       title: "Ngày",
+      key: "orderDate",
       dataIndex: "orderDate",
-      width: 62,
+      // Đủ chỗ cho "dd/mm/yy" với phần đệm của bảng chung — 62 bị cắt thành "10/11/...".
+      width: 76,
       render: (value: string) => dayjs(value).format("DD/MM/YY"),
     },
     {
       // Sale nhớ khách theo mã; tên đầy đủ để ở tooltip cho đỡ chiếm chỗ.
       title: "Khách",
+      key: "customer",
       dataIndex: ["customer", "code"],
-      width: 96,
+      width: 110,
       render: (_, order) => (
         <Tooltip title={order.customer.name}>
           <span className="sales-grid-clip sales-grid-strong">
@@ -642,8 +744,9 @@ export default function SalesOrdersPage() {
     },
     {
       title: "Loại",
+      key: "kind",
       dataIndex: "kind",
-      width: 74,
+      width: 90,
       render: (value: SalesOrderKind) => <OrderKindTag kind={value} short />,
     },
     {
@@ -727,6 +830,7 @@ export default function SalesOrdersPage() {
       ? [
           {
             title: "Lý do từ chối",
+            key: "rejectedReason",
             dataIndex: "rejectedReason",
             width: 120,
             render: (value?: string | null) =>
@@ -745,6 +849,7 @@ export default function SalesOrdersPage() {
       key: "actions",
       width: 44,
       fixed: "right",
+      className: "data-grid-actions",
       render: (_, order) => {
         const removal = removalOf(order);
         const editable = EDITABLE_STATUSES.includes(order.status);
@@ -800,15 +905,6 @@ export default function SalesOrdersPage() {
       },
     },
   ];
-
-  /**
-   * Bề ngang tối thiểu tính thẳng từ các cột đang hiện, thay vì một con số gõ tay dễ
-   * lệch khi thêm/bớt cột. Tab nào ít cột thì bảng hẹp lại, không cuộn ngang thừa.
-   */
-  const gridWidth =
-    columns.reduce((sum, column) => sum + (Number(column.width) || 0), 0) +
-    SELECTION_COL_WIDTH +
-    EXPAND_COL_WIDTH;
 
   /**
    * Một dòng bảng gộp cả đơn, nên đơn nhiều mặt hàng chỉ còn "DO05SII, E…" và một con
@@ -1030,7 +1126,9 @@ export default function SalesOrdersPage() {
         />
       )}
 
-      <Table<SalesOrder>
+      {/* Bảng chung: kéo đổi độ rộng cột (nhớ theo máy), lọc trên tiêu đề cột, khôi phục cột. */}
+      <CommonTable<SalesOrder>
+        tableKey="sales-orders"
         className="sales-grid"
         rowKey="id"
         rowSelection={{
@@ -1041,6 +1139,7 @@ export default function SalesOrdersPage() {
         size="small"
         loading={query.isLoading}
         columns={columns}
+        columnTools={columnTools}
         dataSource={items}
         expandable={{
           columnWidth: EXPAND_COL_WIDTH,
@@ -1058,7 +1157,6 @@ export default function SalesOrdersPage() {
             />
           ),
         }}
-        scroll={{ x: gridWidth }}
         pagination={{
           current: page,
           pageSize: 20,
@@ -1262,10 +1360,31 @@ export default function SalesOrdersPage() {
         onCancel={() => setSplitTarget(undefined)}
         onOk={confirmSplit}
       >
-        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
           Chọn các dòng cần tách. Các dòng này chuyển sang một đơn nháp mới (số N mới) với cùng
-          khách, ngày và điều khoản; đơn gốc phải còn ít nhất một dòng.
+          khách, ngày và điều khoản; đơn gốc phải còn ít nhất một dòng. Đơn nhập sau trong ngày
+          vẫn tự nối vào đơn gốc, không vào đơn tách ra.
         </Typography.Paragraph>
+        {splitGroups.length > 1 ? (
+          <Space size={4} wrap style={{ marginBottom: 8 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Chọn nhanh:
+            </Typography.Text>
+            {splitGroups.map((group) => {
+              const picked = group.lineIds.every((id) => splitLineIds.includes(id));
+              return (
+                <Button
+                  key={group.label}
+                  size="small"
+                  type={picked ? "primary" : "default"}
+                  onClick={() => toggleSplitGroup(group.lineIds)}
+                >
+                  {group.label} ({group.lineIds.length} dòng)
+                </Button>
+              );
+            })}
+          </Space>
+        ) : null}
         <Table<SalesOrderLine>
           className="sales-grid"
           rowKey="id"

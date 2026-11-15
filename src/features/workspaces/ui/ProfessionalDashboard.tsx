@@ -41,6 +41,8 @@ import type {
   WorkspaceShortcut,
 } from "../types";
 import "./professional-dashboard.css";
+import WorkflowOverviewPage from "../../workflow/page/WorkflowOverviewPage";
+import { WORKSPACE_DEPARTMENT } from "../../workflow/lib";
 
 const METRIC_ICONS = [
   <FileTextOutlined />,
@@ -136,7 +138,7 @@ function DashboardHeader() {
             size="small"
             value={workspace.currentWorkspace.key}
             options={workspace.workspaces.map((item) => ({ value: item.key, label: item.name }))}
-            onChange={workspace.setWorkspaceKey}
+            onChange={(key: string) => workspace.setWorkspaceKey(key)}
             popupMatchSelectWidth={false}
           />
         ) : null}
@@ -581,14 +583,9 @@ export default function ProfessionalDashboard() {
 
   if (workspace?.currentWorkspace.key === "sales") return <SalesDashboardPage />;
 
-  if (workspace?.currentWorkspace.key === "purchase") {
-    return (
-      <main className="pro-dashboard purchase-dashboard-page">
-        <DashboardHeader />
-        <PurchaseStatusDashboard />
-      </main>
-    );
-  }
+  // Phòng có việc theo luồng (Mua hàng, Ngân hàng, Kho, BGĐ...): tổng quan kiểu hộp việc.
+  const department = WORKSPACE_DEPARTMENT[workspace?.currentWorkspace.key ?? ""];
+  if (department) return <WorkflowOverviewPage department={department} />;
 
   return (
     <main className="pro-dashboard">

@@ -7,6 +7,8 @@ import { hasPerm, type Need } from "../authz/authz";
 
 export type ActionKey =
   | "view"
+  | "addressHistory"
+  | "purchaseDefaults"
   | "edit"
   | "resetPassword"
   | "assignEmployee"
@@ -34,8 +36,10 @@ export type ActionItem = {
 export function CommonActionMenu({
   items,
   onAction,
+  ariaLabel = "Chức năng",
 }: {
   items: ActionItem[];
+  ariaLabel?: string;
   onAction: (key: ActionKey) => void;
 }) {
   const { permissions, ready } = useCan();
@@ -58,12 +62,14 @@ export function CommonActionMenu({
       trigger={["click"]}
       menu={{
         items: menuItems,
-        onClick: (info) => onAction(info.key as ActionKey),
+        onClick: (info) => { info.domEvent.stopPropagation(); onAction(info.key as ActionKey); },
       }}
     >
       <Button
         size="small"
         icon={<MoreOutlined />}
+        aria-label={ariaLabel}
+        onClick={event => event.stopPropagation()}
         disabled={!ready || menuItems.length === 0}
       >
         Chức năng

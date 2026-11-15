@@ -1,26 +1,18 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Badge, Button, DatePicker, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space, Tabs } from "antd";
-import { DeleteOutlined, FilterOutlined, ImportOutlined, PlusOutlined, SearchOutlined, SyncOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { Alert, Button, DatePicker, Form, Input, Modal, Pagination, Popconfirm, Segmented, Select, Space } from "antd";
+import { DeleteOutlined, FilterOutlined, SearchOutlined, SyncOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { MobileActiveFilters, MobileListToolbar } from "../../../shared/ui/MobileList";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import type { Dayjs } from "dayjs";
-import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   useBankAccountsOptions,
   useBankTransactions,
   useBulkQuickMatchBankTransactions,
   useDeleteBankTransaction,
   useDeleteMultipleBankTransactions,
-  useGeneralPaymentReconciliationQueue,
 } from "../hooks";
 import type { BankTransactionItem, BankTransactionListQuery, BankTxnDirection, BankTxnMatchStatus } from "../types";
-import { StatementTable } from "../ui/StatementTable";
-import { StatementMatchDrawer } from "../ui/StatementMatchDrawer";
-import ImportStatementModal from "../ui/ImportStatementModal";
-import { ManualBankTransactionModal } from "../ui/ManualBankTransactionModal";
-import { GeneralPaymentReconciliationPanel } from "../ui/GeneralPaymentReconciliationPanel";
-import { OutgoingQueuePanel } from "../ui/OutgoingQueuePanel";
-import { PageHeader } from "../../../shared/ui/PageHeader";
+import { StatementTable } from "./StatementTable";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
 import { notify } from "../../../shared/lib/notification";
@@ -41,19 +33,12 @@ const MATCH_OPTIONS: { value: BankTxnMatchStatus; label: string }[] = [
   { value: "MANUAL_MATCHED", label: "Khớp thủ công" },
 ];
 
-export default function BankingStatementsPage() {
+/** Toàn bộ giao dịch sao kê (cả vào lẫn ra): tra cứu, xóa dòng nhập sai, khớp nhanh theo luật cũ. */
+export function AllTransactionsPanel({ onOpenOutgoing }: { onOpenOutgoing: (row: BankTransactionItem) => void }) {
   const mobile = useIsMobile();
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState("");
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  // Mặc định mở hàng đợi tiền ra: việc cần làm ngay sau khi import sao kê.
-  const tabParam = searchParams.get("tab");
-  const activeTab = tabParam === "general" || tabParam === "all" ? tabParam : "outgoing";
 
-  const [importOpen, setImportOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [selected, setSelected] = useState<BankTransactionItem | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const [keyword, setKeyword] = useState("");
@@ -67,7 +52,6 @@ export default function BankingStatementsPage() {
   const [pageSize, setPageSize] = useState(20);
 
   const accountsQuery = useBankAccountsOptions();
-  const reconciliationQueue = useGeneralPaymentReconciliationQueue();
 
   /* Bộ lọc áp dụng ngay khi đổi: trước đây phải bấm "Tìm kiếm" thì mới lọc, dễ tưởng
      bảng đang lọc mà thực ra chưa. */
@@ -97,20 +81,7 @@ export default function BankingStatementsPage() {
     setSelectedRowKeys([]);
   };
 
-  const setTab = (tab: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (tab === "outgoing") next.delete("tab");
-    else next.set("tab", tab);
-    setSearchParams(next, { replace: true });
-  };
-
-  const handleOpenMatch = (row: BankTransactionItem) => {
-    if (row.direction === "IN") {
-      navigate(`/banking/receipts?transactionId=${row.id}`);
-      return;
-    }
-    setSelected(row);
-  };
+  const handleOpenMatch = (row: BankTransactionItem) => onOpenOutgoing(row);
 
   const handleDeleteOne = (row: BankTransactionItem) => {
     Modal.confirm({
@@ -185,46 +156,7 @@ export default function BankingStatementsPage() {
     </Form>
   );
 
-  const queueCount = reconciliationQueue.data?.length ?? 0;
-
   return (
-    <div className="page-shell">
-      <PageHeader
-        title="Sao kê & đối soát"
-        subtitle="Import sao kê, khớp tiền ra với hồ sơ chi; tiền vào được chuyển sang màn Thu tiền để phân bổ công nợ."
-        actions={
-          <>
-            <Button size="small" icon={<PlusOutlined />} onClick={() => setManualOpen(true)}>Thêm giao dịch</Button>
-            <Button size="small" type="primary" icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>Import sao kê</Button>
-          </>
-        }
-      />
-
-      <Tabs
-        className="page-shell-tabs"
-        size="small"
-        activeKey={activeTab}
-        onChange={setTab}
-        items={[
-          { key: "outgoing", label: "Tiền ra cần đối soát" },
-          {
-            key: "general",
-            label: (
-              <span>
-                Đối soát chi khác
-                {queueCount ? <Badge count={queueCount} size="small" style={{ marginLeft: 6, background: "#3b6fd4" }} /> : null}
-              </span>
-            ),
-          },
-          { key: "all", label: "Tất cả giao dịch" },
-        ]}
-      />
-
-      {activeTab === "outgoing" ? (
-        <OutgoingQueuePanel onOpenDetail={handleOpenMatch} />
-      ) : activeTab === "general" ? (
-        <GeneralPaymentReconciliationPanel />
-      ) : (
         <>
           {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
             <div className="table-filter-toolbar-left">
@@ -319,18 +251,5 @@ export default function BankingStatementsPage() {
             summary={isLoading && !data ? "Đang tải…" : isError && !data ? "Chưa tải được" : `${keyword || bankAccountId || direction || matchStatus || moreCount ? "Kết quả" : "Toàn bộ"}: ${meta?.total ?? 0}`}
             pagination={(meta?.total ?? 0) > pageSize ? <Pagination size="small" simple current={page} pageSize={pageSize} total={meta?.total ?? 0} onChange={setPage} /> : null} />}
         </>
-      )}
-
-      <ImportStatementModal open={importOpen} onCancel={() => setImportOpen(false)} onSuccess={() => refetch()} />
-      <ManualBankTransactionModal open={manualOpen} onCancel={() => setManualOpen(false)} onSuccess={() => refetch()} />
-      <StatementMatchDrawer
-        open={Boolean(selected)}
-        transaction={selected}
-        onClose={() => {
-          setSelected(null);
-          refetch();
-        }}
-      />
-    </div>
   );
 }

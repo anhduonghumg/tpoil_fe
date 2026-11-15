@@ -43,6 +43,9 @@ export const PERMS = {
   // Catalog & legal
   CONTRACTS_VIEW: "contracts.view",
   CUSTOMERS_VIEW: "customers.view",
+  CUSTOMERS_CREATE: "customers.create",
+  CUSTOMERS_UPDATE: "customers.update",
+  CUSTOMERS_DELETE: "customers.delete",
   PRODUCTS_VIEW: "products.view",
 
   // Sales

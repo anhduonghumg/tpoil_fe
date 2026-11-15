@@ -135,7 +135,17 @@ type PaymentPlanRow = {
 type SaveState =
   | { kind: "PENDING" }
   | { kind: "SAVING" }
-  | { kind: "SAVED"; orderNo?: string; orderId: string; violations: string[]; warnings: string[] }
+  | {
+      kind: "SAVED";
+      orderNo?: string;
+      orderId: string;
+      violations: string[];
+      warnings: string[];
+      /** Đơn lẻ tự nối vào nháp của khách trong ngày (orderNo là nháp đó). */
+      mergedIntoDraft?: boolean;
+      /** Vì sao không nối mà để nháp riêng. */
+      separateReason?: string;
+    }
   | { kind: "FAILED"; message: string };
 
 export type DraftOrder = {
@@ -687,8 +697,7 @@ export function QuickEntryPanel({
         Number(line.quantity ?? 0) *
           (Number(line.unitPrice ?? 0) -
             Number(line.discountBaseAmount ?? 0) -
-            Number(line.discountAdjustmentAmount ?? 0) +
-            Number(line.transportFeeUnitPrice ?? 0)),
+            Number(line.discountAdjustmentAmount ?? 0)),
       0,
     );
 
@@ -811,6 +820,8 @@ export function QuickEntryPanel({
           orderNo: result.orderNo ?? result.requestNo,
           violations,
           warnings,
+          mergedIntoDraft: Boolean(result.autoMerge?.mergedIntoOrderNo),
+          separateReason: result.autoMerge?.separateReason,
         },
       });
       onSaved?.();
@@ -875,13 +886,15 @@ export function QuickEntryPanel({
     if (order.save.kind === "SAVING") return dot("#1677ff", "Đang lưu...");
     if (order.save.kind === "FAILED") return dot("#cf1322", order.save.message);
     if (order.save.kind === "SAVED") {
-      const { violations, warnings, orderNo } = order.save;
-      if (violations.length)
-        return dot("#cf1322", `${orderNo}: ${violations.join(" · ")}`);
-      if (warnings.length) return dot("#d46b08", `${orderNo}: ${warnings.join(" · ")}`);
-      // Đơn lẻ lưu xong nằm ở Nháp; Sale gộp (nếu cần) rồi gửi duyệt ở tab Nháp.
+      const { violations, warnings, orderNo, mergedIntoDraft, separateReason } = order.save;
+      // Đơn lẻ tự nối vào nháp của khách trong ngày; cần hóa đơn riêng thì tách ở tab Nháp.
+      const where = mergedIntoDraft
+        ? `Đã nối vào nháp ${orderNo} của khách`
+        : [`${orderNo} · đã lưu vào Nháp`, separateReason].filter(Boolean).join(" · ");
+      if (violations.length) return dot("#cf1322", `${where}: ${violations.join(" · ")}`);
+      if (warnings.length) return dot("#d46b08", `${where}: ${warnings.join(" · ")}`);
       if (order.orderKind === "SINGLE" || order.orderKind === "DAY_TRADE")
-        return dot("#389e0d", `${orderNo} · đã lưu vào Nháp — gộp/gửi duyệt ở tab Nháp`);
+        return dot("#389e0d", `${where} — tách/gửi duyệt ở tab Nháp`);
       return dot("#389e0d", `${orderNo} · đã lưu, không vướng gì`);
     }
     const problems = blockingOf(order);
@@ -1324,8 +1337,7 @@ export function QuickEntryPanel({
           Number(line.quantity ?? 0) *
             (Number(line.unitPrice ?? 0) -
               Number(line.discountBaseAmount ?? 0) -
-              Number(line.discountAdjustmentAmount ?? 0) +
-              Number(line.transportFeeUnitPrice ?? 0)),
+              Number(line.discountAdjustmentAmount ?? 0)),
         0,
       ),
     0,

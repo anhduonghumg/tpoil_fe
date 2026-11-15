@@ -12,6 +12,11 @@ export type BossSheetQuantities = {
   /** Số lượng lên bồn kho, lít thực tế / L15. */
   tankQty: number;
   tankQtyV15: number | null;
+  /**
+   * Số lượng tính quỹ bình ổn và chi phí khác (dòng 30, 31). Trống = số lượng mua tại bill.
+   * Hải Linh: tổng "số lượng được rút tạm tính" của các phiếu giao nhận.
+   */
+  feeQty?: number | null;
 };
 
 export type BossSheetInputs = {
@@ -60,8 +65,9 @@ export function calculateBossSheet(
 
   const purchaseQty = qty.billQty;
   const purchaseAmountVnd = unitBeforeTaxVndPerLiter * purchaseQty;
-  const fundAmountVnd = input.fundVndPerLiter * purchaseQty;
-  const marginFeeVnd = input.marginFeeVndPerLiter * purchaseQty;
+  const feeQty = qty.feeQty ?? purchaseQty;
+  const fundAmountVnd = input.fundVndPerLiter * feeQty;
+  const marginFeeVnd = input.marginFeeVndPerLiter * feeQty;
   const subtotalBeforeVatVnd =
     purchaseAmountVnd +
     input.envFeeVnd +
@@ -96,6 +102,7 @@ export function calculateBossSheet(
     amountBeforeTaxVnd,
     unitBeforeTaxVndPerLiter,
     purchaseQty,
+    feeQty,
     purchaseAmountVnd,
     fundAmountVnd,
     marginFeeVnd,
@@ -294,14 +301,14 @@ export function buildBossSheetRows(
       code: "FUND",
       label: `Quỹ bình ổn ${
         input.fundVndPerLiter < 0 ? "chi" : "trích"
-      } ${Math.abs(input.fundVndPerLiter)}đ/L`,
+      } ${Math.abs(input.fundVndPerLiter)}đ/L${qty.feeQty != null ? " × SL rút tạm tính" : ""}`,
       value: r.fundAmountVnd,
       unit: "VNĐ",
     },
     {
       stt: 31,
       code: "MARGIN_FEE",
-      label: `Chi phí khác ${input.marginFeeVndPerLiter} đ/L`,
+      label: `Chi phí khác ${input.marginFeeVndPerLiter} đ/L${qty.feeQty != null ? " × SL rút tạm tính" : ""}`,
       value: r.marginFeeVnd,
       unit: "VNĐ",
     },
@@ -412,11 +419,14 @@ type ReceiptQtyFields = {
   tankQty?: number | null;
   tankQtyV15?: number | null;
   factoryBarrelQty?: number | null;
+  temporaryWithdrawQty?: number | null;
 };
 
 /** Số lượng Bảng sếp từ các phiếu giao nhận đã xác nhận (giống backend `bossSheetQuantities`). */
 export function bossSheetQuantitiesFromReceipts(
-  receipts: ReceiptQtyFields[] = []
+  receipts: ReceiptQtyFields[] = [],
+  /** Hải Linh: quỹ bình ổn và chi phí khác tính theo số lượng được rút tạm tính. */
+  feeByWithdrawQty = false
 ): BossSheetQuantities {
   const lines = receipts.filter((item) => item.status === "CONFIRMED");
   const num = (value: unknown) => {
@@ -438,6 +448,7 @@ export function bossSheetQuantitiesFromReceipts(
     billQtyV15: sumIfAll((line) => line.billQtyV15),
     tankQty: sum(tankOf),
     tankQtyV15: sumIfAll((line) => line.tankQtyV15),
+    feeQty: feeByWithdrawQty ? sum((line) => line.temporaryWithdrawQty) : null,
   };
 }
 

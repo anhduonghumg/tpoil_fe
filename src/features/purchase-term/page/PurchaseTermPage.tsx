@@ -11,10 +11,12 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
 } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  CheckOutlined,
   EyeOutlined,
   MoreOutlined,
   PlusOutlined,
@@ -36,45 +38,52 @@ import "../ui/term-orders-list.css";
 
 import type {
   PaymentMode,
-  TermNextAction,
-  TermOrderStatus,
+  TermKeyDocs,
+  TermListScope,
   TermPurchaseOrderListItem,
   TermPurchaseOrderListQuery,
 } from "../types";
 import { usePrintTermOrderDocuments, useTermPurchaseOrderList } from "../hooks";
 import { openTermOrderDocumentsPrint } from "../lib/printTermOrderDocuments";
+import { deptColor, deptLabel, LONG_OPEN_DAYS, relativeDue } from "../../workflow/lib";
 
 const { RangePicker } = DatePicker;
 
 type FilterValues = {
-  status?: TermOrderStatus;
   paymentMode?: PaymentMode;
   supplierCustomerId?: string | null;
   dateRange?: [Dayjs, Dayjs] | null;
 };
 
-type TermListTab = "ALL" | "PAID";
+const SCOPES: { key: TermListScope; label: string }[] = [
+  { key: "OPEN", label: "Đang chạy" },
+  { key: "COMPLETED", label: "Hoàn tất" },
+  { key: "CANCELLED", label: "Đã hủy" },
+  { key: "ALL", label: "Tất cả" },
+];
+const parseScope = (v: string | null): TermListScope => SCOPES.find((x) => x.key === v?.toUpperCase())?.key ?? "OPEN";
+
+/** 6 mục chính của bộ hồ sơ 17 mục: sáng khi đủ, xám khi chưa, gạch ngang khi không cần. */
+const KEY_DOCS: { key: keyof TermKeyDocs; label: string; full: string; tab: string }[] = [
+  { key: "payL1", label: "TT L1", full: "Thanh toán L1", tab: "payment" },
+  { key: "delivery", label: "Giao nhận", full: "Giao nhận tại kho", tab: "ship" },
+  { key: "invoiceL1", label: "HĐ L1", full: "Hóa đơn L1", tab: "payment" },
+  { key: "pricing", label: "Bảng giá", full: "Bảng giá", tab: "pricing" },
+  { key: "invoiceAdj", label: "HĐ đ/c", full: "Hóa đơn điều chỉnh", tab: "payment" },
+  { key: "settlement", label: "Quyết toán", full: "Biên bản quyết toán", tab: "payment" },
+];
 
 const EMPTY = <span className="data-grid-empty">—</span>;
 
-const STATUS_OPTIONS: { value: TermOrderStatus; label: string }[] = [
-  { value: "DRAFT", label: "Nháp" },
-  { value: "APPROVED", label: "Đã duyệt" },
-  { value: "IN_PROGRESS", label: "Đang xử lý" },
-  { value: "COMPLETED", label: "Hoàn tất" },
-  { value: "CANCELLED", label: "Đã hủy" },
-];
+const STATUS_TEXT: Record<string, { text: string; color?: string }> = {
+  COMPLETED: { text: "Hoàn tất", color: "green" },
+  CANCELLED: { text: "Đã hủy", color: "red" },
+};
 
 const PAYMENT_MODE_OPTIONS: { value: PaymentMode; label: string }[] = [
   { value: "PREPAID", label: "Trả trước" },
   { value: "POSTPAID", label: "Trả sau" },
 ];
-
-const TERM_STATUSES = new Set(STATUS_OPTIONS.map((item) => item.value as string));
-
-function parseTermStatus(value: string | null): TermOrderStatus | undefined {
-  return value && TERM_STATUSES.has(value) ? (value as TermOrderStatus) : undefined;
-}
 
 function money(value?: number | null) {
   if (value === null || value === undefined) return EMPTY;
@@ -98,56 +107,8 @@ function dateText(value?: string | null) {
   return value ? dayjs(value).format("DD/MM/YYYY") : "—";
 }
 
-const STATUS_META: Record<string, { text: string; color?: string }> = {
-  DRAFT: { text: "Nháp" },
-  APPROVED: { text: "Đã duyệt", color: "blue" },
-  IN_PROGRESS: { text: "Đang xử lý", color: "gold" },
-  COMPLETED: { text: "Hoàn tất", color: "green" },
-  CANCELLED: { text: "Đã hủy", color: "red" },
-};
-
-function statusTag(status: TermOrderStatus) {
-  const meta = STATUS_META[status] ?? { text: status };
-  return <Tag color={meta.color}>{meta.text}</Tag>;
-}
-
-const PAYMENT_STATUS_META: Record<string, { text: string; color?: string }> = {
-  DRAFT: { text: "Chưa gửi", color: "default" },
-  SUBMITTED: { text: "Đề nghị TT", color: "cyan" },
-  IN_BATCH: { text: "Đã lập bảng kê", color: "blue" },
-  SENT_TO_BANK: { text: "Đã gửi NH", color: "blue" },
-  PARTIALLY_PAID: { text: "TT một phần", color: "gold" },
-  PAID: { text: "Đã thanh toán", color: "green" },
-};
-
-function paymentStatusTag(status?: string | null) {
-  const meta = status ? PAYMENT_STATUS_META[status] : undefined;
-  return meta ? <Tag color={meta.color}>{meta.text}</Tag> : <Tag>Chưa đề nghị</Tag>;
-}
-
-const NEXT_ACTION_META: Record<TermNextAction, { text: string; color?: string }> = {
-  APPROVE_ORDER: { text: "Sinh đơn", color: "orange" },
-  CREATE_ORDER_DOCUMENT: { text: "Đơn đặt hàng", color: "orange" },
-  CREATE_PAYMENT_REQUEST: { text: "Đề nghị TT", color: "cyan" },
-  CREATE_BANK_INSTRUCTION: { text: "Ủy nhiệm chi", color: "blue" },
-  MATCH_BANK_TRANSACTION: { text: "Đối chiếu NH", color: "blue" },
-  CREATE_RECEIPT: { text: "Giao nhận", color: "blue" },
-  CALCULATE_ESTIMATE: { text: "Lập giá tạm", color: "gold" },
-  CALCULATE_TEMP_PRICE: { text: "Lập giá tạm", color: "gold" },
-  CALCULATE_BILL_NORMALIZE: { text: "Bảng xuất HĐ", color: "purple" },
-  CALCULATE_INVOICE_PRICE: { text: "Bảng xuất HĐ", color: "purple" },
-  CALCULATE_FINAL: { text: "Bảng chính thức", color: "green" },
-  CALCULATE_OFFICIAL_FX: { text: "Bảng chính thức", color: "green" },
-  CREATE_SETTLEMENT_ADJUSTMENT: { text: "Điều chỉnh", color: "volcano" },
-  CREATE_BOSS_SHEET: { text: "Bảng sếp", color: "magenta" },
-  COMPLETE_ORDER: { text: "Hoàn tất", color: "green" },
-  VIEW_ONLY: { text: "Xem", color: "default" },
-};
-
-function nextActionTag(action: TermNextAction) {
-  const meta = NEXT_ACTION_META[action] ?? { text: action };
-  return <Tag color={meta.color}>{meta.text}</Tag>;
-}
+const vnd = (v: number) => new Intl.NumberFormat("vi-VN").format(Math.round(v));
+const ty = (v: number) => `${(v / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
 
 /** Ô hai dòng theo chuẩn .data-grid: nội dung chính + dòng phụ mờ, cao bằng nhau. */
 const stack = (main: React.ReactNode, sub: React.ReactNode) => (
@@ -160,15 +121,11 @@ const stack = (main: React.ReactNode, sub: React.ReactNode) => (
 export default function TermPurchaseOrdersPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialStatus = parseTermStatus(searchParams.get("status"));
-
   const [keyword, setKeyword] = useState<string>();
-  const [filter, setFilter] = useState<FilterValues>({ status: initialStatus });
+  const [filter, setFilter] = useState<FilterValues>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterForm] = Form.useForm<FilterValues>();
-  const [activeTab, setActiveTab] = useState<TermListTab>(
-    searchParams.get("tab") === "paid" ? "PAID" : "ALL",
-  );
+  const [activeTab, setActiveTab] = useState<TermListScope>(parseScope(searchParams.get("tab")));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -176,8 +133,7 @@ export default function TermPurchaseOrdersPage() {
   const query = useMemo<TermPurchaseOrderListQuery>(
     () => ({
       keyword: keyword || undefined,
-      status: filter.status,
-      paymentStatus: activeTab === "PAID" ? "PAID" : undefined,
+      scope: activeTab,
       paymentMode: filter.paymentMode,
       supplierCustomerId: filter.supplierCustomerId || undefined,
       fromDate: filter.dateRange?.[0]?.format("YYYY-MM-DD"),
@@ -193,6 +149,7 @@ export default function TermPurchaseOrdersPage() {
 
   const rows = listQuery.data?.items ?? [];
   const total = listQuery.data?.total ?? 0;
+  const counts = listQuery.data?.counts;
 
   const printOrders = async (ids: string[]) => {
     if (!ids.length) {
@@ -214,79 +171,126 @@ export default function TermPurchaseOrdersPage() {
     openTermOrderDocumentsPrint(result.items);
   };
 
+  const open = (id: string, tab?: string) => navigate(`/purchase-terms/${id}${tab ? `?tab=${tab}` : ""}`);
+
   const columns: ColumnsType<TermPurchaseOrderListItem> = [
     {
-      /* Mã đơn và ngày đơn luôn được đọc cùng nhau, xếp chồng thì tiết kiệm được
-         một cột mà không mất thông tin nào. */
-      title: "Mã đơn / ngày đơn",
-      width: "15%",
-      render: (_, row) => (
-        <div className="data-grid-stack">
-          <Button
-            type="link"
-            className="page-cell-link"
-            title={row.orderNo}
-            onClick={() => navigate(`/purchase-terms/${row.id}`)}
-          >
-            <span className="data-grid-clip data-grid-strong">{row.orderNo}</span>
-          </Button>
-          <span className="data-grid-clip data-grid-sub">{dateText(row.orderDate)}</span>
-        </div>
-      ),
+      /* Mã + ngày đơn + số ngày đã mở: TERM thường xong ~3 tuần, quá thì nhắc nhẹ bằng màu cam. */
+      title: "Hồ sơ",
+      width: "12%",
+      render: (_, row) => {
+        const age = dayjs().startOf("day").diff(dayjs(row.orderDate).startOf("day"), "day");
+        const running = row.status !== "COMPLETED" && row.status !== "CANCELLED";
+        return (
+          <div className="data-grid-stack">
+            <Button type="link" className="page-cell-link" title={row.orderNo} onClick={() => open(row.id)}>
+              <span className="data-grid-clip data-grid-strong">{row.orderNo}</span>
+            </Button>
+            <span className="data-grid-clip data-grid-sub">
+              {dateText(row.orderDate)}
+              {running ? <span className={age > LONG_OPEN_DAYS ? "term-list-late" : undefined}> · {age} ngày</span> : null}
+            </span>
+          </div>
+        );
+      },
     },
     {
-      title: "NCC / sản phẩm",
-      width: "16%",
+      title: "NCC / hàng",
+      width: "10%",
       render: (_, row) => stack(
         <span title={row.supplierName || undefined}>{row.supplierCode?.trim() || row.orderNo.match(/^TE\d+-(.+)$/i)?.[1]?.trim() || "—"}</span>,
         row.productSummary,
       ),
     },
     {
-      title: "Tổng lượng",
+      title: "Lượng",
       dataIndex: "totalQty",
-      width: "9%",
+      width: "8%",
       align: "right",
       render: qty,
     },
     {
-      title: "Tạm tính",
-      dataIndex: "totalAmount",
-      width: "14%",
-      align: "right",
-      render: money,
-    },
-    {
-      /* Tình trạng thanh toán và hình thức trả trước/trả sau đi liền nhau khi đối
-         chiếu công nợ, nên gộp chung một cột. */
-      title: "Thanh toán",
-      width: "12%",
-      render: (_, row) => (
-        <div className="data-grid-stack">
-          <span>{paymentStatusTag(row.paymentStatus)}</span>
-          <span className="data-grid-clip data-grid-sub">
-            {row.paymentMode === "PREPAID" ? "Trả trước" : "Trả sau"}
-          </span>
-        </div>
-      ),
-    },
-    {
-      title: "Trạng thái",
-      dataIndex: "status",
-      width: "9%",
-      render: statusTag,
-    },
-    {
-      title: "Bước tiếp theo",
-      dataIndex: "nextAction",
+      /* Phải trả theo bảng giá mới nhất + thanh % ngân hàng đã chi. */
+      title: "Đã trả NCC",
       width: "11%",
-      render: nextActionTag,
+      render: (_, row) => {
+        const payable = row.payable ?? null;
+        const paid = row.netPaid ?? 0;
+        if (!payable) return <span className="data-grid-sub">{paid ? ty(paid) : "Chưa có bảng giá"}</span>;
+        const pct = Math.max(0, Math.min(100, Math.round((paid / payable) * 100)));
+        return (
+          <Tooltip title={`Đã chi ${vnd(paid)} / ${vnd(payable)} đ (${pct}%)`}>
+            <div className="data-grid-stack">
+              <span className="data-grid-clip data-grid-num">
+                {paid ? ty(paid) : "Chưa chi"} <span className="term-list-muted">/ {ty(payable)}</span>
+              </span>
+              <span className="term-list-bar">
+                <i style={{ width: `${pct}%` }} className={pct >= 100 ? "is-full" : undefined} />
+              </span>
+            </div>
+          </Tooltip>
+        );
+      },
     },
     {
-      title: "Cập nhật",
-      dataIndex: "updatedAt",
-      width: "8%",
-      render: (value) => dateText(value),
+      title: "Bộ hồ sơ",
+      key: "keyDocs",
+      children: KEY_DOCS.map((doc) => ({
+        title: <span className="term-list-doc-head">{doc.label}</span>,
+        key: doc.key,
+        width: "6%",
+        align: "center" as const,
+        render: (_: unknown, row: TermPurchaseOrderListItem) => {
+          const item = row.keyDocs?.[doc.key];
+          if (!item) return EMPTY;
+          if (item.state === "na") {
+            return (
+              <Tooltip title={`${doc.full}: ${item.hint}`}>
+                <span className="term-list-doc is-na">–</span>
+              </Tooltip>
+            );
+          }
+          return (
+            <Tooltip title={`${doc.full} · ${item.state === "ok" ? "Đủ" : "Chưa"}: ${item.hint}`}>
+              <button
+                type="button"
+                className={`term-list-doc ${item.state === "ok" ? "is-ok" : ""}`}
+                aria-label={`${doc.full}: ${item.hint}`}
+                onClick={() => open(row.id, doc.tab)}
+              >
+                <CheckOutlined />
+              </button>
+            </Tooltip>
+          );
+        },
+      })),
+    },
+    {
+      /* Đang chờ phòng nào, việc gì: lấy từ hộp việc. */
+      title: "Đang chờ",
+      width: "15%",
+      render: (_, row) => {
+        const closed = STATUS_TEXT[row.status];
+        if (closed) return <Tag color={closed.color}>{closed.text}</Tag>;
+        const tasks = row.waiting ?? [];
+        if (!tasks.length) return EMPTY;
+        const first = tasks[0];
+        const due = relativeDue(first.expectedAt);
+        return (
+          <Tooltip title={tasks.map((t) => `${deptLabel(t.departmentKey)}: ${t.title}`).join(" · ")}>
+            <div className="data-grid-stack">
+              <span className="data-grid-clip">
+                <span className="term-list-dept" style={{ background: deptColor(first.departmentKey) }} />
+                {first.label}
+                {tasks.length > 1 ? <span className="term-list-muted"> +{tasks.length - 1}</span> : null}
+              </span>
+              <span className={`data-grid-clip data-grid-sub ${due.tone === "late" ? "term-list-late" : ""}`}>
+                {deptLabel(first.departmentKey)} · {due.text}
+              </span>
+            </div>
+          </Tooltip>
+        );
+      },
     },
     {
       title: "",
@@ -323,7 +327,6 @@ export default function TermPurchaseOrdersPage() {
   ];
 
   const activeFilterCount =
-    Number(Boolean(filter.status)) +
     Number(Boolean(filter.paymentMode)) +
     Number(Boolean(filter.supplierCustomerId)) +
     Number(Boolean(filter.dateRange));
@@ -340,13 +343,6 @@ export default function TermPurchaseOrdersPage() {
     "đã chọn";
 
   const filterTags: ActiveFilterTag[] = [
-    filter.status
-      ? {
-          key: "status",
-          label: `Trạng thái: ${STATUS_OPTIONS.find((o) => o.value === filter.status)?.label}`,
-          onClear: () => clearFilterField({ status: undefined }),
-        }
-      : null,
     filter.supplierCustomerId
       ? {
           key: "supplier",
@@ -387,9 +383,6 @@ export default function TermPurchaseOrdersPage() {
       <Form.Item name="supplierCustomerId" label="Nhà cung cấp">
         <PartySelect partyRole="SUPPLIER" placeholder="Tất cả NCC" style={{ width: "100%" }} />
       </Form.Item>
-      <Form.Item name="status" label="Trạng thái">
-        <Select allowClear placeholder="Tất cả" options={STATUS_OPTIONS} />
-      </Form.Item>
       <Form.Item name="paymentMode" label="Hình thức thanh toán">
         <Select allowClear placeholder="Tất cả" options={PAYMENT_MODE_OPTIONS} />
       </Form.Item>
@@ -418,15 +411,7 @@ export default function TermPurchaseOrdersPage() {
   return (
     <div className="page-shell">
       <PageHeader
-        title="Đơn mua TERM"
-        subtitle="Không phân lô/lẻ, mỗi đơn có thể có nhiều dòng hàng và một bộ bảng giá chung."
-        badges={
-          <>
-            <Tag color="blue">TERM</Tag>
-            <Tag color="green">1 bộ BILL chung</Tag>
-            <Tag color="gold">Nhiều dòng hàng</Tag>
-          </>
-        }
+        title="Mua kỳ hạn"
         actions={
           <Space size={6}>
             <Button
@@ -440,14 +425,28 @@ export default function TermPurchaseOrdersPage() {
                 ? `In đơn đặt hàng (${selectedRowKeys.length})`
                 : "In đơn đặt hàng"}
             </Button>
-            <Button
-              size="small"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => navigate("/purchase-terms/create")}
+            <Dropdown
+              trigger={["click"]}
+              placement="bottomRight"
+              menu={{
+                items: [
+                  {
+                    key: "estimate",
+                    label: "Có bảng giá tạm tính (theo MOPS)",
+                    onClick: () => navigate("/purchase-terms/create"),
+                  },
+                  {
+                    key: "hai-linh",
+                    label: "Đề nghị mua hàng – Hải Linh (giá bán lẻ − CK)",
+                    onClick: () => navigate("/purchase-terms/create?ncc=HAILINH"),
+                  },
+                ],
+              }}
             >
-              Thêm đơn TERM
-            </Button>
+              <Button size="small" type="primary" icon={<PlusOutlined />}>
+                Thêm đơn mua kỳ hạn
+              </Button>
+            </Dropdown>
           </Space>
         }
       />
@@ -456,15 +455,15 @@ export default function TermPurchaseOrdersPage() {
         className="page-shell-tabs"
         activeKey={activeTab}
         onChange={(key) => {
-          setActiveTab(key as TermListTab);
-          setSearchParams(key === "PAID" ? { tab: "paid" } : {});
+          setActiveTab(key as TermListScope);
+          setSearchParams(key === "OPEN" ? {} : { tab: key.toLowerCase() });
           setPage(1);
           setSelectedRowKeys([]);
         }}
-        items={[
-          { key: "ALL", label: "Tất cả đơn TERM" },
-          { key: "PAID", label: "Đơn đã thanh toán" },
-        ]}
+        items={SCOPES.map((scope) => ({
+          key: scope.key,
+          label: counts ? `${scope.label} (${counts[scope.key]})` : scope.label,
+        }))}
         tabBarExtraContent={{
           right: (
             <Space size={6}>
@@ -518,7 +517,7 @@ export default function TermPurchaseOrdersPage() {
           pageSize,
           total,
           showSizeChanger: true,
-          showTotal: (value) => `${value} đơn TERM`,
+          showTotal: (value) => `${value} hồ sơ`,
           onChange: (nextPage, nextSize) => {
             setPage(nextPage);
             setPageSize(nextSize);

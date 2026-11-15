@@ -312,7 +312,8 @@ export function formatMoney(value?: string | number | null) {
  * Thành tiền chưa thuế của một dòng.
  *
  * Chiết khấu là chiết khấu TRÊN MỖI ĐƠN VỊ (đúng như đơn đặt hàng giấy: SL × (giá −
- * chiết khấu)), không phải một khoản trừ cho cả dòng.
+ * chiết khấu)), không phải một khoản trừ cho cả dòng. CK chốt là chiết khấu cuối cùng nên
+ * CPVC chỉ ghi nhận chuyến xe, không cộng vào thành tiền (khớp sales-order-amount.ts backend).
  */
 export function lineNetAmount(line: {
   orderedActualQty?: string | number | null;
@@ -323,9 +324,8 @@ export function lineNetAmount(line: {
   const qty = Number(line.orderedActualQty ?? 0);
   const price = Number(line.unitPrice ?? 0);
   const discount = Number(line.discountAmount ?? 0);
-  const transportFee = Number(line.transportFeeUnitPrice ?? 0);
   if (Number.isNaN(qty) || Number.isNaN(price)) return 0;
-  return qty * (price - (Number.isNaN(discount) ? 0 : discount) + (Number.isNaN(transportFee) ? 0 : transportFee));
+  return qty * (price - (Number.isNaN(discount) ? 0 : discount));
 }
 
 /** Độ tin cậy của nhập nhanh: dưới 0.75 thì bắt Sale nhìn lại. */

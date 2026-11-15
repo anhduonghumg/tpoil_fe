@@ -223,7 +223,7 @@ export default function CustomerCompactForm({
             <Form.Item
               name="taxCode"
               label="Mã số thuế"
-              rules={[{ required: true, message: "Nhập mã số thuế" }]}
+              rules={[{ required: true, whitespace: true, message: "Nhập mã số thuế" }, { max: 50, message: "Mã số thuế tối đa 50 ký tự" }]}
             >
               <Input
                 size="small"
@@ -245,7 +245,7 @@ export default function CustomerCompactForm({
             <Form.Item
               name="name"
               label={`Tên ${partyNoun}`}
-              rules={[{ required: true, message: `Nhập tên ${partyNoun}` }]}
+              rules={[{ required: true, whitespace: true, message: `Nhập tên ${partyNoun}` }, { max: 255, message: "Tên tối đa 255 ký tự" }]}
             >
               <Input size="small" placeholder="Tên đối tác trên giấy phép kinh doanh" />
             </Form.Item>
@@ -260,7 +260,7 @@ export default function CustomerCompactForm({
 
         <Row gutter={[12, 8]}>
           <Col xs={24} md={12}>
-            <Form.Item name="billingAddress" label="Địa chỉ xuất HĐ">
+            <Form.Item name="billingAddress" label="Địa chỉ xuất HĐ" rules={[{ required: true, whitespace: true, message: "Nhập địa chỉ xuất hóa đơn" }]}>
               <Input.TextArea
                 size="small"
                 placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"

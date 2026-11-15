@@ -35,7 +35,8 @@ type DepartmentWorkspaceContextValue = {
   menu: WorkspaceMenuItem[];
   dashboard: WorkspaceDashboard;
   loading: boolean;
-  setWorkspaceKey: (key: string) => void;
+  /** stay: chỉ đổi khu vực, không chuyển sang trang chủ của khu (VD Việc của tôi tự chọn đúng khu sau đăng nhập). */
+  setWorkspaceKey: (key: string, options?: { stay?: boolean }) => void;
 };
 
 const DepartmentWorkspaceContext =
@@ -250,11 +251,11 @@ export function useDepartmentWorkspaceValue({
     [currentWorkspace.dashboardKey, currentWorkspace.name, dashboardQuery.data],
   );
 
-  const setWorkspaceKey = (key: string) => {
+  const setWorkspaceKey = (key: string, options?: { stay?: boolean }) => {
     if (key === currentWorkspace.key || !workspaces.some((item) => item.key === key)) return;
     setSelectedKey(key);
     storeWorkspaceKey(key);
-    navigate(getWorkspaceHome(key, permissions));
+    if (!options?.stay) navigate(getWorkspaceHome(key, permissions));
   };
 
   return {

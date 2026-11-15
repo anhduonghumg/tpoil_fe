@@ -19,8 +19,11 @@ export default function Login() {
   const [form] = Form.useForm();
   const nav = useNavigate();
   const { search } = useLocation();
-  const redirectTo =
-    new URLSearchParams(search).get("redirectTo") || "/dashboard";
+  /* Bị đá ra từ một màn thì quay lại màn đó; còn lại vào thẳng Việc của tôi
+     (landing: tài khoản không có việc theo luồng thì Việc của tôi tự chuyển sang Tổng quan). */
+  const askedRedirect = new URLSearchParams(search).get("redirectTo");
+  const redirectTo = askedRedirect || "/my-tasks";
+  const redirectState = askedRedirect ? undefined : { landing: true };
 
   const mLogin = useLogin();
   const [loading, setLoading] = useState(false);
@@ -46,7 +49,7 @@ export default function Login() {
           queryFn: getAppBootstrap,
         });
         setShowSplash(true);
-        nav("/", { replace: true });
+        nav(redirectTo, { replace: true, state: redirectState });
       }
     } catch (e: any) {
       const errorMsg =
@@ -82,8 +85,9 @@ export default function Login() {
 
   useEffect(() => {
     if (!showSplash) return;
-    const t = setTimeout(() => nav(redirectTo, { replace: true }), 500);
+    const t = setTimeout(() => nav(redirectTo, { replace: true, state: redirectState }), 500);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSplash, nav, redirectTo]);
 
   if (showSplash) return <SplashScreen />;

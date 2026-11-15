@@ -45,6 +45,20 @@
   text-overflow: ellipsis;
 }
 
+/* Cột nút thao tác: nút không phải chữ, không được cắt bằng dấu "..." — gắn
+   className: "data-grid-actions" cho cột nút của mọi bảng. */
+.data-grid .ant-table-tbody > tr > td.data-grid-actions {
+  text-overflow: clip;
+  overflow: visible;
+}
+
+/* Antd chèn một hàng ẩn cao 0 để đo bề ngang cột khi bảng cuộn ngang. Phần đệm !important
+   ở trên đè lên style nội tuyến của nó, thành một dải trống dưới tiêu đề — trả nó về 0. */
+.data-grid .ant-table-tbody > tr.ant-table-measure-row > td {
+  padding: 0 !important;
+  border: 0 !important;
+}
+
 /* Kẻ sọc nhẹ: mắt dò ngang cả chục cột mà không lạc dòng. */
 .data-grid .ant-table-tbody > tr:nth-child(even) > td {
   background: #fbfcfe;

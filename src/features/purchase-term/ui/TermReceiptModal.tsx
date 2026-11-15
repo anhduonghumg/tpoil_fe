@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, DatePicker, Form, Input, InputNumber, message, Modal, Select, Space, Tag, Upload } from "antd";
 import dayjs from "dayjs";
 import { TermPurchaseOrdersApi } from "../api";
 import { TermReceiptLossComparison } from "./TermReceiptLossComparison";
+import { TermReceiptAttachments } from "./TermReceiptAttachments";
+import { ReceiptAdjustmentHistory } from "./ReceiptAdjustmentHistory";
+import { receiptMeasurementChanges } from "../lib/receiptMeasurementChanges";
 import { notifyApiError } from "../../../shared/lib/notification";
 import type {
   CreateTermGoodsReceiptPayload,
+  UpdateTermGoodsReceiptPayload,
   TermGoodsReceipt,
   TermPurchaseOrderDetail,
 } from "../types";
@@ -27,20 +31,24 @@ type FormValues = {
   factoryBarrelQty?: number;
   receiptDocumentTemplate?: "TEMPLATE_1" | "TEMPLATE_2";
   note?: string;
+  adjustmentReason?: string;
 };
 
 type Props = {
   open: boolean;
   data: TermPurchaseOrderDetail;
-  /** Phiếu đã có: nháp thì mở để sửa, đã xác nhận/hủy thì chỉ xem. */
+  /** Phiếu đã nhập kho chỉ sửa được các thông tin không thay đổi tồn kho; phiếu hủy chỉ xem. */
   receipt?: TermGoodsReceipt | null;
   loading?: boolean;
   onCancel: () => void;
   onSubmit: (payload: CreateTermGoodsReceiptPayload) => void;
-  onUpdate?: (id: string, payload: CreateTermGoodsReceiptPayload) => void;
+  onUpdate?: (id: string, payload: UpdateTermGoodsReceiptPayload) => void;
 };
 
-const toNumberOrUndefined = (value?: number | string | null) =>
+const MAX_RECEIPT_FILES = 3;
+const MAX_RECEIPT_FILE_BYTES = 20 * 1024 * 1024;
+
+const toNumberOrUndefined =(value?: number | string | null) =>
   value === undefined || value === null || value === "" ? undefined : Number(value);
 
 const toDayjsOrUndefined = (value?: string | null) => (value ? dayjs(value) : undefined);
@@ -100,10 +108,13 @@ export function TermReceiptModal({
   const isEdit = !!receipt;
   const isConfirmed = receipt?.status === "CONFIRMED";
   const readOnly = receipt?.status === "VOID";
-  // Phiếu đã xác nhận đã ghi kho theo ngày giao nhận, SL lên bồn và rút tạm tính: khóa 3 ô này.
-  const lockInventory = isConfirmed;
+  // Lên bồn được sửa cho cả hai kiểu giá; backend cập nhật chênh lệch tồn kho nếu có.
+  const lockInventory = !!receipt?.stockPostedAt;
+  const initializedFor = useRef<string | null>(null);
   const [form] = Form.useForm<FormValues>();
-  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [sourceFiles, setSourceFiles] = useState<File[]>([]);
+  /** File dùng để "Đọc" số liệu: file đầu tiên. */
+  const sourceFile = sourceFiles[0] ?? null;
   const [reading, setReading] = useState(false);
 
   const selectedTemplate = Form.useWatch("receiptDocumentTemplate", form);
@@ -126,8 +137,11 @@ export function TermReceiptModal({
   };
 
   useEffect(() => {
-    if (!open) return;
-    setSourceFile(null);
+    if (!open) { initializedFor.current = null; return; }
+    const formKey = receipt?.id ?? "new";
+    if (initializedFor.current === formKey) return;
+    initializedFor.current = formKey;
+    setSourceFiles([]);
 
     if (receipt) {
       const qty = toNumberOrUndefined(receipt.qty);
@@ -149,6 +163,7 @@ export function TermReceiptModal({
         billToTankLossQtyV15: toNumberOrUndefined(receipt.billToTankLossQtyV15),
         receiptDocumentTemplate: (receipt.receiptDocumentTemplate as FormValues["receiptDocumentTemplate"]) ?? "TEMPLATE_1",
         note: receipt.note ?? undefined,
+        adjustmentReason: undefined,
       });
       return;
     }
@@ -259,10 +274,37 @@ export function TermReceiptModal({
       tankDate: v.tankDate?.format("YYYY-MM-DD"),
       factoryBarrelQty: optionalNumber(v.factoryBarrelQty),
       receiptDocumentTemplate: v.receiptDocumentTemplate,
-      sourceFile: sourceFile || undefined,
+      sourceFiles: sourceFiles.length ? sourceFiles : undefined,
       note: v.note?.trim() || undefined,
     };
 
+    const changes = receipt ? receiptMeasurementChanges(receipt, payload) : [];
+    if (receipt?.stockPostedAt && changes.length && !v.adjustmentReason?.trim()) {
+      form.setFields([{ name: "adjustmentReason", errors: ["Nhập lý do để gửi kho duyệt phần tồn kho."] }]);
+      return;
+    }
+    if (receipt && changes.length) {
+      Modal.confirm({
+        title: receipt.stockPostedAt ? "Lưu số giao nhận và gửi kho duyệt tồn?" : "Lưu thay đổi và cập nhật số liệu liên quan?",
+        width: 600,
+        content: (
+          <div>
+            <p>Phiếu {receipt.receiptNo} có các thay đổi:</p>
+            <ul style={{ paddingLeft: 20, overflowWrap: "anywhere" }}>{changes.map((change) => <li key={change}>{change}</li>)}</ul>
+            <p>Mua hàng lưu số giao nhận mới, tính lại hao hụt và bảng giá liên quan để tiếp tục xử lý hồ sơ.</p>
+            {receipt.stockPostedAt ? <p><b>Tồn kho vẫn giữ số hiện tại.</b> Kho sẽ nhận yêu cầu kèm lý do và số cũ → số mới; chỉ khi kho duyệt mới ghi chênh lệch vào tồn.</p> : null}
+            {data.pricingMethod === "HAI_LINH" && receipt.stockPostedAt ? <p>Tồn kho đã ghi và số lít mua trên hóa đơn được giữ nguyên.</p> : null}
+            {data.pricingMethod === "HAI_LINH" ? <p>Nếu bảng chính thức Hải Linh bị ảnh hưởng, hệ thống sẽ tính lại bảng giá và điều chỉnh giá vốn, kể cả phần đã xuất. Các số liệu cả tàu nhập riêng được giữ nguyên.</p> : <p>Khi kho duyệt, hệ thống kiểm tra tồn còn có thể điều chỉnh rồi cập nhật chênh lệch tồn kho và lượng giá vốn liên quan.</p>}
+          </div>
+        ),
+        okText: receipt.stockPostedAt ? "Lưu và gửi kho" : "Lưu và cập nhật",
+        cancelText: "Kiểm tra lại",
+        okButtonProps: { size: "small" },
+        cancelButtonProps: { size: "small" },
+        onOk: () => onUpdate?.(receipt.id, { ...payload, relatedUpdatesConfirmed: true, adjustmentReason: v.adjustmentReason?.trim() }),
+      });
+      return;
+    }
     if (receipt) onUpdate?.(receipt.id, payload);
     else onSubmit(payload);
   };
@@ -295,18 +337,12 @@ export function TermReceiptModal({
       <Form form={form} layout="vertical" size="small" onValuesChange={onValuesChange} disabled={readOnly}>
         {lockInventory ? (
           <div style={{ marginBottom: 10, padding: "6px 10px", borderRadius: 6, background: "#f0f9ff", color: "#075985", fontSize: 12 }}>
-            Phiếu đã xác nhận và ghi kho: ngày giao nhận, SL lên bồn (L) và rút tạm tính bị khóa. Các thông tin khác vẫn sửa được.
+            Phiếu đã nhập kho: mua hàng vẫn sửa số giao nhận và xử lý hồ sơ/bảng giá. Kho duyệt phần điều chỉnh tồn riêng; tồn kho giữ số đang ghi nhận trong lúc chờ duyệt.
           </div>
         ) : null}
-        {isEdit ? (
-          receipt?.sourceFileUrl ? (
-            <div style={{ marginBottom: 10, fontSize: 12, color: "#64748b" }}>
-              Chứng từ đính kèm:{" "}
-              <a href={receipt.sourceFileUrl} target="_blank" rel="noreferrer">
-                {receipt.sourceFileName || "Xem file"}
-              </a>
-            </div>
-          ) : null
+        {isEdit && receipt?.stockPostedAt ? <ReceiptAdjustmentHistory receipt={receipt} orderId={data.id} /> : null}
+        {isEdit && receipt ? (
+          <TermReceiptAttachments receipt={receipt} orderId={data.id} readOnly={readOnly} />
         ) : (
         <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 10, marginBottom: 10, background: "#f8fafc" }}>
           <div style={{ fontWeight: 800, marginBottom: 8 }}>Đọc từ chứng từ</div>
@@ -319,19 +355,31 @@ export function TermReceiptModal({
                 ]}
               />
             </Form.Item>
-            <Form.Item label="File ảnh/PDF" style={{ marginBottom: 0 }}>
+            <Form.Item label={`File ảnh/PDF (tối đa ${MAX_RECEIPT_FILES})`} style={{ marginBottom: 0 }}>
               <Upload
                 accept="image/*,.pdf"
-                maxCount={1}
+                multiple
+                showUploadList={false}
+                fileList={[]}
                 beforeUpload={(file) => {
-                  setSourceFile(file);
+                  if (file.size > MAX_RECEIPT_FILE_BYTES) {
+                    message.warning(`${file.name}: mỗi file tối đa 20 MB.`);
+                    return Upload.LIST_IGNORE;
+                  }
+                  setSourceFiles((current) => {
+                    if (current.some((x) => x.name === file.name && x.size === file.size)) return current;
+                    if (current.length >= MAX_RECEIPT_FILES) {
+                      message.warning(`Mỗi phiếu lưu tối đa ${MAX_RECEIPT_FILES} file.`);
+                      return current;
+                    }
+                    return [...current, file];
+                  });
                   return false;
                 }}
-                onRemove={() => {
-                  setSourceFile(null);
-                }}
               >
-                <Button block>{sourceFile ? sourceFile.name : "Chọn file"}</Button>
+                <Button block disabled={sourceFiles.length >= MAX_RECEIPT_FILES}>
+                  {sourceFiles.length ? `Đã chọn ${sourceFiles.length}/${MAX_RECEIPT_FILES} file` : "Chọn file"}
+                </Button>
               </Upload>
             </Form.Item>
             <Button loading={reading} onClick={readDocument}>
@@ -398,6 +446,7 @@ export function TermReceiptModal({
           </Form.Item>
         </div>
 
+        {isEdit && receipt?.stockPostedAt ? <Form.Item name="adjustmentReason" label="Lý do điều chỉnh gửi kho" extra="Bắt buộc khi thay đổi số giao nhận. Mua hàng vẫn tiếp tục xử lý hồ sơ trong lúc chờ kho duyệt tồn."><Input.TextArea maxLength={1000} autoSize={{ minRows: 1, maxRows: 3 }} /></Form.Item> : null}
         <SectionTitle>Số lượng giao nhận</SectionTitle>
         <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, overflow: "hidden", marginBottom: 12 }}>
           <div
@@ -440,7 +489,7 @@ export function TermReceiptModal({
             </Form.Item>
             <div />
             <Form.Item name="tankQty" style={{ marginBottom: 0 }} rules={[{ required: true, message: "Nhập SL lên bồn" }]}>
-              <InputNumber {...numberProps} min={0.001} disabled={lockInventory} />
+              <InputNumber {...numberProps} min={0.001} />
             </Form.Item>
             <Form.Item name="tankQtyV15" noStyle>
               <InputNumber {...numberProps} min={0} />
@@ -469,7 +518,11 @@ export function TermReceiptModal({
           <Form.Item
             name="temporaryWithdrawQty"
             label="Số lượng được rút tạm tính"
-            tooltip="Số lượng dùng để nhập tồn kho (V15) khi xác nhận phiếu"
+            tooltip={
+              data.pricingMethod === "HAI_LINH"
+                ? "Hải Linh: số lít nhập tồn kho khi xác nhận phiếu (số lít mua theo hóa đơn L1), không lấy lượng lên bồn"
+                : "Nhập kho theo lượng lên bồn thực tế; số này chỉ ghi phần tồn quy 15°C (V15) khi xác nhận phiếu"
+            }
             rules={[{ required: true, message: "Nhập số lượng được rút tạm tính" }]}
           >
             <InputNumber {...numberProps} min={0} addonAfter="L" disabled={lockInventory} />
@@ -479,11 +532,24 @@ export function TermReceiptModal({
             <Input.TextArea autoSize={{ minRows: 1, maxRows: 3 }} />
           </Form.Item>
         </div>
-        {sourceFile ? (
-          <Space size={6} style={{ fontSize: 12, color: "#64748b" }}>
-            <span>File sẽ lưu kèm phiếu:</span>
-            <b>{sourceFile.name}</b>
-          </Space>
+        {sourceFiles.length ? (
+          <div style={{ fontSize: 12, color: "#64748b" }}>
+            <div>File sẽ lưu kèm phiếu ({sourceFiles.length}/{MAX_RECEIPT_FILES}), nút "Đọc" lấy số liệu từ file đầu:</div>
+            {sourceFiles.map((file, index) => (
+              <Space key={`${file.name}-${file.size}`} size={6} style={{ display: "flex", overflowWrap: "anywhere" }}>
+                <b>{index + 1}. {file.name}</b>
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  aria-label={`Bỏ file ${file.name}`}
+                  onClick={() => setSourceFiles((current) => current.filter((x) => x !== file))}
+                >
+                  Bỏ
+                </Button>
+              </Space>
+            ))}
+          </div>
         ) : null}
       </Form>
     </Modal>

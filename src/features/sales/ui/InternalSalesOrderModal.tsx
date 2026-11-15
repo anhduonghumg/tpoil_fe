@@ -73,13 +73,12 @@ type PendingSave = {
   customerPartyId: string;
 };
 
-/** Chiết khấu là theo ĐƠN VỊ: thành tiền = SL × (giá − CK gốc − CK điều chỉnh). */
+/** Chiết khấu là theo ĐƠN VỊ: thành tiền = SL × (giá − CK chốt). CPVC chỉ ghi nhận, không vào tiền. */
 const lineTotalOf = (line: Partial<LineForm>) =>
   Number(line.orderedActualQty ?? 0) *
   (Number(line.unitPrice ?? 0) -
     Number(line.discountBaseAmount ?? 0) -
-    Number(line.discountAdjustmentAmount ?? 0) +
-    Number(line.transportFeeUnitPrice ?? 0));
+    Number(line.discountAdjustmentAmount ?? 0));
 
 type FormValues = {
   kind: "SINGLE" | "LOT";

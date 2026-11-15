@@ -14,6 +14,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import type { TermPricingStage, TermPurchaseOrderDetail } from "../types";
+import { TERM_TRANSPORT_LABELS } from "../types";
 import "./term-detail.css";
 import { DossierItemDrawer, type DossierLinkedFile } from "./TermDossierDrawer";
 
@@ -49,7 +50,9 @@ export function termFacts(data: TermPurchaseOrderDetail) {
   const final = stageOf(data, "FINAL");
   const boss = stageOf(data, "BOSS_SHEET");
   const latest = final ?? bill ?? estimate;
-  const latestLabel = final ? "Theo bảng chính thức" : bill ? "Theo tạm tính lần 2" : estimate ? "Theo tạm tính lần 1" : "Chưa có bảng giá";
+  // Hải Linh không có bảng giá tạm tính: trước khi chốt giá chính thức thì phải trả theo đơn đặt hàng (chiết khấu tạm tính).
+  const orderDoc = data.pricingMethod === "HAI_LINH" && !latest ? (data.termOrderDocuments || []).find((doc) => doc.status === "ACTIVE") ?? null : null;
+  const latestLabel = final ? "Theo bảng chính thức" : bill ? "Theo tạm tính lần 2" : estimate ? "Theo tạm tính lần 1" : orderDoc ? "Theo đơn đặt hàng" : "Chưa có bảng giá";
 
   const receipts = (data.receipts || []).filter((item) => item.status !== "VOID");
   const confirmed = receipts.filter((item) => item.status === "CONFIRMED");
@@ -91,7 +94,7 @@ export function termFacts(data: TermPurchaseOrderDetail) {
     (settlement.adjustmentType === "NO_ADJUSTMENT" ||
       (settlement.adjustmentType === "REFUND" && !!settlement.receivedAt) ||
       (settlement.adjustmentType === "ADDITIONAL_PAYMENT" && settlementPaidOut >= Number(settlement.amountVnd ?? 0) - 1));
-  const payable = latest?.totalAmountVnd ?? null;
+  const payable = latest?.totalAmountVnd ?? orderDoc?.totalAmountVnd ?? null;
   const requested = requests.reduce((total, item) => total + Number(item.amountVnd ?? 0), 0);
 
   return {
@@ -115,7 +118,7 @@ export function termFacts(data: TermPurchaseOrderDetail) {
     netPaid,
     payable,
     remaining: payable === null ? null : payable - netPaid,
-    unitCost: latest?.unitVndPerLiter ?? null,
+    unitCost: latest?.unitVndPerLiter ?? (orderDoc ? Number(orderDoc.unitPriceVndPerLiter) / (1 + Number(orderDoc.vatRate || 0) / 100) : null),
     adjustments,
     settlement,
     settlementRequest,
@@ -148,13 +151,13 @@ export function TermDetailHeader({
   onPrint: () => void;
   tabs: React.ReactNode;
 }) {
-  const transport = data.transportMode === "PIPELINE" ? "Đường ống" : data.charterVessel ? "Thuê tàu" : data.transportMode || null;
+  const transport = data.charterVessel ? "Thuê tàu" : data.transportMode ? TERM_TRANSPORT_LABELS[data.transportMode] ?? data.transportMode : null;
   const lossRate = facts.billQty ? (facts.lossQty / facts.billQty) * 100 : 0;
   return (
     <div className="term-detail-head">
       <div className="term-detail-titlebar">
         <div className="term-detail-title">
-          <Button size="small" type="text" icon={<ArrowLeftOutlined />} aria-label="Về danh sách hồ sơ TERM" onClick={onBack} />
+          <Button size="small" type="text" icon={<ArrowLeftOutlined />} aria-label="Về danh sách mua kỳ hạn" onClick={onBack} />
           <div style={{ minWidth: 0 }}>
             <div className="term-detail-name">
               <span>{data.orderNo}</span>
@@ -247,7 +250,7 @@ export function buildAttention(data: TermPurchaseOrderDetail, facts: TermFacts):
   if (held) items.push({ key: "issue-held", text: `${held} phiếu nhập kho chờ mở xuất`, tab: "ship" });
   const returned = facts.requests.filter((r) => r.status === "BANK_RETURNED" || r.status === "DIRECTOR_REJECTED").length;
   if (returned) items.push({ key: "returned", text: "Đề nghị thanh toán bị trả lại", tab: "payment", tone: "danger" });
-  if (facts.confirmed.length && !facts.bill) items.push({ key: "bill", text: "Đã có giao nhận, chưa lập tạm tính lần 2", tab: "pricing" });
+  if (facts.confirmed.length && !facts.bill && data.pricingMethod !== "HAI_LINH") items.push({ key: "bill", text: "Đã có giao nhận, chưa lập tạm tính lần 2", tab: "pricing" });
   if (facts.final && facts.remaining !== null && Math.abs(facts.remaining) >= 1 && !facts.adjustments.length) {
     items.push({
       key: "settle",
@@ -307,13 +310,20 @@ export function PricingCompare({
   onOpen,
   onCreate,
   canCreate,
+  orderColumn,
 }: {
   facts: TermFacts;
   onOpen: (kind: "ESTIMATE" | "BILL_NORMALIZE" | "FINAL") => void;
   onCreate: (kind: "ESTIMATE" | "BILL_NORMALIZE" | "FINAL") => void;
   canCreate: (kind: "ESTIMATE" | "BILL_NORMALIZE" | "FINAL") => { ok: boolean; reason?: string };
+  /** Hải Linh: không có tạm tính lần 1/2 — cột tạm là đơn đặt hàng (giá bán lẻ − CK), chênh = chính thức − đặt hàng. */
+  orderColumn?: TermPricingStage | null;
 }) {
-  const stages = { ESTIMATE: facts.estimate, BILL_NORMALIZE: facts.bill, FINAL: facts.final };
+  const stages: Record<string, TermPricingStage | null | undefined> = { ESTIMATE: facts.estimate, BILL_NORMALIZE: facts.bill, FINAL: facts.final, ORDER: orderColumn };
+  const columns: Array<{ kind: "ESTIMATE" | "BILL_NORMALIZE" | "FINAL" | "ORDER"; title: string; ref: string }> = orderColumn !== undefined
+    ? [{ kind: "ORDER", title: "Đơn đặt hàng", ref: "mục 4 · bán lẻ − CK" }, PRICE_COLUMNS[2]]
+    : PRICE_COLUMNS;
+  const baseKind = orderColumn !== undefined ? "ORDER" : "BILL_NORMALIZE";
   const rows: Array<{ label: string; pick: (s: TermPricingStage) => React.ReactNode; strong?: boolean; diff?: (s: TermPricingStage) => number | null | undefined; unit?: boolean }> = [
     { label: "Ngày tỷ giá", pick: (s) => date(s.fxRateDate ?? null) },
     { label: "MOPS (USD/thùng)", pick: (s) => fmt(s.mopsAvgUsdPerBbl, 3) },
@@ -334,9 +344,10 @@ export function PricingCompare({
     },
   ];
   const diffOf = (row: (typeof rows)[number]) => {
-    if (!row.diff || !stages.FINAL || !stages.BILL_NORMALIZE) return null;
+    const base = stages[baseKind];
+    if (!row.diff || !stages.FINAL || !base) return null;
     const a = row.diff(stages.FINAL);
-    const b = row.diff(stages.BILL_NORMALIZE);
+    const b = row.diff(base);
     if (a == null || b == null) return null;
     const d = Number(a) - Number(b);
     return <span className={d > 0 ? "term-up" : "term-down"}>{d > 0 ? "+" : ""}{fmt(d, row.unit ? 2 : 0)}</span>;
@@ -347,18 +358,27 @@ export function PricingCompare({
         <thead>
           <tr>
             <th />
-            {PRICE_COLUMNS.map((col) => {
+            {columns.map((col) => {
               const s = stages[col.kind];
-              const allowed = canCreate(col.kind);
+              if (col.kind === "ORDER") {
+                return (
+                  <th key={col.kind} className="r">
+                    <span style={{ fontWeight: 600 }}>{col.title}</span>
+                    <div className="term-muted">{col.ref}</div>
+                  </th>
+                );
+              }
+              const kind = col.kind;
+              const allowed = canCreate(kind);
               return (
                 <th key={col.kind} className="r">
                   {s ? (
-                    <Button type="link" size="small" className="term-th-link" onClick={() => onOpen(col.kind)}>
+                    <Button type="link" size="small" className="term-th-link" onClick={() => onOpen(kind)}>
                       {col.title} <RightOutlined />
                     </Button>
                   ) : (
                     <Tooltip title={allowed.ok ? undefined : allowed.reason}>
-                      <Button size="small" type="dashed" disabled={!allowed.ok} onClick={() => onCreate(col.kind)}>
+                      <Button size="small" type="dashed" disabled={!allowed.ok} onClick={() => onCreate(kind)}>
                         + {col.title}
                       </Button>
                     </Tooltip>
@@ -369,7 +389,7 @@ export function PricingCompare({
             })}
             <th className="r">
               Chênh
-              <div className="term-muted">chính thức − lần 2</div>
+              <div className="term-muted">{orderColumn !== undefined ? "chính thức − đặt hàng" : "chính thức − lần 2"}</div>
             </th>
           </tr>
         </thead>
@@ -377,7 +397,7 @@ export function PricingCompare({
           {rows.map((row) => (
             <tr key={row.label} className={row.strong ? "is-strong" : undefined}>
               <td>{row.label}</td>
-              {PRICE_COLUMNS.map((col) => {
+              {columns.map((col) => {
                 const s = stages[col.kind];
                 return (
                   <td key={col.kind} className="r num">
@@ -540,7 +560,7 @@ export function ContractInfo({ data }: { data: TermPurchaseOrderDetail }) {
       <Descriptions.Item label="Dự kiến nhận">{date(data.expectedDate)}</Descriptions.Item>
       <Descriptions.Item label="Kho nhận">{data.supplierLocationName || data.deliveryLocation || "—"}</Descriptions.Item>
       <Descriptions.Item label="Vận chuyển">
-        {data.transportMode === "PIPELINE" ? "Đường ống" : data.transportMode || "—"}
+        {data.transportMode ? TERM_TRANSPORT_LABELS[data.transportMode] ?? data.transportMode : "—"}
         {data.charterVessel ? " · thuê tàu" : ""}
       </Descriptions.Item>
       <Descriptions.Item label="Premium">
@@ -604,6 +624,9 @@ export function buildDossier(data: TermPurchaseOrderDetail, facts: TermFacts) {
   const st = facts.settlement;
   const stConfirmed = st?.status === "CONFIRMED";
   const stMoney = stConfirmed && st?.adjustmentType !== "NO_ADJUSTMENT";
+  // Hải Linh: không có bảng tạm tính lần 1/2 (đặt hàng theo giá bán lẻ − CK), nhận tại kho NCC nên không kiểm định
+  // và phải có công văn chuyển quyền sở hữu. Các mục khác như nhà khác.
+  const haiLinh = data.pricingMethod === "HAI_LINH";
   const stMoneyHint = !st
     ? ""
     : st.adjustmentType === "REFUND"
@@ -614,7 +637,7 @@ export function buildDossier(data: TermPurchaseOrderDetail, facts: TermFacts) {
       title: "Ký & đặt hàng",
       items: [
         { no: 1, name: "Phụ lục HĐ", state: data.contractNo ? "partial" : "missing", hint: data.contractNo ? `HĐ ${data.contractNo} · đính kèm phụ lục` : "Chưa gắn hợp đồng", tab: "contract" },
-        { no: 2, name: "Bảng giá tạm tính – Lần 1", state: facts.estimate ? "done" : data.termFlowType === "DIRECT_ORDER" ? "na" : "missing", hint: facts.estimate ? `${fmt(facts.estimate.contractPaymentAmountVnd)} đ` : "Chưa lập", tab: "pricing" },
+        { no: 2, name: "Bảng giá tạm tính – Lần 1", state: facts.estimate ? "done" : data.termFlowType === "DIRECT_ORDER" ? "na" : "missing", hint: facts.estimate ? `${fmt(facts.estimate.contractPaymentAmountVnd ?? facts.estimate.totalAmountVnd)} đ` : "Chưa lập", tab: "pricing" },
         { no: 3, name: "Bảo lãnh thanh toán (L/C)", state: "untracked", hint: "Nếu có · đính kèm", tab: "payment" },
         { no: 4, name: "Đơn đặt hàng tạm tính", state: hasOrderDoc ? "done" : "missing", hint: hasOrderDoc ? "Đã lập" : "Chưa lập", tab: "contract" },
       ],
@@ -630,10 +653,10 @@ export function buildDossier(data: TermPurchaseOrderDetail, facts: TermFacts) {
       title: "Bill & giao nhận",
       items: [
         { no: 6, name: "BB bàn giao khi hàng lên tàu (bill)", state: hasBillInfo ? "partial" : "missing", hint: hasBillInfo ? `Bill ${fmt(facts.billQty)} L · đính kèm BB` : "Chưa có bill", tab: "ship" },
-        { no: 7, name: "Bảng giá tạm tính – Lần 2", state: facts.bill ? "done" : "missing", hint: facts.bill ? `${fmt(facts.bill.contractPaymentAmountVnd)} đ` : "Chưa lập", tab: "pricing" },
-        { no: 9, name: "Kiểm định khi hàng về bồn", state: inspected ? "done" : data.charterVessel ? "missing" : "untracked", hint: inspected ? "Đã đăng ký giám định" : "Đính kèm chứng thư", tab: "ship" },
+        { no: 7, name: "Bảng giá tạm tính – Lần 2", state: haiLinh ? "na" : facts.bill ? "done" : "missing", hint: facts.bill ? `${fmt(facts.bill.contractPaymentAmountVnd)} đ` : "Chưa lập", tab: "pricing" },
+        { no: 9, name: "Kiểm định khi hàng về bồn", state: haiLinh ? "na" : inspected ? "done" : data.charterVessel ? "missing" : "untracked", hint: inspected ? "Đã đăng ký giám định" : "Đính kèm chứng thư", tab: "ship" },
         { no: 10, name: "Biên bản giao nhận tại kho (bill bồn)", state: facts.confirmed.length ? "done" : "missing", hint: facts.confirmed.length ? `${facts.confirmed.length} phiếu · ${fmt(facts.tankQty)} L` : "Chưa giao nhận", tab: "ship" },
-        { no: 11, name: "BB giao nhận NCC → Thiên Phúc / CV chuyển sở hữu", state: "untracked", hint: "Đính kèm", tab: "ship" },
+        { no: 11, name: "BB giao nhận NCC → Thiên Phúc / CV chuyển sở hữu", state: haiLinh ? "missing" : "untracked", hint: haiLinh ? "Bắt buộc: đính kèm công văn chuyển quyền sở hữu" : "Đính kèm", tab: "ship" },
       ],
     },
     {
@@ -670,7 +693,7 @@ export function buildDossier(data: TermPurchaseOrderDetail, facts: TermFacts) {
   // File đính kèm + bản giấy: mục ký 2 bên chỉ xanh khi có bản đủ dấu; mục chỉ theo dõi bằng file thì có file là xanh.
   const receiptFiles: DossierLinkedFile[] = (data.receipts || [])
     .filter((r) => r.status !== "VOID" && r.sourceFileUrl)
-    .map((r) => ({ key: r.id, name: `Chứng từ ${r.receiptNo}`, url: r.sourceFileUrl!, source: "Phiếu giao nhận" }));
+    .map((r) => ({ key: r.id, name: `Chứng từ ${r.receiptNo}`, url: r.sourceFileUrl!, source: "Phiếu giao nhận", receiptId: r.id }));
   for (const item of groups.flatMap((g) => g.items)) {
     const files = (data.dossierFiles || []).filter((f) => f.itemNo === item.no);
     const mark = (data.dossierItems || []).find((x) => x.itemNo === item.no);
@@ -737,7 +760,7 @@ export function DossierPanel({
     );
   }
   return (
-    <aside className={`term-dossier ${embedded ? "is-embedded" : ""}`} aria-label="Danh sách hồ sơ mua TERM">
+    <aside className={`term-dossier ${embedded ? "is-embedded" : ""}`} aria-label="Danh sách hồ sơ mua kỳ hạn">
       <div className="term-dossier-tabs">
         <button type="button" aria-pressed={view === "docs"} onClick={() => setView("docs")}>
           Danh sách hồ sơ

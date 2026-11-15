@@ -25,7 +25,7 @@ export function canAccessWorkspace(key: string, permissions: ReadonlySet<string>
 
 export function getWorkspaceHome(key: string, permissions?: ReadonlySet<string>) {
   if (permissions && !permissions.has("system.rbac.admin")) {
-    if (key === "banking" && !permissions.has("banking.view")) return "/banking/payment-approvals";
+    if (key === "banking" && !permissions.has("banking.view")) return "/banking/approvals";
     if (key === "operations" && !permissions.has("operations.view")) return "/operations/vehicle-dispatches";
     if (key === "warehouse" && !permissions.has("operations.view")) return permissions.has("sales.delivery.confirm") ? "/sales/deliveries" : "/operations/daily-stock-reconciliation";
     if (key === "sales" && !permissions.has("sales.view")) {

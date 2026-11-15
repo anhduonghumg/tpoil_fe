@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Empty, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Drawer, Dropdown, Empty, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -19,7 +19,7 @@ import { formatMoney } from "../ui/labels";
 import { PageHeader } from "../../../shared/ui/PageHeader";
 import { RefreshButton } from "../../../shared/ui/TableFilter";
 import "../../../shared/ui/data-grid.css";
-import { BankingKpis } from "../../banking/ui/BankingKpis";
+import "../../banking/banking.css";
 import { RecognitionTag } from "../../banking/ui/RecognitionTag";
 
 const receiptStatusLabel: Record<string, { label: string; color: string }> = {
@@ -513,7 +513,8 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
 
   return (
     <div className="page-shell" style={{ padding: embedded ? 0 : 16 }}>
-      <PageHeader
+      {/* Nhúng trong Đối soát sao kê của ngân hàng: màn cha đã có tiêu đề và nút import. */}
+      {!embedded && <PageHeader
         title="Thu tiền & đối soát"
         subtitle="Hệ thống nhận ra khách từ sao kê; kế toán xác nhận rồi ghi nhận — công nợ trừ theo lũy kế, khoản đến hạn sớm nhất trước."
         actions={!mobile ?
@@ -522,26 +523,43 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
             <Button size="small" type="primary" icon={<DownloadOutlined />} onClick={() => setImportOpen(true)}>Import sao kê</Button>
           </> : undefined
         }
-      />
-      <BankingKpis
-        activeKey={tab}
-        items={[
-          { key: "ready", label: "Sẵn sàng ghi nhận", value: groups.ready.length, hint: `${formatMoney(sum(groups.ready))} đ · đã rõ khách`, color: "#1d7a3a", onClick: () => switchTab("ready") },
-          { key: "review", label: "Cần xác định khách", value: groups.review.length, hint: `${formatMoney(sum(groups.review))} đ`, warning: groups.review.length > 0, onClick: () => switchTab("review") },
-          { key: "internal", label: "Nội bộ / phí NH", value: groups.internal.length, hint: "Không tính vào công nợ", onClick: () => switchTab("internal") },
-          { key: "done", label: "Đã xử lý", value: groups.done.length, hint: "Trong danh sách đang tải", onClick: () => switchTab("done") },
-        ]}
-      />
-      {!mobile && <div className="table-filter-toolbar" style={{ marginBottom: 0 }}>
-        <div className="table-filter-toolbar-left">
-          <Input.Search size="small" allowClear placeholder="Nội dung, người chuyển, mã giao dịch" onSearch={setKeyword} onChange={(event) => { if (!event.target.value) setKeyword(""); }} className="page-shell-search" />
-          <Select size="small" allowClear placeholder="Tất cả tài khoản nhận" value={bankAccountId} onChange={setBankAccountId} style={{ width: 230 }} options={(accountsQuery.data || []).map((item: any) => ({ value: item.id, label: `${item.bankCode} · ${item.accountNo} ${item.accountName ? `— ${item.accountName}` : ""}` }))} />
+      />}
+      {/* Nhóm việc là tab có số đếm (cùng kiểu Đối soát sao kê tiền ra); ô tìm và tài khoản nằm trên hàng tab. */}
+      {!mobile ? (
+        <div className="bank-tabs">
+          <Tabs
+            activeKey={tab}
+            onChange={(key) => switchTab(key as QueueTab)}
+            items={([
+              ["ready", "Sẵn sàng ghi nhận", groups.ready.length, false],
+              ["review", "Cần xác định khách", groups.review.length, true],
+              ["internal", "Nội bộ / phí NH", groups.internal.length, false],
+              ["done", "Đã xử lý", groups.done.length, false],
+            ] as [QueueTab, string, number, boolean][]).map(([key, label, count, attention]) => {
+              const text = `${label}${count ? ` (${count})` : ""}`;
+              return { key, label: attention && count ? <span className="bank-tab-attention">{text}</span> : text };
+            })}
+            tabBarExtraContent={{
+              right: (
+                <div className="bank-tabs-extra">
+                  {recognitionQuery.isFetching ? <span className="bank-note">Đang nhận diện…</span> : null}
+                  <Input allowClear size="small" style={{ width: 220 }} prefix={<SearchOutlined />} placeholder="Nội dung, người chuyển, mã GD" value={searchDraft}
+                    onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) setKeyword(""); }} onPressEnter={() => setKeyword(searchDraft.trim())} />
+                  <Select size="small" allowClear placeholder="Mọi tài khoản nhận" value={bankAccountId} onChange={setBankAccountId} style={{ width: 170 }} options={(accountsQuery.data || []).map((item: any) => ({ value: item.id, label: `${item.bankCode} · ${item.accountNo}` }))} />
+                  <RefreshButton loading={txQuery.isFetching} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} />
+                </div>
+              ),
+            }}
+          />
         </div>
-        <div className="table-filter-toolbar-right">
-          {recognitionQuery.isFetching ? <span className="banking-hint">Đang nhận diện…</span> : null}
-          <RefreshButton loading={txQuery.isFetching} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); }} />
-        </div>
-      </div>}
+      ) : (
+        <Select size="small" style={{ width: "100%" }} value={tab} onChange={(key) => switchTab(key)} options={[
+          { value: "ready", label: `Sẵn sàng ghi nhận (${groups.ready.length})` },
+          { value: "review", label: `Cần xác định khách (${groups.review.length})` },
+          { value: "internal", label: `Nội bộ / phí NH (${groups.internal.length})` },
+          { value: "done", label: `Đã xử lý (${groups.done.length})` },
+        ]} />
+      )}
       {mobile && <MobileActiveFilters items={[
         keyword ? { key: "keyword", label: `Tìm: ${keyword}`, onClear: () => { setKeyword(""); setSearchDraft(""); setMobilePage(1); } } : null,
         bankAccountId ? { key: "account", label: `Tài khoản: ${(accountsQuery.data || []).find((item: any) => item.id === bankAccountId)?.accountNo ?? bankAccountId}`, onClear: () => { setBankAccountId(undefined); setMobilePage(1); } } : null,
@@ -549,12 +567,9 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
       {txQuery.isError && <Alert type="error" showIcon message="Không tải được giao dịch thu" />}
 
       {tab === "internal" && undeclared.length ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={`Tài khoản ${undeclared.join(", ")} có vẻ là của công ty nhưng chưa khai báo`}
-          description={<>Khai báo ở <Link to="/bank-accounts">Tài khoản công ty</Link> để lần sau nhận ra chuyển nội bộ ngay theo số tài khoản.</>}
-        />
+        <div className="bank-note">
+          <span className="bank-flag">Chưa khai báo</span> Tài khoản {undeclared.join(", ")} có vẻ của công ty — khai ở <Link to="/bank-accounts">Tài khoản công ty</Link> để nhận ra chuyển nội bộ.
+        </div>
       ) : null}
 
       {selectedRows.length ? (

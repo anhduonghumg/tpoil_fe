@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   Alert,
+  Checkbox,
   Collapse,
   DatePicker,
   Descriptions,
@@ -40,9 +41,16 @@ import {
   PrinterOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { TermOverviewPanel } from "../ui/TermOverviewPanel";
+import { HaiLinhFinalModal } from "../ui/HaiLinhFinalModal";
+import { notifyApiError } from "../../../shared/lib/notification";
+import { HaiLinhApi, useHaiLinhSheet } from "../haiLinh";
+import { printHaiLinhAdjustment, printHaiLinhOfficialSheet } from "../lib/printHaiLinhAdjustment";
+import { useWorkflowCase } from "../../workflow/hooks";
+import { WORKSPACE_DEPARTMENT } from "../../workflow/lib";
+import { useDepartmentWorkspaceContext } from "../../workspaces/context";
 import dayjs from "dayjs";
 import {
-  useApproveTermPurchaseOrder,
   useCompleteTermPurchaseOrder,
   useConfirmTermLogisticsCost,
   useConfirmTermReceipt,
@@ -192,7 +200,6 @@ export default function TermPurchaseOrderDetailPage() {
   const detailQuery = useTermPurchaseOrderDetail(id);
   const data = detailQuery.data;
 
-  const approveMutation = useApproveTermPurchaseOrder();
   const completeMutation = useCompleteTermPurchaseOrder();
   const createReceiptMutation = useCreateTermReceipt(data?.id);
   const updateReceiptMutation = useUpdateTermReceipt(data?.id);
@@ -231,6 +238,11 @@ export default function TermPurchaseOrderDetailPage() {
     setSearchParams({}, { replace: true });
   }, [data, searchParams, setSearchParams]);
 
+  // Hộp việc của hồ sơ (gọi trước mọi return sớm theo quy tắc hook).
+  const workspaceCtx = useDepartmentWorkspaceContext();
+  const myDept = WORKSPACE_DEPARTMENT[workspaceCtx?.currentWorkspace.key ?? ""] ?? "PURCHASE";
+  const wfCase = useWorkflowCase("TERM_PURCHASE", data?.id);
+
   if (detailQuery.isLoading) {
     return (
       <div style={{ padding: 24, textAlign: "center" }}>
@@ -240,7 +252,7 @@ export default function TermPurchaseOrderDetailPage() {
   }
 
   if (!data) {
-    return <Empty description="Không tìm thấy hồ sơ TERM" />;
+    return <Empty description="Không tìm thấy đơn mua kỳ hạn" />;
   }
 
   const workflow = data.workflow;
@@ -266,8 +278,7 @@ export default function TermPurchaseOrderDetailPage() {
   const hasFinal = !!pricing?.final;
 
   const runCurrentAction = () => {
-    if (isAction(currentAction, "APPROVE_ORDER")) approveMutation.mutate(data.id);
-    else if (isAction(currentAction, "CREATE_ORDER_DOCUMENT")) setOrderDocumentOpen(true);
+    if (isAction(currentAction, "CREATE_ORDER_DOCUMENT")) setOrderDocumentOpen(true);
     else if (isAction(currentAction, "CREATE_PAYMENT_REQUEST")) setPaymentRequestOpen(true);
     else if (isAction(currentAction, "CREATE_BANK_INSTRUCTION")) createBankInstructionMutation.mutate();
     else if (isAction(currentAction, "MATCH_BANK_TRANSACTION")) {
@@ -284,10 +295,31 @@ export default function TermPurchaseOrderDetailPage() {
     else if (isAction(currentAction, "COMPLETE_ORDER")) completeMutation.mutate(data.id);
   };
 
+  // Nút chính theo hộp việc: việc đang mở của phòng ứng với khu vực làm việc đang chọn.
+  // Bước nào có sẵn hộp thoại trên màn này thì mở luôn, còn lại chuyển tab / sang màn phụ trách.
+  const myOpenStep = wfCase.data?.tracks.flatMap((t) => t.steps).find((st) => st.state === "OPEN" && st.departmentKey === myDept && st.action);
+  const runWorkflowStep = (stepKey: string, path: string) => {
+    const handlers: Record<string, () => void> = {
+      estimate: () => setPricingKind("ESTIMATE"),
+      orderDoc: () => setOrderDocumentOpen(true),
+      payReq: () => setPaymentRequestOpen(true),
+      billPrice: () => setPricingKind("BILL_NORMALIZE"),
+      finalPrice: () => setPricingKind("FINAL"),
+      boss: () => setPricingKind("BOSS_SHEET"),
+      receipt: () => openReceipt(latestReceipt),
+      complete: () => completeMutation.mutate(data.id),
+    };
+    // Hải Linh không có bảng tạm tính (đặt hàng theo giá bán lẻ − CK): bước này mở đơn đặt hàng.
+    if (data.pricingMethod === "HAI_LINH" && stepKey === "estimate") return setOrderDocumentOpen(true);
+    if (handlers[stepKey]) return handlers[stepKey]();
+    const prefix = `/purchase-terms/${data.id}`;
+    if (path.startsWith(prefix)) goTab((new URLSearchParams(path.split("?")[1] ?? "").get("tab") as TermDetailTab | null) ?? "overview");
+    else navigate(path);
+  };
+
   const currentActionLabel = workflow?.currentActionLabel || "Xem hồ sơ";
   const currentActionDisabled = isAction(currentAction, "VIEW_ONLY") || data.status === "CANCELLED";
   const currentActionLoading =
-    approveMutation.isPending ||
     completeMutation.isPending ||
     generateOrderDocumentMutation.isPending ||
     createPaymentRequestMutation.isPending ||
@@ -399,19 +431,8 @@ export default function TermPurchaseOrderDetailPage() {
   );
   const lossRate = facts.billQty ? (facts.lossQty / facts.billQty) * 100 : 0;
   const tabContent: Record<TermDetailTab, React.ReactNode> = {
-    overview: (
-      <>
-        <Section title="Cần chú ý">
-          <AttentionList items={attention} onGo={goTab} />
-        </Section>
-        <Section title="Bảng giá" sub="Bấm tên bảng để xem chi tiết" extra={<Button size="small" type="link" onClick={() => goTab("pricing")}>Tab bảng giá</Button>}>
-          <PricingCompare facts={facts} onOpen={(kind) => openPricing(kind)} onCreate={(kind) => setPricingKind(kind)} canCreate={canCreatePricing} />
-        </Section>
-        <Section title="Dòng tiền với NCC" extra={<Button size="small" type="link" onClick={() => goTab("payment")}>Tab thanh toán</Button>}>
-          <MoneyFlow data={data} facts={facts} compact />
-        </Section>
-      </>
-    ),
+    // Tổng quan: tiến độ theo hộp việc + con số chốt; bảng chi tiết ở các tab.
+    overview: <TermOverviewPanel data={data} facts={facts} attention={attention} onGoTab={goTab} />,
     contract: (
       <>
         <Section title="Thông tin đơn hàng">
@@ -467,8 +488,15 @@ export default function TermPurchaseOrderDetailPage() {
     ),
     pricing: (
       <>
+        {data.pricingMethod === "HAI_LINH" ? <HaiLinhGroupNotice orderId={data.id} /> : null}
         <Section title="Bảng giá" sub="Bấm tên bảng để xem chi tiết từng dòng">
-          <PricingCompare facts={facts} onOpen={(kind) => openPricing(kind)} onCreate={(kind) => setPricingKind(kind)} canCreate={canCreatePricing} />
+          <PricingCompare
+            facts={facts}
+            onOpen={(kind) => openPricing(kind)}
+            onCreate={(kind) => setPricingKind(kind)}
+            canCreate={canCreatePricing}
+            orderColumn={data.pricingMethod === "HAI_LINH" ? haiLinhOrderColumn(data) : undefined}
+          />
         </Section>
       </>
     ),
@@ -529,9 +557,13 @@ export default function TermPurchaseOrderDetailPage() {
                   goTab("ship");
                 },
               }
-            : isAction(currentAction, "VIEW_ONLY")
-              ? null
-              : { label: currentActionLabel, disabled: currentActionDisabled, loading: currentActionLoading, onClick: runCurrentAction }
+            : wfCase.data
+              ? myOpenStep && data.status !== "CANCELLED"
+                ? { label: myOpenStep.action!.label, disabled: false, loading: currentActionLoading, onClick: () => runWorkflowStep(myOpenStep.stepKey, myOpenStep.action!.path) }
+                : null
+              : isAction(currentAction, "VIEW_ONLY")
+                ? null
+                : { label: currentActionLabel, disabled: currentActionDisabled, loading: currentActionLoading, onClick: runCurrentAction }
         }
         moreItems={moreItems}
         onBack={() => navigate("/purchase-terms")}
@@ -598,11 +630,16 @@ export default function TermPurchaseOrderDetailPage() {
 
       <PricingSheetViewModal
         stage={viewPricingStage}
+        data={data}
         onClose={() => setViewPricingStage(null)}
         onRecalculate={(kind) => recalculatePricing(kind)}
       />
 
-      {pricingKind && pricingKind !== "BOSS_SHEET" ? (
+      {pricingKind === "FINAL" && data.pricingMethod === "HAI_LINH" ? (
+        <HaiLinhFinalModal open data={data} hasSaved={!!pricing?.final} onCancel={() => setPricingKind(null)} />
+      ) : null}
+
+      {pricingKind && pricingKind !== "BOSS_SHEET" && !(pricingKind === "FINAL" && data.pricingMethod === "HAI_LINH") ? (
         <TermPricingSheetModal
           open
           kind={pricingKind}
@@ -787,6 +824,8 @@ function CharterSection({ mobile, charter, onOpen }: { mobile?: boolean; charter
   );
 }
 
+type HaiLinhOrderFields = { retail?: number; discount?: number; appendixNo?: string; priceChoice?: boolean };
+
 function TermOrderDocumentModal({
   open,
   data,
@@ -800,28 +839,60 @@ function TermOrderDocumentModal({
   onCancel: () => void;
   onSubmit: (payload: GenerateTermOrderDocumentPayload) => void;
 }) {
-  const [form] = Form.useForm<GenerateTermOrderDocumentPayload>();
+  const [form] = Form.useForm<GenerateTermOrderDocumentPayload & HaiLinhOrderFields>();
+  // Hải Linh in theo mẫu "Đề nghị mua hàng" riêng, nhận tại kho NCC; đơn giá = giá bán lẻ − chiết khấu tạm tính.
+  const haiLinh = data.pricingMethod === "HAI_LINH";
+  const hlSheet = useHaiLinhSheet(data.id, haiLinh && open).data;
+  const [savingSetup, setSavingSetup] = useState(false);
+  const retail = Form.useWatch("retail", form);
+  const discount = Form.useWatch("discount", form);
 
   useEffect(() => {
     if (!open) return;
     form.setFieldsValue({
       deliveryMode: "WAREHOUSE",
-      originSource: "NGHI_SON",
+      originSource: haiLinh ? "BINH_SON" : "NGHI_SON",
       paymentMethodText: data.paymentNote || "Chuyển khoản",
     });
-  }, [data.paymentNote, form, open]);
+  }, [data.paymentNote, form, open, haiLinh]);
+  useEffect(() => {
+    if (!open || !hlSheet) return;
+    form.setFieldsValue({
+      retail: hlSheet.retailPriceVndPerLiter ?? undefined,
+      discount: hlSheet.provisionalDiscountVndPerLiter ?? undefined,
+      appendixNo: hlSheet.appendixNo ?? undefined,
+      priceChoice: !!hlSheet.params.priceChoice,
+    });
+  }, [open, hlSheet, form]);
 
   return (
     <Modal
       open={open}
-      title="Thông tin đơn đặt hàng"
+      title={haiLinh ? "Thông tin đề nghị mua hàng (mẫu Hải Linh)" : "Thông tin đơn đặt hàng"}
       width={560}
       onCancel={onCancel}
       okText="Sinh & in đơn"
       cancelText="Hủy"
-      confirmLoading={loading}
+      confirmLoading={loading || savingSetup}
       onOk={() => {
-        form.validateFields().then((values) => {
+        form.validateFields().then(async (values) => {
+          if (haiLinh) {
+            // Lưu giá đặt hàng + phụ lục của hồ sơ trước khi lập đơn.
+            setSavingSetup(true);
+            try {
+              await HaiLinhApi.updateSetup(data.id, {
+                retailPriceVndPerLiter: values.retail ?? null,
+                provisionalDiscountVndPerLiter: values.discount ?? 0,
+                appendixNo: values.appendixNo?.trim() || null,
+                params: { priceChoice: !!values.priceChoice },
+              });
+            } catch (error) {
+              notifyApiError(error, "Lưu giá đặt hàng thất bại.");
+              return;
+            } finally {
+              setSavingSetup(false);
+            }
+          }
           onSubmit({
             deliveryMode: values.deliveryMode,
             originSource: values.originSource,
@@ -831,8 +902,8 @@ function TermOrderDocumentModal({
       }}
     >
       <Form layout="vertical" form={form}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Form.Item name="deliveryMode" label="Giao nhận" rules={[{ required: true, message: "Chọn hình thức giao nhận" }]}>
+        <div style={{ display: "grid", gridTemplateColumns: haiLinh ? "1fr" : "1fr 1fr", gap: 10 }}>
+          <Form.Item name="deliveryMode" label="Giao nhận" hidden={haiLinh} rules={[{ required: true, message: "Chọn hình thức giao nhận" }]}>
             <Select
               options={[
                 { value: "FACTORY", label: "Nhà máy" },
@@ -850,6 +921,29 @@ function TermOrderDocumentModal({
             />
           </Form.Item>
         </div>
+        {haiLinh ? (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+              <Form.Item name="retail" label="Giá bán lẻ (đ/lít)" rules={[{ required: true, message: "Nhập giá bán lẻ" }]}>
+                <InputNumber style={{ width: "100%" }} min={0} />
+              </Form.Item>
+              <Form.Item name="discount" label="Chiết khấu tạm tính">
+                <InputNumber style={{ width: "100%" }} min={0} />
+              </Form.Item>
+              <Form.Item label="Giá đặt hàng">
+                <div style={{ fontWeight: 700, paddingTop: 4 }}>{retail ? `${fmt(Number(retail) - Number(discount || 0))} đ/lít` : "—"}</div>
+              </Form.Item>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+              <Form.Item name="appendixNo" label="Số phụ lục hợp đồng">
+                <Input placeholder="VD 87.2025" />
+              </Form.Item>
+              <Form.Item name="priceChoice" valuePropName="checked">
+                <Checkbox>Cho chọn 2 phương án giá (in mục 6)</Checkbox>
+              </Form.Item>
+            </div>
+          </>
+        ) : null}
         <Form.Item name="paymentMethodText" label="Thanh toán" rules={[{ required: true, message: "Nhập thông tin thanh toán" }]}>
           <Input.TextArea rows={3} placeholder="Ví dụ: Chuyển khoản" />
         </Form.Item>
@@ -1426,16 +1520,20 @@ function PricingSection({ mobile, estimate, bill, final, boss, latest, hasConfir
 
 function PricingSheetViewModal({
   stage,
+  data,
   onClose,
   onRecalculate,
 }: {
   stage: TermPricingStage | null;
+  data: TermPurchaseOrderDetail;
   onClose: () => void;
   onRecalculate: (kind: PricingKind) => void;
 }) {
   if (!stage) return null;
 
   const kind = stage.stageType as PricingKind;
+  // Bảng chính thức Hải Linh: in theo mẫu NCC (bảng tính giá chính thức lô hàng, biên bản điều chỉnh hóa đơn).
+  const hl = haiLinhPrintable(data, stage);
 
   return (
     <Modal
@@ -1444,6 +1542,21 @@ function PricingSheetViewModal({
       title={stageTitle(kind)}
       onCancel={onClose}
       footer={[
+        ...(hl
+          ? [
+              <Button key="hl-print" icon={<PrinterOutlined />} onClick={() => printHaiLinhOfficialSheet(data, hl.sheet, [hl.invoice])}>
+                In theo mẫu NCC
+              </Button>,
+              <Button
+                key="hl-adj"
+                icon={<PrinterOutlined />}
+                disabled={!hl.invoice.result?.diffBeforeVat}
+                onClick={() => printHaiLinhAdjustment(data, hl.sheet, hl.invoice)}
+              >
+                In BB điều chỉnh HĐ
+              </Button>,
+            ]
+          : []),
         <Button key="close" onClick={onClose}>
           Đóng
         </Button>,
@@ -1635,5 +1748,72 @@ function fallbackDocuments(data: TermPurchaseOrderDetail): TermPrintDocument[] {
   ];
 }
 
+/** Cột "Đơn đặt hàng" của khung Bảng giá (Hải Linh không có tạm tính lần 1/2). */
+function haiLinhOrderColumn(data: TermPurchaseOrderDetail): TermPricingStage | null {
+  const doc = (data.termOrderDocuments || []).find((d) => d.status === "ACTIVE");
+  if (!doc) return null;
+  const qty = Number(doc.totalQtyLiter) || 0;
+  const total = Number(doc.totalAmountVnd) || 0;
+  const vat = Number(doc.vatRate) || 0;
+  return {
+    stageType: "ESTIMATE",
+    tankQtyLiter: qty,
+    unitVndPerLiter: qty ? total / (1 + vat / 100) / qty : null,
+    totalAmountVnd: total,
+    contractPaymentAmountVnd: total,
+  } as unknown as TermPricingStage;
+}
 
+/** Dữ liệu in theo mẫu Hải Linh từ bảng chính thức đã lưu (các dòng bảng + số tạm tính lúc lưu). */
+function haiLinhPrintable(data: TermPurchaseOrderDetail, stage: TermPricingStage) {
+  const snap = (stage.inputSnapshot ?? {}) as Record<string, any>;
+  if (stage.stageType !== "FINAL" || snap.source !== "HAI_LINH" || !stage.sheetRows?.length) return null;
+  const rows = stage.sheetRows.map((r) => ({ code: r.code ?? "", label: r.label, unit: r.unit ?? "", value: r.calculatedValue == null ? 0 : Number(r.calculatedValue) }));
+  const val = (code: string) => rows.find((r) => r.code === code)?.value ?? 0;
+  const lot = snap.lot ?? {};
+  const provisional = snap.provisionalBeforeVat ?? null;
+  const amount = val("amount");
+  const sheet = { params: { vatRate: Number(snap.vatRate ?? 0) }, cargo: { vesselName: snap.vesselName ?? null, billDate: snap.billDate ?? null } } as any;
+  const invoice = {
+    id: stage.id,
+    invoiceNo: null,
+    invoiceSymbol: null,
+    invoiceDate: null,
+    qtyActual: Number(lot.qtyActual ?? stage.tankQtyLiter ?? 0),
+    provisionalAmountBeforeVat: provisional,
+    provisionalVatAmount: snap.provisionalVat ?? null,
+    result: {
+      rows,
+      amountBeforeVat: amount,
+      vatAmount: val("vat"),
+      totalAmount: val("total"),
+      unitVndPerLiter: val("unitPerLiter"),
+      diffBeforeVat: provisional == null || snap.keepDiscount ? null : amount - provisional,
+    },
+  } as any;
+  return { sheet, invoice };
+}
 
+/** Hải Linh: các hồ sơ khác cùng một đề nghị mua hàng (mỗi sản phẩm một hồ sơ). */
+function HaiLinhGroupNotice({ orderId }: { orderId: string }) {
+  const sheet = useHaiLinhSheet(orderId).data;
+  if (!sheet?.groupOrders?.length) return null;
+  return (
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 8 }}
+      message={
+        <span>
+          Cùng đề nghị mua hàng với:{" "}
+          {sheet.groupOrders.map((o, i) => (
+            <span key={o.id}>
+              {i ? ", " : ""}
+              <a href={`/purchase-terms/${o.id}`}>{o.orderNo}</a> ({o.productName} · {fmt(o.qty)} L)
+            </span>
+          ))}
+        </span>
+      }
+    />
+  );
+}

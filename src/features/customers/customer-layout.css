@@ -1,0 +1,71 @@
+.customer-page { display: flex; align-items: flex-start; gap: 12px; min-height: 100%; padding: 12px; background: #f5f7f9; box-sizing: border-box; }
+.customer-page-main { flex: 1; min-width: 0; background: #fff; border: 1px solid #e6ebef; border-radius: 10px; }
+.customer-page-table { padding: 0 10px 10px; }
+.customer-page-alert { margin: 0 10px 10px; }
+.customer-sidebar { position: relative; flex: 0 0 clamp(280px, 28vw, 350px); width: clamp(280px, 28vw, 350px); min-width: 0; border: 1px solid #e6ebef; border-radius: 10px; background: #fff; overflow: hidden; }
+.customer-sidebar-header { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.customer-sidebar-content { padding: 10px 12px; }
+.customer-sidebar-content > .ant-alert { margin-bottom: 12px; }
+.customer-sidebar-state { padding: 24px 16px; }
+.customer-sidebar-rail { flex: 0 0 38px; width: 38px; border: 1px solid #e2e9ed; border-radius: 9px; background: #fff; }
+.customer-sidebar-rail button { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; padding: 12px 6px; border: 0; background: transparent; color: #526572; border-radius: inherit; cursor: pointer; }
+.customer-sidebar-rail button:hover { background: #edf8f5; color: #0f766e; }
+.customer-sidebar-rail button:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.customer-sidebar-rail span:last-child { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: .4px; }
+.customer-profile { min-width: 0; padding: 0 24px 8px 0; }
+.customer-profile-identity { flex: 1; min-width: 0; }
+.customer-profile-code.ant-typography { color: #527168; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.customer-profile-name { font-size: 13px; font-weight: 600; line-height: 20px; color: #203444; margin: 0 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.customer-profile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.customer-profile .ant-tag { margin: 0; font-size: 11px; }
+.customer-sidebar-section { padding: 14px 0; border-top: 1px solid #edf0f2; }
+.customer-sidebar-section:last-child { padding-bottom: 0; }
+.customer-sidebar-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; min-height: 24px; }
+.customer-sidebar-section-heading h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 600; color: #314554; }
+.customer-sidebar-section-heading h3 .anticon { color: #7d919b; font-size: 14px; }
+.customer-sidebar-section-heading .ant-btn { color: #0f766e; }
+.customer-sidebar-section-body { display: flex; flex-direction: column; gap: 10px; }
+.customer-info-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 6px; font-size: 12px; line-height: 1.65; }
+.customer-info-label { color: #7a8894; }
+.customer-info-value { min-width: 0; color: #344855; overflow-wrap: anywhere; }
+.customer-info-value a { color: #0f766e; }
+.customer-info-value .ant-typography { font-size: inherit; color: inherit; }
+.customer-info-row-stacked { display: flex; flex-direction: column; gap: 3px; }
+.customer-merchant-label { font-size: 12px; color: #536977; }
+.customer-credit-summary { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; border-radius: 7px; background: #f2f8f6; }
+.customer-credit-summary > span { font-size: 11px; color: #6d8279; }
+.customer-credit-summary > strong { font-size: 17px; line-height: 1.4; color: #17664e; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.customer-sidebar-summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.customer-sidebar-summary > div { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.customer-sidebar-summary strong { font-size: 20px; color: #294454; font-variant-numeric: tabular-nums; }
+.customer-sidebar-summary span { color: #778793; }
+.customer-sidebar-summary .ant-tag { margin: 0; font-size: 10px; }
+.customer-sidebar-summary .ant-btn, .customer-bank-summary .ant-btn { padding-inline: 0; font-size: 12px; color: #0f766e; }
+.customer-bank-summary { padding: 10px 12px; border: 1px solid #e9eef1; border-radius: 7px; background: #fbfcfd; }
+.customer-bank-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #455b69; overflow-wrap: anywhere; }
+.customer-bank-heading .ant-tag { margin: 0; font-size: 10px; }
+.customer-bank-number.ant-typography { display: block; font-size: 16px; font-weight: 600; color: #263f4c; margin: 8px 0 3px; letter-spacing: .4px; overflow-wrap: anywhere; }
+.customer-bank-owner { font-size: 11px; color: #7b8994; line-height: 1.7; overflow-wrap: anywhere; }
+.customer-sidebar-note { font-size: 12px; line-height: 1.7; color: #5b6e7b; white-space: pre-wrap; overflow-wrap: anywhere; }
+.customer-row-actions { display: inline-flex; }
+.customer-table-secondary { color: #72818d; font-size: 12px; line-height: 1.7; }
+.customer-mobile-name.ant-btn { display: inline; padding: 0; height: auto; white-space: normal; text-align: left; font-weight: 600; color: #244e40; line-height: 1.55; overflow-wrap: anywhere; }
+.customer-filter-search { width: 270px; max-width: 100%; }
+.customer-filter-panel { width: min(280px, calc(100vw - 64px)); max-height: min(580px, 65dvh); overflow-y: auto; padding-right: 4px; }
+.customer-filter-panel .ant-form-item { margin-bottom: 10px; }
+.customer-filter-panel .ant-select { width: 100%; }
+.customer-mobile-footer-pagination { display: flex; justify-content: center; padding-top: 4px; }
+.customer-detail-drawer .ant-drawer-body { padding: 0; }
+@media (max-width: 767px) {
+  .customer-page { display: block; padding: 0; background: #fff; }
+  .customer-page-main { border: 0; border-radius: 0; }
+  .customer-page-table { padding: 4px 12px 12px; }
+  .customer-page-main .mobile-list-active-filters { padding: 6px 12px; }
+  .customer-page-alert { margin-top: 8px; }
+  .customer-sidebar-content { padding: 10px 12px; }
+  .customer-profile { padding-right: 0; }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .customer-page-main .table-filter-toolbar { flex-wrap: wrap; }
+  .customer-page-main .table-filter-toolbar-right { flex-wrap: wrap; }
+}

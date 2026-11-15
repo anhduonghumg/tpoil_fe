@@ -17,6 +17,7 @@ import type { TermPricingStage, TermPurchaseOrderDetail } from "../types";
 import type { TermFacts } from "./TermDetailLayout";
 import { autoInspectionInsurance, receiptBillDateOf } from "./TermBossSheetModal";
 import { TermPurchaseOrdersApi } from "../api";
+import { useHaiLinhSheet } from "../haiLinh";
 import { REQUEST_STATUS, SettlementPanel } from "./TermSettlementPanel";
 
 const fmt = (v?: number | null, digits = 0) =>
@@ -353,6 +354,9 @@ export function BossTab({
   const saved = facts.boss;
   const [showPlatts, setShowPlatts] = useState(false);
   const reference = facts.final ?? facts.bill ?? facts.estimate;
+  // Hải Linh không có bảng tạm tính: xem trước bảng sếp theo thông số phụ lục Hải Linh.
+  const haiLinh = data.pricingMethod === "HAI_LINH";
+  const hlSheet = useHaiLinhSheet(data.id, haiLinh && !saved && !reference).data;
   const productId = data.lines?.[0]?.productId;
   const billDate = facts.confirmed.find((r) => r.billDate)?.billDate ?? data.orderDate;
   const lossRates = useWarehouseLossRates(!saved);
@@ -371,8 +375,17 @@ export function BossTab({
     staleTime: 5 * 60_000,
   });
 
+  // Hải Linh chưa có tỷ giá chuyến tàu: lấy tạm tỷ giá VCB bán ra ngày bill.
+  const hlFxDate = hlSheet?.cargo.fxDate ?? receiptBill ?? billDate;
+  const hlFx = useQuery({
+    queryKey: ["termBossVcb", hlFxDate],
+    queryFn: () => TermPurchaseOrdersApi.getVcbFxRate({ date: dayjs(hlFxDate).format("YYYY-MM-DD"), currencyCode: "USD" }),
+    enabled: haiLinh && !saved && !reference && !!hlSheet && !hlSheet.cargo.fxRate && !!hlFxDate,
+    staleTime: 30 * 60_000,
+  });
+
   // Số lượng: theo bill khi đã giao nhận, chưa có thì theo số đặt (tạm).
-  const receiptQty = useMemo(() => bossSheetQuantitiesFromReceipts(data.receipts), [data.receipts]);
+  const receiptQty = useMemo(() => bossSheetQuantitiesFromReceipts(data.receipts, data.pricingMethod === "HAI_LINH"), [data.receipts, data.pricingMethod]);
   const byOrder = receiptQty.barrels <= 0 || receiptQty.billQty <= 0;
   const qty: BossSheetQuantities = byOrder
     ? { barrels: facts.orderedQty / LITERS_PER_BARREL, billQty: facts.orderedQty, billQtyV15: null, tankQty: facts.orderedQty, tankQtyV15: null }
@@ -380,7 +393,36 @@ export function BossTab({
 
   // Chưa lưu bảng sếp: xem trước tự động từ bảng giá mới nhất, phí BVMT, chi phí tàu, giá bán lẻ, hao hụt kho.
   const preview = useMemo<BossSheetInputs | null>(() => {
-    if (saved || !reference) return null;
+    if (saved) return null;
+    if (!reference && haiLinh && hlSheet) {
+      const p = hlSheet.params;
+      const around = ((plattsAround.data as { items?: Array<{ quoteDate: string; priceUsdPerBbl: number }> } | undefined)?.items ?? []);
+      const days = around.map((d) => ({ quoteDate: String(d.quoteDate).slice(0, 10), priceUsdPerBbl: Number(d.priceUsdPerBbl) }));
+      const mops = days.length ? days.reduce((t, d) => t + d.priceUsdPerBbl, 0) / days.length : Number(hlSheet.cargo.mopsUsdPerBbl ?? 0);
+      const premium = Number(p.premiumUsdPerBbl ?? 0);
+      const raw = hlFx.data as any;
+      const vcb = Number(raw?.sellRate ?? raw?.sell ?? raw?.rate ?? raw?.data?.sellRate ?? raw?.data?.sell ?? raw?.data?.rate ?? 0) || 0;
+      const retailPrice = (retail.data as { price?: number | null } | undefined)?.price ?? hlSheet.retailPriceVndPerLiter;
+      return {
+        priceDays: days,
+        premiumUsdPerBbl: premium,
+        // TTĐB của xăng E10 tính theo % trên (MOPS + premium).
+        specialConsumptionTaxUsdPerBbl: Number(p.specialTaxRate ?? 0) * (mops + premium),
+        fxRate: Number(hlSheet.cargo.fxRate ?? 0) || vcb,
+        envFeeVnd: Number(p.envTaxVndPerLiter ?? 0) * qty.billQty,
+        inspectionInsuranceVnd: autoInspectionInsurance(data),
+        fundVndPerLiter: 0,
+        marginFeeVndPerLiter: Number(p.marginVndPerLiter ?? 0),
+        vatRate: Number(p.vatRate ?? 0) * 100,
+        transportFeeVndPerLiter: Number(p.freightVndPerV15 ?? 0),
+        storageFeeVndPerLiter: Number(p.storageFeeVndPerLiter ?? 0),
+        withdrawLossRatePercent: Number(p.lossRate ?? 0) * 100,
+        retailPriceVndPerLiter: retailPrice == null ? null : Number(retailPrice),
+        retailPrice2VndPerLiter: null,
+        retailPriceV15VndPerLiter: null,
+      };
+    }
+    if (!reference) return null;
     const group = fuelProductGroup(data.lines?.[0]?.productName);
     const warehouseId = facts.confirmed[0]?.supplierLocationId ?? data.lines?.[0]?.supplierLocationId;
     const rate = lossRates.data?.find((row) => row.warehouseId === warehouseId);
@@ -405,13 +447,16 @@ export function BossTab({
       retailPrice2VndPerLiter: null,
       retailPriceV15VndPerLiter: null,
     };
-  }, [saved, reference, data, facts.confirmed, qty.billQty, lossRates.data, retail.data, plattsAround.data, receiptBill]);
+  }, [saved, reference, data, facts.confirmed, qty.billQty, lossRates.data, retail.data, plattsAround.data, receiptBill, haiLinh, hlSheet, hlFx.data]);
 
   const inputs = saved ? savedInputs(saved, data) : preview;
   if (!inputs) {
     return (
       <div className="term-section">
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có bảng giá nào để ước tính. Lập tạm tính lần 1 trước." />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={haiLinh ? "Đang tải thông số phụ lục Hải Linh…" : "Chưa có bảng giá nào để ước tính. Lập tạm tính lần 1 trước."}
+        />
       </div>
     );
   }
@@ -423,7 +468,9 @@ export function BossTab({
   const source = [
     saved
       ? `Đã lưu${saved.updatedAt ? ` · ${dayjs(saved.updatedAt).format("DD/MM/YYYY HH:mm")}` : ""}`
-      : `Xem trước tự động theo ${reference === facts.final ? "bảng chính thức" : reference === facts.bill ? "tạm tính lần 2" : "tạm tính lần 1"} — chưa lưu`,
+      : !reference && haiLinh
+        ? `Xem trước theo thông số phụ lục Hải Linh${hlSheet?.cargo.fxRate ? "" : " · tỷ giá VCB ngày bill"} — chưa lưu`
+        : `Xem trước tự động theo ${reference === facts.final ? "bảng chính thức" : reference === facts.bill ? "tạm tính lần 2" : "tạm tính lần 1"} — chưa lưu`,
     anchor ? `Mốc Platts ${dayjs(anchor).format("DD/MM/YYYY")} (ngày bill) · T±5` : "Chưa có ngày bill: Platts tạm theo bảng giá",
   ].join(" · ");
   const title = `Bảng sếp ${data.orderNo}`;

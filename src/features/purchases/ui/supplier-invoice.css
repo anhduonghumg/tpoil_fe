@@ -1,0 +1,21 @@
+/* Hộp nhập / sửa hóa đơn NCC và màn chi tiết hóa đơn: gọn như màn đơn lô. */
+.invoice-editor { display: flex; flex-direction: column; gap: 8px; }
+.invoice-editor-head { display: grid; grid-template-columns: 160px 140px 140px minmax(0, 1fr); gap: 0 10px; }
+.invoice-editor-head .ant-form-item { margin-bottom: 0; }
+.invoice-editor-file { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12px; }
+.invoice-editor-label { color: #667085; }
+.invoice-editor-filename { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invoice-editor-row-off td { color: #98a2b3; }
+.invoice-editor-totals { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; font-size: 12px; color: #475467; }
+.invoice-editor-totals strong { color: #101828; font-variant-numeric: tabular-nums; }
+.invoice-editor-grand strong { color: #1d4ed8; font-size: 14px; }
+
+.invoice-detail-block-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.invoice-detail-note { font-size: 12px; color: #475467; }
+.invoice-detail-links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .invoice-editor-head { grid-template-columns: 1fr 1fr; gap: 0 8px; }
+  .invoice-detail-block-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.invoice-editor-sync { margin-right: auto; color: #b54708; }

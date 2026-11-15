@@ -97,6 +97,22 @@
   font-weight: 600;
 }
 
+/* Tab Thanh toán: một dòng tóm tắt tiền của đơn. */
+.commercial-lot-payment-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  padding: 2px 0 8px;
+  color: #475467;
+  font-size: 12px;
+}
+
+.commercial-lot-payment-summary strong {
+  color: #101828;
+  font-weight: 600;
+}
+
 .commercial-lot-order-link {
   padding: 0;
   font-weight: 600;
@@ -436,3 +452,100 @@
     border-bottom: 0;
   }
 }
+
+/* ===== Danh sách đơn lô (bản gọn, theo khung page-shell + CommonTable) ===== */
+.lot-tabs .ant-tabs-nav-wrap { flex: 1 1 auto; }
+.lot-tabs .ant-tabs-extra-content { display: flex; align-items: center; }
+.lot-tabs-extra { display: flex; align-items: center; gap: 6px; padding-inline-start: 12px; }
+.lot-tab-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.ant-tabs-tab-active .lot-tab-count { background: #e6f4ff; color: #1677ff; }
+.lot-tab-attention { color: #cf1322; font-weight: 600; }
+.lot-tab-attention .lot-tab-count { background: #fff1f0; color: #cf1322; }
+
+.lot-qty-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lot-qty-cell-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.lot-qty-bar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #e4e7ec;
+}
+.lot-qty-bar > span { display: block; height: 100%; }
+.lot-qty-bar-withdrawn { background: #52c41a; }
+.lot-qty-bar-invoiced { background: #4096ff; }
+.lot-qty-legend { display: inline-flex; align-items: center; gap: 4px; color: #667085; font-size: 11px; }
+.lot-qty-legend i { display: inline-block; width: 10px; height: 6px; margin-left: 6px; border-radius: 2px; }
+.lot-qty-legend i.lot-qty-legend-empty { background: #e4e7ec; }
+
+.lot-money-due { color: #cf1322 !important; }
+.lot-money-paid { color: #389e0d !important; }
+.lot-next-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lot-next-more {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 11px;
+  line-height: 15px;
+  cursor: default;
+}
+.data-grid .ant-table-tbody > tr.lot-row-late > td:first-child { box-shadow: inset 3px 0 0 #f5222d; }
+/* 8 tab + ô tìm phải nằm gọn một hàng ở màn 15". */
+.lot-tabs .ant-tabs-tab { padding: 8px 0; font-size: 13px; }
+.lot-tabs .ant-tabs-tab + .ant-tabs-tab { margin-left: 16px; }
+.lot-tabs .page-shell-search { width: 210px; }
+
+/* ===== Chi tiết đơn lô (bản gọn) ===== */
+.lot-detail { gap: 8px; }
+.lot-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.lot-detail-identity { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.lot-detail-identity .ant-tag { margin: 0; }
+.lot-detail-title.ant-typography { margin: 0 !important; font-size: 17px; white-space: nowrap; color: #16305f; }
+.lot-detail-meta { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; color: #475467; font-size: 12px; white-space: nowrap; }
+.lot-detail-meta > * + *::before { content: "·"; margin-right: 10px; color: #98a2b3; }
+.lot-detail-steps { padding: 4px 4px 0; }
+.lot-detail-steps .ant-steps-item-description { font-size: 11px !important; color: #667085 !important; max-width: 180px !important; }
+.lot-detail-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: #344054; }
+.lot-detail-waiting-item strong { font-weight: 600; }
+.lot-detail-blocks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.lot-detail-block { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid #e4e7ec; border-radius: 6px; background: #fff; min-width: 0; }
+.lot-detail-block > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #16305f; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.lot-detail-block > header .lot-qty-legend, .lot-detail-block > header .data-grid-sub { text-transform: none; font-weight: 400; }
+.lot-detail-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lot-figure { display: flex; flex-direction: column; min-width: 0; }
+.lot-figure-label { color: #667085; font-size: 11px; }
+.lot-figure-value { color: #101828; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lot-figure-strong { color: #1d4ed8; }
+.lot-figure-sub { color: #667085; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lot-detail-tabs .ant-tabs-nav { margin-bottom: 6px; }
+.lot-history { display: flex; flex-direction: column; }
+.lot-history-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #f2f4f7; font-size: 12px; }
+.lot-history-row .ant-tag { margin: 0; }
+.lot-history-time { width: 112px; flex: 0 0 auto; color: #667085; font-variant-numeric: tabular-nums; }
+.lot-history-title { color: #101828; }
+.lot-modal-form .ant-form-item-label > label { color: #667085; font-size: 12px; }
+@media (max-width: 900px) {
+  .lot-detail-blocks { grid-template-columns: minmax(0, 1fr); }
+  .lot-detail-header { flex-wrap: wrap; }
+  .lot-detail-meta { display: none; }
+}
+/* Phần chính bên trái cột hồ sơ: giữ khoảng cách gọn như các khối khác. */
+.lot-detail-main { gap: 8px !important; }
+/* Phần chính phải co theo cột (bảng rộng thì cuộn trong bảng, không tràn sang cột hồ sơ). */
+.lot-detail-main { grid-template-columns: minmax(0, 1fr); }
+/* Cột hồ sơ mở: 2 khối Hàng / Tiền xếp chồng; thu gọn thì nằm cạnh nhau. */
+.lot-detail-blocks { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+/* Màn đơn lô không có dải đầu cao như TERM: cột hồ sơ dính sát mép trên vùng cuộn. */
+.lot-detail .term-dossier { top: 8px; max-height: calc(100vh - 90px); }

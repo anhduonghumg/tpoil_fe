@@ -1,5 +1,5 @@
 const LS_KEY = "erp:last-route";
-const FALLBACK = "/dashboard";
+const FALLBACK = "/my-tasks";
 
 /**
  * Màn hình cuối cùng người dùng đứng khi còn phiên. Dùng để khi họ gõ thẳng /login

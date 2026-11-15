@@ -2,8 +2,13 @@ import type { CommonNotification } from "./types";
 
 export function notificationPath(item: CommonNotification) {
   const salesOrderId = typeof item.metadata?.salesOrderId === "string" ? item.metadata.salesOrderId : null;
-  if (item.action === "REVIEW_PURCHASE_PAYMENT") return "/banking/payment-approvals";
-  if (item.action === "PROCESS_PURCHASE_PAYMENT" || item.action === "PLAN_PURCHASE_PAYMENT") return "/banking/payments?source=commercial";
+  if (item.action === "REVIEW_PURCHASE_PAYMENT") return "/banking/approvals";
+  if (item.action === "PLAN_PURCHASE_PAYMENT") return "/banking/payments?stage=PLAN";
+  if (item.action === "PROCESS_PURCHASE_PAYMENT") return "/banking/payments?stage=PAY";
+  // Phiếu rút lô chờ kho xác nhận: hàng đợi phiếu rút ở Tổng quan kho.
+  if (item.action === "CONFIRM_LOT_WITHDRAWAL") return "/operations/warehouse-dashboard";
+  // NCC hoàn tiền theo quyết toán TERM: ghi nhận ở tab thanh toán của hồ sơ.
+  if (item.action === "RECORD_SUPPLIER_REFUND" && item.entityId) return `/purchase-terms/${item.entityId}?tab=payment`;
   // Đơn bán đối ứng cần đi mua: mở thẳng màn tạo đơn mua lẻ gắn với đơn bán đó.
   if (item.action === "CREATE_PURCHASE_FOR_SALES_ORDER" && item.entityId) return `/commercial-purchases/retail/create?salesOrderId=${item.entityId}`;
   if (item.entityType === "COMMERCIAL_PURCHASE" && item.entityId) return `/commercial-purchases/lots/${item.entityId}`;

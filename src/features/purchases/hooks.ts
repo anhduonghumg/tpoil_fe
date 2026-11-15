@@ -47,6 +47,9 @@ export const useRetailPurchaseDetail = (id?: string) =>
     queryKey: ["purchaseOrders", "retail-detail", id],
     queryFn: () => PurchasesApi.retailDetail(id!),
     enabled: !!id,
+    // Màn chi tiết tự xử lý lỗi: id có thể là đơn TERM / đơn lô (link cũ) và sẽ được chuyển màn.
+    retry: (count, error: any) => error?.response?.status !== 404 && count < 3,
+    meta: { silentError: true },
   });
 
 export const useUpdatePurchaseOrder = (id?: string) => {
@@ -81,6 +84,10 @@ export const useApprovePurchaseOrder = () => {
       notify.success("Đã duyệt đơn");
       qc.invalidateQueries({ queryKey: ["purchaseOrders", "detail", id] });
       qc.invalidateQueries({ queryKey: ["purchaseOrders", "list"] });
+      // Màn mua lẻ đọc trạng thái + việc tiếp theo; hộp việc tính lại sau thao tác vài trăm ms nên tải lại thêm lần nữa.
+      qc.invalidateQueries({ queryKey: ["purchaseOrders", "retail-list"] });
+      qc.invalidateQueries({ queryKey: ["purchaseOrders", "retail-detail", id] });
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["purchaseOrders"] }), 1500);
     },
   });
 };
@@ -200,6 +207,49 @@ export function useSupplierInvoiceDetail(id?: string) {
     queryKey: supplierInvoiceKeys.detail(id),
     queryFn: () => PurchasesApi.getSupplierInvoiceDetail(id!),
     enabled: !!id,
+  });
+}
+
+/**
+ * Sau khi đổi hóa đơn: làm mới chi tiết hóa đơn, đơn mua (lô / lẻ / chung) và hộp việc,
+ * để hồ sơ đơn, số lượng có hóa đơn và công nợ cập nhật cùng lúc.
+ */
+export function useInvalidateSupplierInvoice() {
+  const qc = useQueryClient();
+  return () => {
+    // Hộp việc tính lại sau thao tác vài trăm ms: tải lại lần nữa để "việc tiếp theo" kịp đổi.
+    setTimeout(() => qc.invalidateQueries({ queryKey: ["workflow"] }), 1500);
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: supplierInvoiceKeys.all }),
+      qc.invalidateQueries({ queryKey: ["commercial-lots"] }),
+      qc.invalidateQueries({ queryKey: ["purchaseOrders"] }),
+      qc.invalidateQueries({ queryKey: ["workflow"] }),
+    ]);
+  };
+}
+
+export function useUpdateSupplierInvoice() {
+  const refresh = useInvalidateSupplierInvoice();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof PurchasesApi.updateSupplierInvoice>[1] }) =>
+      PurchasesApi.updateSupplierInvoice(id, payload),
+    onSuccess: () => refresh(),
+  });
+}
+
+export function useDeleteSupplierInvoice() {
+  const refresh = useInvalidateSupplierInvoice();
+  return useMutation({
+    mutationFn: (id: string) => PurchasesApi.deleteSupplierInvoice(id),
+    onSuccess: () => refresh(),
+  });
+}
+
+export function useUnpostSupplierInvoice() {
+  const refresh = useInvalidateSupplierInvoice();
+  return useMutation({
+    mutationFn: (id: string) => PurchasesApi.unpostSupplierInvoice(id),
+    onSuccess: () => refresh(),
   });
 }
 

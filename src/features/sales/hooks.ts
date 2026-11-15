@@ -1665,7 +1665,11 @@ export function useConfirmQuickEntry() {
       client.invalidateQueries({ queryKey: ["salesAliases"] });
       const created = result.requestNo
         ? `Đã tạo phiếu rút lô ${result.requestNo}`
-        : `Đã tạo đơn bán nháp ${result.orderNo ?? ""}`.trim();
+        : result.autoMerge?.mergedIntoOrderNo
+          ? `Đã nối vào nháp ${result.autoMerge.mergedIntoOrderNo} của khách`
+          : [`Đã tạo đơn bán nháp ${result.orderNo ?? ""}`.trim(), result.autoMerge?.separateReason]
+              .filter(Boolean)
+              .join(" · ");
       const learned = result.learnedAliases?.length ?? 0;
       notify.success(learned ? `${created} · đã nhớ ${learned} cách viết mới` : created);
     },
@@ -1739,10 +1743,15 @@ export function useAdjustLineTransportFee() {
   return useMutation({
     mutationFn: ({ lineId, transportFeeUnitPrice }: { lineId: string; transportFeeUnitPrice: number }) =>
       SalesApprovalsApi.adjustLineTransportFee(lineId, transportFeeUnitPrice),
-    onSuccess: () => {
+    onSuccess: (result: any) => {
       client.invalidateQueries({ queryKey: ["salesApprovals"] });
       client.invalidateQueries({ queryKey: ["salesOrders"] });
-      notify.success("Đã cập nhật CPVC, thành tiền tính lại theo mức mới");
+      const split = result?.split;
+      if (!split) return notify.success("Đã ghi nhận CPVC — không cộng vào thành tiền");
+      // Đơn có cước là đơn riêng: xe vừa nhập cước đã tách ra, cả hai đơn duyệt lại.
+      const message = `Xe ${split.plate} có cước đã tách thành đơn ${split.newOrderNo ?? "mới"}; đơn ${split.originalOrderNo} giữ các xe còn lại.`;
+      if (split.resubmitted) notify.success(`${message} Cả hai đơn chờ duyệt lại.`);
+      else notify.warning(`${message} Có đơn chưa gửi duyệt lại được — đang nằm ở Nháp của Sale.`);
     },
     onError: (error) => notify.error(extractApiError(error).message || "Không sửa được CPVC"),
   });

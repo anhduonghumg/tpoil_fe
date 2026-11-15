@@ -51,7 +51,6 @@ function statusTag(status: TermPurchaseOrderListItem["status"]) {
 
 function nextActionLabel(action: TermNextAction) {
   const map: Record<TermNextAction, string> = {
-    APPROVE_ORDER: "Sinh đơn",
     CREATE_ORDER_DOCUMENT: "Đơn đặt hàng",
     CREATE_PAYMENT_REQUEST: "Đề nghị thanh toán",
     CREATE_BANK_INSTRUCTION: "Ủy nhiệm chi",
