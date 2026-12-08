@@ -1,5 +1,5 @@
 // shared/utils/exportExcelExcelJS.ts
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import dayjs from "dayjs";
 import { ExportColumn } from "../lib/exportExcel";
 import { saveAs } from "file-saver";
@@ -13,6 +13,12 @@ export type StyledExportOptions<T = any> = {
   border?: boolean;
 };
 
+/** Thư viện nặng, chỉ tải khi người dùng bấm xuất. */
+async function newWorkbook(): Promise<ExcelJS.Workbook> {
+  const { default: Library } = await import("exceljs");
+  return new Library.Workbook();
+}
+
 /**
  * Lõi xuất Excel dùng chung cho các báo cáo cần bố cục đặc thù (header nhiều tầng,
  * dòng nhóm, công thức...). Mỗi màn chỉ khai báo nội dung workbook, còn việc tạo và
@@ -22,7 +28,7 @@ export async function exportExcelWorkbook(
   filename: string,
   build: (workbook: ExcelJS.Workbook) => void | Promise<void>
 ) {
-  const workbook = new ExcelJS.Workbook();
+  const workbook = await newWorkbook();
   await build(workbook);
   const buffer = await workbook.xlsx.writeBuffer();
   saveAs(
@@ -37,7 +43,7 @@ export async function exportExcelStyled<T = any>(
   filename: string,
   opts: StyledExportOptions<T> = {}
 ) {
-  const wb = new ExcelJS.Workbook();
+  const wb = await newWorkbook();
   const ws = wb.addWorksheet(opts.sheetName || "Sheet1", {
     views: [{ state: "frozen", ySplit: opts.title ? 2 : 1 }],
   });

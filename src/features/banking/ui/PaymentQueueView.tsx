@@ -11,12 +11,13 @@ import { FilterTags, RefreshButton, type ActiveFilterTag } from "../../../shared
 import { useCan } from "../../../shared/authz/useCan";
 import { PERMS } from "../../../shared/authz/perms";
 import { notify } from "../../../shared/lib/notification";
-import { useCreateTermPaymentBatch, useGeneralPaymentRequests, usePaymentPlanAction, usePaymentPlanRequests, usePaymentQueue } from "../hooks";
+import { useBankAccountsOptions, useCreateTermPaymentBatch, useGeneralPaymentRequests, usePaymentPlanAction, usePaymentPlanRequests, usePaymentQueue } from "../hooks";
 import type { PaymentQueueRow, QueueSource, QueueStage } from "../types";
 import { SOURCE_META, STAGE_META, accountText, dateText, flagChips, formatMoney, sourceTag } from "../lib/format";
 import { PaymentPlanDrawer, type PaymentPlanDrawerMode } from "./PaymentPlanDrawer";
 import { CommercialPaymentModal } from "./CommercialPaymentModal";
 import { GeneralDecisionModal, GeneralPaymentModal, type GeneralDecisionAction } from "./GeneralPaymentModals";
+import { InsurancePaymentModal } from "../../operations/insurance-payments/InsurancePaymentModal";
 import { GeneralPaymentCreateModal } from "./GeneralPaymentCreateModal";
 import { TermBatchDrawer } from "./TermBatchDrawer";
 import { TargetMatchDrawer } from "./TargetMatchDrawer";
@@ -29,6 +30,8 @@ const BANK_STAGES: QueueStage[] = ["PLAN", "APPROVAL", "PAY", "MATCH", "RETURNED
 /** Bước có việc của ngân hàng: tô cam khi còn tồn. */
 const ATTENTION: QueueStage[] = ["PLAN", "PAY", "MATCH"];
 const CANCELLABLE = ["PENDING_BANK_PLAN", "PENDING_DIRECTOR_APPROVAL", "DIRECTOR_REJECTED", "BANK_RETURNED", "BANK_VERIFIED", "APPROVED"];
+/* Đề nghị còn chờ chi: ngân hàng lập / sửa kế hoạch được bất cứ lúc nào (kế hoạch không chặn chi). */
+const PLANNABLE = ["APPROVED", "PARTIALLY_PAID", "BANK_VERIFIED", "PENDING_BANK_PLAN", "PENDING_DIRECTOR_APPROVAL", "DIRECTOR_REJECTED", "IN_BATCH", "SENT_TO_BANK"];
 
 const isOverdue = (row: PaymentQueueRow) => row.flags.includes("OVERDUE");
 
@@ -44,6 +47,11 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
   const mobile = useIsMobile();
   const { can } = useCan();
   const canApprove = can(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE);
+  // Kế toán trưởng duyệt đề nghị thanh toán phí bảo hiểm (đề nghị chi khác có nguồn là dòng bảo hiểm).
+  const canApproveInsurance = can(PERMS.OPERATIONS_PAYMENT_REQUESTS_APPROVE);
+  const isInsurance = (row: PaymentQueueRow) => row.source === "GENERAL" && row.sourceType === "SHIP_CHARTER_INSURANCE";
+  const canApproveRow = (row: PaymentQueueRow) => (isInsurance(row) ? canApprove || canApproveInsurance : canApprove);
+  const [insuranceView, setInsuranceView] = useState<string | null>(null);
   const canOperate = can(PERMS.BANKING_UPDATE) || can(PERMS.BANKING_CREATE);
   const [searchParams, setSearchParams] = useSearchParams();
   const queueQuery = usePaymentQueue();
@@ -59,6 +67,8 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchDate, setBatchDate] = useState(dayjs());
+  const [batchAccountId, setBatchAccountId] = useState<string>();
+  const companyAccountsQuery = useBankAccountsOptions();
   const [createOpen, setCreateOpen] = useState(false);
   const [planTarget, setPlanTarget] = useState<{ id: string; mode: PaymentPlanDrawerMode } | null>(null);
   const [payTarget, setPayTarget] = useState<{ requestId: string; lineId: string | null } | null>(null);
@@ -99,12 +109,14 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
     const word = keyword.trim().toLocaleLowerCase("vi");
     return allRows.filter((row) => {
       if (!row.stages.includes(stage)) return false;
+      // Màn Duyệt chi: người chỉ có quyền duyệt bảo hiểm (KTT) chỉ thấy đề nghị bảo hiểm.
+      if (mode === "approval" && !canApprove && canApproveInsurance && !isInsurance(row)) return false;
       if (sourceFilter && row.source !== sourceFilter) return false;
       if (accountFilter && row.sourceAccount?.id !== accountFilter) return false;
       if (!word) return true;
       return [row.orderNo, row.requestNo, row.partyCode, row.partyName, row.content, row.batch?.batchNo].filter(Boolean).join(" ").toLocaleLowerCase("vi").includes(word);
     });
-  }, [allRows, stage, sourceFilter, accountFilter, keyword]);
+  }, [allRows, stage, sourceFilter, accountFilter, keyword, mode, canApprove, canApproveInsurance]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalAmount = rows.reduce((sum, row) => sum + stageAmount(row, stage), 0);
   const accountOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -121,14 +133,17 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
   const batchable = (row: PaymentQueueRow) => stage === "PAY" && row.source === "TERM" && !row.batch;
   const selectedRows = rows.filter((row) => selectedKeys.includes(row.key));
   const openBatch = (picked: PaymentQueueRow[]) => {
-    const accounts = new Set(picked.map((row) => row.sourceAccount?.id ?? "none"));
-    if (accounts.size > 1) return notify.warning("Các đợt đã chọn chi từ nhiều tài khoản. Mỗi bảng kê chỉ gồm các đợt cùng một tài khoản chuyển.");
+    // Tài khoản trong kế hoạch chỉ là dự kiến: mặc định theo đợt nếu cùng một tài khoản, người dùng đổi được.
+    const accounts = [...new Set(picked.map((row) => row.sourceAccount?.id).filter(Boolean))] as string[];
+    setBatchAccountId(accounts.length === 1 ? accounts[0] : undefined);
     setSelectedKeys(picked.map((row) => row.key));
     setBatchDate(dayjs());
     setBatchOpen(true);
   };
   const submitBatch = async () => {
+    if (!batchAccountId) return void notify.error("Chọn tài khoản chi cho bảng kê");
     await createBatch.mutateAsync({
+      bankAccountId: batchAccountId,
       planLineIds: selectedRows.filter((row) => row.lineId).map((row) => row.lineId!),
       paymentRequestIds: selectedRows.filter((row) => !row.lineId).map((row) => row.requestId),
       batchDate: batchDate.format("YYYY-MM-DD"),
@@ -164,33 +179,38 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
       primary = { label: "Lập kế hoạch", onClick: () => setPlanTarget({ id: row.requestId, mode: "edit" }) };
       if (!hasPayments) menu.push({ key: "return", label: "Trả lại mua hàng", danger: true, onClick: () => { reasonForm.resetFields(); setReason({ row, action: "return" }); } });
     } else if (stage === "APPROVAL") {
-      if (canApprove) primary = general ? { label: "Duyệt", onClick: () => setDecision({ id: row.requestId, action: "approve" }) } : { label: "Xem và duyệt", onClick: () => setPlanTarget({ id: row.requestId, mode: "review" }) };
+      if (canApproveRow(row)) primary = general ? { label: "Duyệt", onClick: () => setDecision({ id: row.requestId, action: "approve" }) } : { label: "Xem và duyệt", onClick: () => setPlanTarget({ id: row.requestId, mode: "review" }) };
       else if (!general) primary = { label: "Xem", onClick: () => setPlanTarget({ id: row.requestId, mode: "view" }) };
-      if (canApprove && general) menu.push({ key: "reject", label: "Từ chối", danger: true, onClick: () => setDecision({ id: row.requestId, action: "reject" }) });
+      if (canApproveRow(row) && general) menu.push({ key: "reject", label: "Từ chối", danger: true, onClick: () => setDecision({ id: row.requestId, action: "reject" }) });
     } else if (stage === "PAY" && canOperate) {
       if (row.source === "TERM") primary = row.batch ? { label: "Mở bảng kê", onClick: () => setBatchId(row.batch!.id) } : { label: "Lập bảng kê", onClick: () => openBatch([row]) };
       else if (general) primary = { label: "Kiểm tra & chi", onClick: () => setGeneralPayId(row.requestId) };
       else primary = { label: "Ghi nhận chi", onClick: () => setPayTarget({ requestId: row.requestId, lineId: row.lineId }) };
-      if (row.source !== "TERM" && row.matchKeys.length) menu.push({ key: "statement", label: "Đã có trên sao kê — khớp luôn", onClick: () => setMatchRow({ ...row, matchKeys: row.matchKeys.filter((key) => key.startsWith("CL:") || key.startsWith("GR:")) }) });
+      // Ngân hàng chi trước rồi mới up sao kê (chưa ghi nhận / chưa lập bảng kê): khớp thẳng, hệ thống tự ghi nhận.
+      const statementKeys = row.matchKeys.filter((key) => key.startsWith("CL:") || key.startsWith("GR:") || key.startsWith("TR:"));
+      if (statementKeys.length) menu.push({ key: "statement", label: "Đã có trên sao kê — khớp luôn", onClick: () => setMatchRow({ ...row, matchKeys: statementKeys }) });
       if (general && row.requestStatus === "APPROVED") menu.push({ key: "bankReturn", label: "Trả lại hồ sơ", danger: true, onClick: () => setDecision({ id: row.requestId, action: "bankReturn" }) });
     } else if (stage === "MATCH" && canOperate) {
-      primary = { label: "Tìm trên sao kê", onClick: () => setMatchRow({ ...row, matchKeys: row.matchKeys.filter((key) => !key.startsWith("CL:") && !key.startsWith("GR:")) }) };
+      primary = { label: "Tìm trên sao kê", onClick: () => setMatchRow({ ...row, matchKeys: row.matchKeys.filter((key) => !key.startsWith("CL:") && !key.startsWith("GR:") && !key.startsWith("TR:")) }) };
       if (row.batch) menu.push({ key: "batch", label: `Mở bảng kê ${row.batch.batchNo}`, onClick: () => setBatchId(row.batch!.id) });
     } else if (stage === "RETURNED" && general && canOperate) {
       primary = { label: "Bổ sung & gửi lại", onClick: () => setDecision({ id: row.requestId, action: "resubmit" }) };
     }
 
     if (!general && commercialReq?.plan && !(stage === "PLAN" || (stage === "APPROVAL" && primary))) menu.push({ key: "plan", label: "Xem kế hoạch", onClick: () => setPlanTarget({ id: row.requestId, mode: "view" }) });
-    if (!general && canOperate && commercialReq?.plan?.status === "APPROVED" && ["APPROVED", "PARTIALLY_PAID"].includes(row.requestStatus)) {
-      menu.push({ key: "revise", label: "Điều chỉnh kế hoạch", onClick: () => { reasonForm.resetFields(); setReason({ row, action: "revise" }); } });
+    // Sửa kế hoạch lúc nào cũng được (tiền không đủ, đổi ngày / tài khoản…): không ảnh hưởng chi tiền.
+    if (!general && canOperate && commercialReq?.plan && stage !== "PLAN" && PLANNABLE.includes(row.requestStatus)) {
+      menu.push({ key: "edit-plan", label: commercialReq.plan.status === "PENDING_APPROVAL" ? "Sửa kế hoạch (rút lại để sửa)" : "Sửa kế hoạch", onClick: () => setPlanTarget({ id: row.requestId, mode: "edit" }) });
     }
     if (row.batch && stage !== "MATCH" && !(stage === "PAY" && row.source === "TERM")) menu.push({ key: "batch", label: `Mở bảng kê ${row.batch.batchNo}`, onClick: () => setBatchId(row.batch!.id) });
     if (hasPayments && row.source !== "TERM") menu.push({ key: "payments", label: "Các lần chi đã ghi nhận", onClick: () => setPaymentsOf(row) });
+    if (isInsurance(row) && row.sourceId) menu.unshift({ key: "insurance", label: "Xem / in phiếu đề nghị", onClick: () => setInsuranceView(row.sourceId!) });
     if (!general) menu.push({ key: "print", label: "In đề nghị", onClick: () => window.open(`/api/purchase-orders/payment-requests/${row.requestId}/print`, "_blank") });
+    // Đề nghị bảo hiểm chỉ người lập hủy (ở màn Bảo hiểm hàng hóa); KTT từ chối, ngân hàng trả lại.
     const cancellable = general
-      ? !hasPayments && !["PAID", "PARTIALLY_PAID", "CANCELLED"].includes(row.requestStatus)
+      ? !isInsurance(row) && !hasPayments && !["PAID", "PARTIALLY_PAID", "CANCELLED"].includes(row.requestStatus)
       : CANCELLABLE.includes(row.requestStatus) && !hasPayments && !allRows.some((item) => item.requestId === row.requestId && item.batch);
-    if (cancellable && (canOperate || canApprove)) menu.push({ key: "cancel", label: general ? "Hủy hồ sơ" : "Hủy đề nghị", danger: true, onClick: () => setUndo(cancelRequest(row)) });
+    if (cancellable && (canOperate || canApproveRow(row))) menu.push({ key: "cancel", label: general ? "Hủy hồ sơ" : "Hủy đề nghị", danger: true, onClick: () => setUndo(cancelRequest(row)) });
     return { primary, menu };
   };
 
@@ -387,6 +407,7 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
       <PaymentPlanDrawer request={planRequest} mode={planTarget?.mode ?? "view"} onClose={() => setPlanTarget(null)} />
       <CommercialPaymentModal request={payRequest} lineId={payTarget?.lineId} onClose={() => setPayTarget(null)} />
       <GeneralPaymentModal request={generalOf(generalPayId)} onClose={() => setGeneralPayId(null)} />
+      <InsurancePaymentModal insuranceId={insuranceView} readOnly onClose={() => setInsuranceView(null)} />
       <GeneralDecisionModal request={generalOf(decision?.id)} action={decision?.action ?? "approve"} onClose={() => setDecision(null)} />
       <GeneralPaymentCreateModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <TermBatchDrawer batchId={batchId} onClose={() => setBatchId(undefined)} />
@@ -405,8 +426,19 @@ export function PaymentQueueView({ mode = "bank" }: { mode?: "bank" | "approval"
 
       <Modal className="banking-modal" open={batchOpen} title="Lập bảng kê chi TERM" okText="Tạo bảng kê" cancelText="Đóng" onCancel={() => setBatchOpen(false)} onOk={submitBatch} confirmLoading={createBatch.isPending} width={460} destroyOnHidden>
         <div className="bank-note" style={{ marginBottom: 10 }}>
-          {selectedRows.length} đợt · <b>{formatMoney(selectedTotal)} đ</b> · chi từ {selectedRows[0]?.sourceAccount ? accountText(selectedRows[0].sourceAccount) : "—"}
+          {selectedRows.length} đợt · <b>{formatMoney(selectedTotal)} đ</b>
         </div>
+        <div className="banking-field-label">Tài khoản chi</div>
+        <Select
+          size="small"
+          showSearch
+          optionFilterProp="label"
+          placeholder="Chọn tài khoản công ty chi tiền"
+          value={batchAccountId}
+          onChange={setBatchAccountId}
+          options={((companyAccountsQuery.data ?? []) as any[]).filter((item) => item.isActive !== false).map((item) => ({ value: item.id, label: `${item.bankCode} · ${item.accountNo}${item.accountName ? ` — ${item.accountName}` : ""}` }))}
+          style={{ width: "100%", marginBottom: 8 }}
+        />
         <div className="banking-field-label">Ngày bảng kê</div>
         <DatePicker size="small" value={batchDate} onChange={(value) => setBatchDate(value || dayjs())} format="DD/MM/YYYY" allowClear={false} style={{ width: "100%" }} />
       </Modal>

@@ -2,7 +2,7 @@ import React from "react";
 import { Button, Drawer, Skeleton } from "antd";
 import { useNavigate } from "react-router-dom";
 import { useWorkflowCase } from "../hooks";
-import { deptColor, deptLabel, fmtDate, fmtDateTime, LONG_OPEN_DAYS, relativeDue } from "../lib";
+import { deptColor, deptLabel, fmtDate, fmtDateTime, longOpen, relativeDue } from "../lib";
 import type { WorkflowDepartmentKey } from "../types";
 
 const TRACK_LABELS = { DOC: "Hồ sơ", MONEY: "Tiền", SHIP: "Tàu", GOODS: "Hàng" } as const;
@@ -11,6 +11,8 @@ const CASE_PATHS: Record<string, (caseId: string) => string> = {
   TERM_PURCHASE: (caseId) => `/purchase-terms/${caseId}`,
   COMMERCIAL_LOT: (caseId) => `/commercial-purchases/lots/${caseId}`,
   COMMERCIAL_RETAIL: (caseId) => `/purchase-orders/${caseId}`,
+  SALES_ORDER: (caseId) => `/sales/orders/${caseId}`,
+  SALES_WITHDRAWAL: () => "/sales/withdrawals",
 };
 const EVENT_LABELS: Record<string, string> = {
   CREATED: "tới lượt",
@@ -60,7 +62,7 @@ export function CaseDrawer({
           <div style={{ fontSize: 12, marginBottom: 4 }}>{c.detail}</div>
           <div className="wf-case-meta">
             <span>Mở {c.ageDays} ngày</span>
-            {!c.completedAt && c.ageDays > LONG_OPEN_DAYS && <span className="wf-late-tag">Quá 3 tuần</span>}
+            {!c.completedAt && longOpen(c.flowCode, c.ageDays) && <span className="wf-late-tag">Quá 3 tuần</span>}
             {c.completedAt ? <span>· Hoàn tất {fmtDate(c.completedAt)}</span> : c.projectedEndAt ? <span>· Dự kiến xong {fmtDate(c.projectedEndAt)}</span> : null}
             {c.cancelledAt && <span>· Đã hủy</span>}
           </div>

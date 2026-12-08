@@ -67,6 +67,14 @@ export const operationsApi = {
       ? put(`/operations/charter-orders/${orderId}/insurances/${id}`, data)
       : post(`/operations/charter-orders/${orderId}/insurances`, data),
   charterInsurances: (params?: PageParams) => get<any>("/operations/charter-insurances", params),
+  insurancePaymentDraft: (insuranceId: string) => get<any>(`/operations/charter-insurances/${insuranceId}/payment-request`),
+  saveInsurancePayment: (insuranceId: string, data: unknown, existing: boolean) =>
+    existing
+      ? put(`/operations/charter-insurances/${insuranceId}/payment-request`, data)
+      : post(`/operations/charter-insurances/${insuranceId}/payment-request`, data),
+  cancelInsurancePayment: (insuranceId: string, reason: string) => post(`/operations/charter-insurances/${insuranceId}/payment-request/cancel`, { reason }),
+  insurancePaymentTemplate: () => get<any>("/operations/payment-request-templates/cargo-insurance"),
+  saveInsurancePaymentTemplate: (content: unknown) => put("/operations/payment-request-templates/cargo-insurance", { content }),
   saveInspection: (orderId: string, data: unknown, id?: string) =>
     id
       ? put(`/operations/charter-orders/${orderId}/inspections/${id}`, data)

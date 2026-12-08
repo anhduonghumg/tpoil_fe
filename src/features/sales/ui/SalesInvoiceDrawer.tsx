@@ -17,7 +17,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { DownOutlined, FilePdfOutlined } from "@ant-design/icons";
+import { DownOutlined, FilePdfOutlined, FileTextOutlined, PrinterOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { useCan } from "../../../shared/authz/useCan";
@@ -28,10 +28,12 @@ import {
   useIssueInvoice,
   useSalesInvoiceDetail,
   useViewInvoiceDocument,
+  useDownloadInvoiceFile,
   openBlankTab,
 } from "../hooks";
 import type { SalesInvoiceIssuance, SalesInvoiceLine } from "../types";
 import { formatMoney, formatQty, INVOICE_DOC_TYPE_LABELS, INVOICE_STATUS_LABELS, InvoiceStatusTag } from "./labels";
+import { CustomerPrintModal } from "../../sales-print-templates/ui/CustomerPrintModal";
 import { IssueInvoiceModal } from "./IssueInvoiceModal";
 import { InvoiceCorrectionModal, type InvoiceCorrectionMode } from "./InvoiceCorrectionModal";
 import { AdjustReplaceReasonSelect, adjustReplaceReasonLabel } from "./adjustReplaceReasons";
@@ -61,6 +63,7 @@ export function SalesInvoiceDrawer({
   const mobile = useIsMobile();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [deliveryPrintOpen, setDeliveryPrintOpen] = useState(false);
   /** Hộp xác nhận trước khi gửi chứng từ ra ngoài; giữ cờ "thử lại" để đổi nhãn. */
   const [confirmIssue, setConfirmIssue] = useState<false | { isRetry: boolean }>(false);
   const [correctionMode, setCorrectionMode] = useState<InvoiceCorrectionMode | null>(null);
@@ -71,12 +74,20 @@ export function SalesInvoiceDrawer({
   const cancelMutation = useCancelInvoice(id);
   const reasonCodeMutation = useUpdateInvoiceReasonCode(id);
   const viewDocumentMutation = useViewInvoiceDocument();
+  const downloadFileMutation = useDownloadInvoiceFile();
   const isDraft = invoice?.status === "DRAFT";
   /** Khoản phải thu còn hiệu lực; dòng đã hủy (VOIDED) không tính là một đợt. */
   const activeReceivables = (invoice?.receivableItems ?? []).filter((item) => item.status !== "VOIDED");
   /** Nháp điều chỉnh / thay thế: bỏ đi thì hóa đơn cũ vẫn hiệu lực, không có gì "trả về". */
   const isCorrectionDraft = isDraft && invoice?.documentType !== "ORIGINAL";
   const correction = invoice?.correction;
+  /** Bảng kê giao nhận chỉ có ở hóa đơn đơn lô đã phát hành (cả lô hoặc theo lần rút). */
+  const canPrintDeliveries = Boolean(
+    invoice?.status === "ISSUED" &&
+      invoice.documentType !== "ADJUSTMENT" &&
+      (invoice.withdrawalRequest || invoice.salesOrder?.kind === "LOT") &&
+      can(PERMS.SALES_VIEW),
+  );
   /** Hóa đơn đang thay chỗ hóa đơn này (khi nó đã bị thay thế). */
   // Mở sẵn form theo thao tác chọn ở danh sách — một lần cho mỗi lần mở; không làm được thì nói lý do.
   const handledAction = useRef<string | null>(null);
@@ -288,17 +299,8 @@ export function SalesInvoiceDrawer({
                           ),
                           disabled: !correction.canReplace,
                         },
-                        ...(invoice.documentType === "ORIGINAL"
-                          ? [
-                              { type: "divider" as const },
-                              { key: "CANCEL", label: "Hủy hóa đơn", danger: true },
-                            ]
-                          : []),
                       ],
-                      onClick: ({ key }) => {
-                        if (key === "CANCEL") setCancelOpen(true);
-                        else setCorrectionMode(key as InvoiceCorrectionMode);
-                      },
+                      onClick: ({ key }) => setCorrectionMode(key as InvoiceCorrectionMode),
                     }}
                   >
                     <Button>
@@ -316,11 +318,13 @@ export function SalesInvoiceDrawer({
                 >
                   Xem hóa đơn
                 </Button>
-                {!correction && invoice.documentType !== "REPLACEMENT" && (
-                  <Button danger onClick={() => setCancelOpen(true)}>
-                    Hủy hóa đơn
-                  </Button>
-                )}
+                <Button
+                  icon={<FileTextOutlined />}
+                  loading={downloadFileMutation.isPending}
+                  onClick={() => downloadFileMutation.mutate({ invoiceId: invoice.id, type: "xml" })}
+                >
+                  Tải XML
+                </Button>
               </>
             )}
             {invoice.status === "REPLACED" && (
@@ -454,6 +458,13 @@ export function SalesInvoiceDrawer({
                   : ""}
               </Descriptions.Item>
             )}
+            {canPrintDeliveries && (
+              <Descriptions.Item label="Bảng kê giao nhận">
+                <Button size="small" icon={<PrinterOutlined />} onClick={() => setDeliveryPrintOpen(true)}>
+                  In bảng kê
+                </Button>
+              </Descriptions.Item>
+            )}
             <Descriptions.Item label="Ngày hóa đơn">
               {dayjs(invoice.invoiceDate).format("DD/MM/YYYY")}
             </Descriptions.Item>
@@ -574,6 +585,16 @@ export function SalesInvoiceDrawer({
         onCancel={() => setConfirmIssue(false)}
         onConfirm={() => void requestIssue(confirmIssue ? confirmIssue.isRetry : false)}
       />
+
+      {invoice && deliveryPrintOpen && (
+        <CustomerPrintModal
+          open
+          kind="LOT_DELIVERY_LIST"
+          customer={invoice.customer}
+          initial={{ invoiceId: invoice.id }}
+          onClose={() => setDeliveryPrintOpen(false)}
+        />
+      )}
 
       {invoice && correctionMode && (
         <InvoiceCorrectionModal

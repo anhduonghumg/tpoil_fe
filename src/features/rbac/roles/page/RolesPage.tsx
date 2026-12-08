@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Dropdown, Input, Modal, Table, Tabs, Tooltip, Typography } from "antd";
+import { Button, Dropdown, Input, Modal, Tabs, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MenuProps } from "antd";
 import { DeleteOutlined, EditOutlined, MoreOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined } from "@ant-design/icons";
@@ -10,6 +10,7 @@ import { RolePermissionsDrawer } from "../ui/RolePermissionsDrawer";
 import { ADMIN_PERMISSION, leadRank, splitRoleDesc, workspaceAccess, type WorkspaceAccessLevel } from "../lib";
 import { DEFAULT_WORKSPACES } from "../../../workspaces/defaults";
 import { RefreshButton } from "../../../../shared/ui/TableFilter";
+import { CommonTable } from "../../../../shared/ui/CommonTable";
 import { notify } from "../../../../shared/lib/notification";
 import "../../../../shared/ui/data-grid.css";
 import "../../../sales/sales.css";
@@ -302,7 +303,8 @@ export default function RolesPage() {
         />
       </div>
 
-      <Table<Row>
+      <CommonTable<Row>
+        tableKey="rbac-roles"
         className="data-grid roles-table"
         rowKey="id"
         size="small"

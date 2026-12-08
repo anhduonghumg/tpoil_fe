@@ -64,6 +64,7 @@ export type BankImportTemplateOption = {
 };
 
 export type GeneralPaymentRequestCategory =
+  | "CARGO_INSURANCE"
   | "INTERNAL_EXPENSE"
   | "FIXED_ASSET"
   | "TAX_AND_FEE"
@@ -296,6 +297,7 @@ export type BankTransactionItem = {
 };
 
 export type BankTransactionListQuery = {
+  bankAccountSearch?: string;
   page?: number;
   pageSize?: number;
   bankAccountId?: UUID;
@@ -709,6 +711,9 @@ export type PaymentQueueRow = {
   matchKeys: string[];
   content: string | null;
   category: string | null;
+  /** Đề nghị chi khác sinh từ nghiệp vụ khác, VD SHIP_CHARTER_INSURANCE (dòng bảo hiểm). */
+  sourceType?: string | null;
+  sourceId?: string | null;
   note: string | null;
   flags: string[];
 };
@@ -803,4 +808,26 @@ export type OutgoingForTargetResponse = {
   targets: OutgoingTarget[];
   suggested: (OutgoingTxn & { suggestion: OutgoingSuggestion })[];
   others: OutgoingTxn[];
+};
+
+/* ===== Tiền vào khác: NCC hoàn tiền theo quyết toán TERM, tiền giải ngân khoản vay ===== */
+export type IncomingOtherTarget = {
+  key: string;
+  kind: "REFUND" | "DISBURSEMENT";
+  id: string;
+  label: string;
+  detail: string;
+  amount: number;
+  date: string | null;
+  bankAccountId: string | null;
+  purchaseOrderId: string;
+  orderNo: string;
+  partyName: string | null;
+};
+export type IncomingOtherSuggestion = { key: string; confidence: "HIGH" | "MEDIUM"; reason: string };
+export type IncomingOtherLink = { kind: "REFUND" | "DISBURSEMENT"; label: string; purchaseOrderId: string; targetId: string };
+export type IncomingOtherResponse = {
+  targets: IncomingOtherTarget[];
+  suggestions: Record<string, IncomingOtherSuggestion[]>;
+  links: Record<string, IncomingOtherLink>;
 };

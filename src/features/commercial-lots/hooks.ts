@@ -64,6 +64,8 @@ function useRefreshLot(id?: string) {
     client.invalidateQueries({ queryKey: keys.all });
     if (id) client.invalidateQueries({ queryKey: keys.detail(id) });
     client.invalidateQueries({ queryKey: ["purchaseOrders"] });
+    client.invalidateQueries({ queryKey: ["inventory-receipts"] });
+    client.invalidateQueries({ queryKey: ["operations"] });
     // Hộp việc tính lại sau thao tác vài trăm ms: tải lại lần nữa để "việc tiếp theo" kịp đổi.
     setTimeout(() => {
       client.invalidateQueries({ queryKey: keys.all });
@@ -139,7 +141,7 @@ export function useUpdateCommercialLotActualReceived(id?: string) {
 export function useCreateCommercialLotPaymentRequest(id?: string) {
   const refresh = useRefreshLot(id);
   return useMutation({
-    mutationFn: (data: { supplierInvoiceId?: string; amountVnd?: number; beneficiaryAccountNo?: string; note?: string }) =>
+    mutationFn: (data: { supplierInvoiceId?: string; amountVnd?: number; beneficiaryBankAccountId?: string; beneficiaryAccountNo?: string; note?: string }) =>
       CommercialLotsApi.createPaymentRequest(id!, data),
     onSuccess: () => {
       refresh();
@@ -258,6 +260,10 @@ function useRefreshWithdrawalsQueue() {
   return () => {
     client.invalidateQueries({ queryKey: ["commercial-lots", "withdrawals-queue"] });
     client.invalidateQueries({ queryKey: keys.all });
+    client.invalidateQueries({ queryKey: ["inventory-receipts"] });
+    client.invalidateQueries({ queryKey: ["operations"] });
+    client.invalidateQueries({ queryKey: ["workflow"] });
+    setTimeout(() => client.invalidateQueries({ queryKey: ["workflow"] }), 1500);
   };
 }
 

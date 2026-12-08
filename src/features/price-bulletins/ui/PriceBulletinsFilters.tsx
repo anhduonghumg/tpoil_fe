@@ -2,7 +2,9 @@
 import React, { useEffect, useState } from "react";
 import { Button, Dropdown, Input, Select } from "antd";
 import type { PriceBulletinStatus } from "../types";
-import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { DownloadOutlined, MailOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { useCan } from "../../../shared/authz/useCan";
+import { PERMS } from "../../../shared/authz/perms";
 
 export const PriceBulletinsFilters: React.FC<{
   defaultKeyword?: string;
@@ -11,6 +13,9 @@ export const PriceBulletinsFilters: React.FC<{
   onSearch: (q: { keyword?: string; status?: PriceBulletinStatus }) => void;
   onCreate: () => void;
   onCreatePdf: () => void;
+  onMoitSetting: () => void;
+  onExport: () => void;
+  exporting?: boolean;
 }> = ({
   defaultKeyword,
   defaultStatus,
@@ -18,7 +23,11 @@ export const PriceBulletinsFilters: React.FC<{
   onSearch,
   onCreate,
   onCreatePdf,
+  onMoitSetting,
+  onExport,
+  exporting,
 }) => {
+  const { can } = useCan();
   const [draftKeyword, setDraftKeyword] = useState(defaultKeyword ?? "");
   const [status, setStatus] = useState<PriceBulletinStatus | undefined>(
     defaultStatus,
@@ -86,6 +95,16 @@ export const PriceBulletinsFilters: React.FC<{
       </Button>
 
       <span style={{ flex: 1 }} />
+
+      <Button size="small" icon={<DownloadOutlined />} loading={exporting} onClick={onExport}>
+        Xuất Excel
+      </Button>
+
+      {can(PERMS.PRICE_BULLETINS_UPDATE) && (
+        <Button size="small" icon={<MailOutlined />} onClick={onMoitSetting}>
+          Email Bộ Công Thương
+        </Button>
+      )}
 
       <Dropdown
         menu={{ items: actionMenuItems, onClick: handleActionClick }}

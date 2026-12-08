@@ -11,7 +11,7 @@ import {
   Select,
   Space,
   Table,
-  Tabs,
+  Segmented,
   Tooltip,
   Typography,
 } from "antd";
@@ -23,8 +23,11 @@ import {
   EyeOutlined,
   MergeCellsOutlined,
   MoreOutlined,
+  PercentageOutlined,
   PlusOutlined,
   PrinterOutlined,
+  RightOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
   SendOutlined,
   SplitCellsOutlined,
@@ -40,6 +43,7 @@ import { PermissionGate } from "../../../shared/authz/PermissionGate";
 import { PERMS } from "../../../shared/authz/perms";
 import { useCan } from "../../../shared/authz/useCan";
 import {
+  useApplyAnnouncedDiscounts,
   useCancelSalesOrder,
   useDeleteSalesOrder,
   useInternalSalesOrders,
@@ -54,21 +58,27 @@ import { extractApiError } from "../../../shared/lib/httpError";
 import { useQueryClient } from "@tanstack/react-query";
 import type { SalesOrder, SalesOrderKind, SalesOrderLine, SalesOrderStatus } from "../types";
 import { InternalSalesOrderModal } from "../ui/InternalSalesOrderModal";
+import { DraftDiscountCell } from "../ui/DraftDiscountCell";
 import { QuickEntryPanel } from "../ui/QuickEntryPanel";
 import type { QuickEntryDraftCache, QuickEntryMode } from "../ui/QuickEntryPanel";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import { notify } from "../../../shared/lib/notification";
 import { ApprovalQueue } from "../ui/ApprovalQueue";
 import { HoldReallocationsPanel } from "../ui/HoldReallocationsPanel";
+import { useReprintGuard } from "../ui/ReprintGuard";
 import { useHoldReallocations } from "../holdReallocation";
 import {
   formatMoney,
   formatQty,
   lineNetAmount,
+  ORDER_KIND_FILTER_OPTIONS,
+  ORDER_KIND_LABELS,
   ORDER_STATUS_LABELS,
   OrderKindTag,
 } from "../ui/labels";
+import { useEnqueueSigning } from "../../signing/salesSigningApi";
 import "../sales.css";
+import "./sales-orders-page.css";
 
 const ALL_TAB = "ALL";
 /** Nhập nhanh có ô nhập riêng nên nó thay cả bảng đơn, không dùng bộ lọc chung. */
@@ -248,6 +258,8 @@ export default function SalesOrdersPage() {
     dayjs().endOf("month"),
   ]);
   const printMutation = usePrintSalesOrders();
+  const reprint = useReprintGuard();
+  const enqueueSigning = useEnqueueSigning();
   const deleteMutation = useDeleteSalesOrder();
   const cancelMutation = useCancelSalesOrder();
   const removingId =
@@ -261,6 +273,9 @@ export default function SalesOrdersPage() {
   const queryClient = useQueryClient();
   const mergeMutation = useMergeSalesOrders();
   const splitMutation = useSplitSalesOrder();
+  const applyDiscountsMutation = useApplyAnnouncedDiscounts();
+  /** Tab Nháp: Sale sửa CK ngay trên dòng hàng (đơn nhập trước, hôm sau mới chốt CK). */
+  const editDraftDiscounts = tab === DRAFT_TAB && canRegroup;
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitTarget, setSplitTarget] = useState<SalesOrder>();
   const [splitLineIds, setSplitLineIds] = useState<string[]>([]);
@@ -310,24 +325,55 @@ export default function SalesOrdersPage() {
   const holdBackfillQuery = useHoldReallocations({});
   const holdBackfillCount = holdBackfillQuery.data?.items.length ?? 0;
 
-  /** Tab đếm theo trạng thái nó gom, riêng "Tất cả" lấy tổng. */
-  const tabItems = useMemo(() => {
+  /** Số đếm của từng tab: theo trạng thái nó gom, riêng "Tất cả" lấy tổng trừ đã hủy. */
+  const tabCounts = useMemo(() => {
     const byStatus = countsQuery.data?.byStatus ?? {};
     const total = countsQuery.data?.total ?? 0;
-    return TAB_DEFS.filter((item) => item.key !== DRAFT_TAB || canSeeDrafts).map((item) => {
-      if (ENTRY_TABS.includes(item.key)) return { key: item.key, label: item.label };
+    const counts = new Map<string, number>();
+    for (const item of TAB_DEFS) {
+      if (ENTRY_TABS.includes(item.key)) continue;
       if (item.key === HOLD_BACKFILL_TAB) {
-        return { key: item.key, label: `${item.label} (${holdBackfillCount})` };
+        counts.set(item.key, holdBackfillCount);
+        continue;
       }
       let count = item.statuses
         ? item.statuses.reduce((sum, status) => sum + (byStatus[status] ?? 0), 0)
         : total - (byStatus.CANCELLED ?? 0);
-      if (item.key === "PENDING_REVIEW") {
-        count += pendingWithdrawalsQuery.data?.total ?? 0;
-      }
-      return { key: item.key, label: `${item.label} (${count})` };
-    });
-  }, [countsQuery.data, pendingWithdrawalsQuery.data?.total, holdBackfillCount, canSeeDrafts]);
+      if (item.key === "PENDING_REVIEW") count += pendingWithdrawalsQuery.data?.total ?? 0;
+      counts.set(item.key, count);
+    }
+    return counts;
+  }, [countsQuery.data, pendingWithdrawalsQuery.data?.total, holdBackfillCount]);
+
+  /** Danh sách tab cho ô chọn trên mobile. */
+  const tabItems = TAB_DEFS.filter((item) => item.key !== DRAFT_TAB || canSeeDrafts).map((item) => {
+    const count = tabCounts.get(item.key);
+    return { key: item.key, label: count == null ? item.label : `${item.label} (${count})` };
+  });
+
+  /**
+   * Bốn bước Sale làm hằng ngày, đúng thứ tự: nhập → nháp (gán CK, tách/gộp) → tự duyệt →
+   * theo dõi. "Nhập đơn" gom cả đơn lẻ và đơn lô, chọn loại ngay trong màn nhập.
+   */
+  const flowSteps = [
+    { key: "ENTRY", label: "Nhập đơn" },
+    ...(canSeeDrafts ? [{ key: DRAFT_TAB, label: "Nháp" }] : []),
+    { key: "PENDING_REVIEW", label: "Chờ duyệt" },
+    { key: "APPROVED", label: "Đã duyệt" },
+  ];
+  /** Việc phụ, ít khi mở: để nhỏ bên phải. "Bán vượt" chỉ hiện khi đang có việc. */
+  const sideTabs = [
+    { key: "REJECTED", label: "Bị từ chối" },
+    ...(holdBackfillCount || tab === HOLD_BACKFILL_TAB
+      ? [{ key: HOLD_BACKFILL_TAB, label: "Bán vượt" }]
+      : []),
+    { key: ALL_TAB, label: "Tất cả đơn" },
+  ];
+
+  /** Lần cuối đang nhập đơn lẻ hay đơn lô — bấm "Nhập đơn" thì quay lại đúng chỗ đó. */
+  const [lastEntryTab, setLastEntryTab] = useState(
+    ENTRY_TABS.includes(tab) ? tab : RETAIL_ENTRY_TAB,
+  );
 
   const query = useInternalSalesOrders({
     keyword: keyword.trim() || undefined,
@@ -423,6 +469,43 @@ export default function SalesOrdersPage() {
     countsQuery.refetch();
   };
 
+  /**
+   * Áp CK công bố theo ngày đơn cho các nháp đã chọn. Dòng nào bảng CK chưa có (hoặc CK
+   * cuối không hợp lệ) thì để nguyên và liệt kê ra để Sale sửa tay.
+   */
+  const applyAnnouncedDiscounts = async () => {
+    const result = await applyDiscountsMutation.mutateAsync(selectedDrafts.map((order) => order.id));
+    const summary = `Đã áp CK công bố cho ${result.updatedLines} dòng ở ${result.updatedOrders} đơn.`;
+    if (!result.problems.length && !result.skippedOrders.length) {
+      notify.success(result.updatedLines ? summary : "CK công bố đã khớp với đơn, không có gì thay đổi.");
+      return;
+    }
+    Modal.warning({
+      title: "Có dòng chưa áp được CK công bố",
+      width: 560,
+      okButtonProps: { size: "small" },
+      content: (
+        <div>
+          <Typography.Paragraph>{summary}</Typography.Paragraph>
+          {result.skippedOrders.length ? (
+            <Typography.Paragraph type="secondary">
+              Bỏ qua vì không còn là nháp: {result.skippedOrders.join(", ")}
+            </Typography.Paragraph>
+          ) : null}
+          {result.problems.length ? (
+            <div style={{ maxHeight: 240, overflow: "auto" }}>
+              {result.problems.map((row) => (
+                <div key={`${row.orderNo}-${row.lineNo}`}>
+                  <strong>{row.orderNo}</strong> · dòng {row.lineNo}: {row.message}
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ),
+    });
+  };
+
   const openSplit = (order: SalesOrder) => {
     setSplitTarget(order);
     setSplitLineIds([]);
@@ -471,6 +554,7 @@ export default function SalesOrdersPage() {
 
   const changeTab = (next: string) => {
     if (draftBusy) { notify.warning("Chờ xử lý đơn hiện tại xong rồi chuyển tab."); return; }
+    if (ENTRY_TABS.includes(next)) setLastEntryTab(next);
     setTab(next);
     setStatus(undefined);
     setPage(1);
@@ -479,16 +563,13 @@ export default function SalesOrdersPage() {
     setSearchParams(params, { replace: true });
   };
 
-  const kindLabel = (value: SalesOrderKind) =>
-    ({ SINGLE: "Lấy 1 lần", LOT: "Đơn lô", DAY_TRADE: "Mua bán trong ngày" })[value];
-
   const activeFilterCount =
     Number(kind !== "ALL") + Number(Boolean(customerPartyId)) + Number(Boolean(status));
 
   const filterTags = [
     kind !== "ALL" && {
       key: "kind",
-      label: `Loại: ${kindLabel(kind as SalesOrderKind)}`,
+      label: `Loại: ${ORDER_KIND_LABELS[kind as SalesOrderKind]}`,
       onClear: () => {
         setKind("ALL");
         setPage(1);
@@ -526,12 +607,7 @@ export default function SalesOrdersPage() {
             setKind(value);
             setPage(1);
           }}
-          options={[
-            { value: "ALL", label: "Mọi loại" },
-            { value: "SINGLE", label: "Lấy 1 lần" },
-            { value: "LOT", label: "Đơn lô" },
-            { value: "DAY_TRADE", label: "Mua bán trong ngày" },
-          ]}
+          options={ORDER_KIND_FILTER_OPTIONS}
         />
       </div>
       <div style={{ marginBottom: 10 }}>
@@ -663,12 +739,7 @@ export default function SalesOrdersPage() {
         <Select
           size="small"
           value={kind}
-          options={[
-            { value: "ALL", label: "Mọi loại" },
-            { value: "SINGLE", label: "Lấy 1 lần" },
-            { value: "LOT", label: "Đơn lô" },
-            { value: "DAY_TRADE", label: "Mua bán trong ngày" },
-          ]}
+          options={ORDER_KIND_FILTER_OPTIONS}
           onChange={(value) => {
             setKind(value);
             setPage(1);
@@ -684,7 +755,7 @@ export default function SalesOrdersPage() {
       title: "Số đơn",
       key: "orderNo",
       dataIndex: "orderNo",
-      width: 152,
+      width: 182,
       fixed: "left",
       // Số đơn gắn kèm mã khách nên có thể rất dài; cắt gọn để không tràn sang cột bên.
       render: (value: string, order) => (
@@ -698,20 +769,20 @@ export default function SalesOrdersPage() {
           }
         >
           {order.mergedInto ? (
-            <div className="sales-grid-stack">
+            <div className="data-grid-stack">
               <Button
                 type="link"
-                className="sales-grid-link sales-grid-clip"
+                className="sales-orders-link data-grid-clip"
                 onClick={() => navigate(`/sales/orders/${order.id}`)}
               >
                 {value}
               </Button>
-              <div className="sales-grid-clip sales-grid-sub">→ {order.mergedInto.orderNo}</div>
+              <div className="data-grid-clip data-grid-sub">→ {order.mergedInto.orderNo}</div>
             </div>
           ) : (
             <Button
               type="link"
-              className="sales-grid-link sales-grid-clip"
+              className="sales-orders-link data-grid-clip"
               onClick={() => navigate(`/sales/orders/${order.id}`)}
             >
               {value}
@@ -736,7 +807,7 @@ export default function SalesOrdersPage() {
       width: 110,
       render: (_, order) => (
         <Tooltip title={order.customer.name}>
-          <span className="sales-grid-clip sales-grid-strong">
+          <span className="data-grid-clip data-grid-strong">
             {order.customer.code ?? order.customer.name}
           </span>
         </Tooltip>
@@ -759,7 +830,7 @@ export default function SalesOrdersPage() {
             .map((line) => `${line.product.name} · ${line.orderedActualQty}`)
             .join("\n")}
         >
-          <span className="sales-grid-clip">
+          <span className="data-grid-clip">
             {order.lines.map((line) => line.product.code ?? line.product.name).join(", ")}
           </span>
         </Tooltip>
@@ -778,7 +849,7 @@ export default function SalesOrdersPage() {
               .map((line) => `${line.product.code ?? line.product.name}: ${formatQty(line.orderedActualQty)}`)
               .join("\n")}
           >
-            <span className="sales-grid-num">{formatQty(total)}</span>
+            <span className="data-grid-num">{formatQty(total)}</span>
           </Tooltip>
         );
       },
@@ -789,10 +860,10 @@ export default function SalesOrdersPage() {
       width: 120,
       render: (_, order) => {
         const names = uniq(order.lines.map(warehouseScopeName));
-        if (!names.length) return <span className="sales-grid-empty">—</span>;
+        if (!names.length) return <span className="data-grid-empty">—</span>;
         return (
           <Tooltip title={names.join(", ")}>
-            <span className="sales-grid-clip">{names.join(", ")}</span>
+            <span className="data-grid-clip">{names.join(", ")}</span>
           </Tooltip>
         );
       },
@@ -804,14 +875,14 @@ export default function SalesOrdersPage() {
       render: (_, order) => {
         const drivers = uniq(order.lines.map((line) => line.driverName));
         const plates = uniq(order.lines.map((line) => line.vehiclePlate));
-        if (!drivers.length && !plates.length) return <span className="sales-grid-empty">—</span>;
+        if (!drivers.length && !plates.length) return <span className="data-grid-empty">—</span>;
         // Hai dòng: tên lái xe trên, biển số dưới.
         return (
           <Tooltip title={[drivers.join(", "), plates.join(", ")].filter(Boolean).join(" · ")}>
-            <div className="sales-grid-stack">
-              <div className="sales-grid-clip">{drivers.join(", ") || "—"}</div>
+            <div className="data-grid-stack">
+              <div className="data-grid-clip">{drivers.join(", ") || "—"}</div>
               {plates.length > 0 && (
-                <div className="sales-grid-clip sales-grid-sub">{plates.join(", ")}</div>
+                <div className="data-grid-clip data-grid-sub">{plates.join(", ")}</div>
               )}
             </div>
           </Tooltip>
@@ -821,10 +892,35 @@ export default function SalesOrdersPage() {
     {
       title: "Giá trị",
       key: "amount",
-      width: 100,
+      width: 140,
       align: "right",
-      render: (_, order) => <span className="sales-grid-num">{formatMoney(orderTotal(order))}</span>,
+      render: (_, order) => (
+        <Tooltip title={formatMoney(orderTotal(order))}>
+          <span className="data-grid-num">{formatMoney(orderTotal(order))}</span>
+        </Tooltip>
+      ),
     },
+    // Tab Nháp: cho thấy ngay đơn nào chưa chốt CK để xổ ra sửa hoặc áp CK công bố.
+    ...(tab === DRAFT_TAB
+      ? [
+          {
+            title: "CK",
+            key: "discountState",
+            width: 86,
+            render: (_: unknown, order: SalesOrder) => {
+              const missing = order.lines.filter((line) => !Number(line.discountAmount ?? 0)).length;
+              if (!missing) return <span className="data-grid-sub">Đã có</span>;
+              return (
+                <Tooltip title="Dòng chưa có chiết khấu — xổ đơn ra để nhập, hoặc chọn đơn rồi bấm “Áp CK công bố”.">
+                  <span className="sales-grid-danger">
+                    {missing === order.lines.length ? "Chưa có" : `Thiếu ${missing} dòng`}
+                  </span>
+                </Tooltip>
+              );
+            },
+          } as ColumnsType<SalesOrder>[number],
+        ]
+      : []),
     // Tab "Đơn từ chối" chỉ có ích khi Sale đọc được vì sao bị trả, để sửa rồi gửi lại.
     ...(showReason
       ? [
@@ -836,10 +932,10 @@ export default function SalesOrdersPage() {
             render: (value?: string | null) =>
               value ? (
                 <Tooltip title={value}>
-                  <span className="sales-grid-clip sales-grid-danger">{value}</span>
+                  <span className="data-grid-clip sales-grid-danger">{value}</span>
                 </Tooltip>
               ) : (
-                <span className="sales-grid-empty">—</span>
+                <span className="data-grid-empty">—</span>
               ),
           } as ColumnsType<SalesOrder>[number],
         ]
@@ -918,7 +1014,7 @@ export default function SalesOrdersPage() {
       width: 190,
       render: (_, line) => (
         <Tooltip title={line.product.name}>
-          <span className="sales-grid-clip">{line.product.code ?? line.product.name}</span>
+          <span className="data-grid-clip">{line.product.code ?? line.product.name}</span>
         </Tooltip>
       ),
     },
@@ -926,7 +1022,7 @@ export default function SalesOrdersPage() {
       title: "Kho rút",
       key: "warehouse",
       width: 170,
-      render: (_, line) => warehouseScopeName(line) ?? <span className="sales-grid-empty">—</span>,
+      render: (_, line) => warehouseScopeName(line) ?? <span className="data-grid-empty">—</span>,
     },
     {
       // Đơn gộp từ "Đơn 1, 2, 3…" của khách: mỗi dòng là một xe, kho xuất theo từng xe.
@@ -935,19 +1031,19 @@ export default function SalesOrdersPage() {
       width: 150,
       render: (_, line) =>
         line.vehiclePlate || line.driverName ? (
-          <div className="sales-grid-stack">
-            <div className="sales-grid-clip">{line.vehiclePlate ?? "—"}</div>
-            {line.driverName ? <div className="sales-grid-clip sales-grid-sub">{line.driverName}</div> : null}
+          <div className="data-grid-stack">
+            <div className="data-grid-clip">{line.vehiclePlate ?? "—"}</div>
+            {line.driverName ? <div className="data-grid-clip data-grid-sub">{line.driverName}</div> : null}
           </div>
         ) : (
-          <span className="sales-grid-empty">—</span>
+          <span className="data-grid-empty">—</span>
         ),
     },
     {
       title: "Đơn KH",
       dataIndex: "customerOrderRef",
       width: 70,
-      render: (value?: string | null) => value ?? <span className="sales-grid-empty">—</span>,
+      render: (value?: string | null) => value ?? <span className="data-grid-empty">—</span>,
     },
     {
       title: "Số lượng",
@@ -955,7 +1051,7 @@ export default function SalesOrdersPage() {
       width: 110,
       align: "right",
       render: (_, line) => (
-        <span className="sales-grid-num">
+        <span className="data-grid-num">
           {formatQty(line.orderedActualQty)} {line.product.uom}
         </span>
       ),
@@ -965,21 +1061,47 @@ export default function SalesOrdersPage() {
       key: "unitPrice",
       width: 100,
       align: "right",
-      render: (_, line) => <span className="sales-grid-num">{formatMoney(line.unitPrice)}</span>,
+      render: (_, line) => <span className="data-grid-num">{formatMoney(line.unitPrice)}</span>,
     },
+    ...(editDraftDiscounts
+      ? ([
+          {
+            title: "CK gốc",
+            key: "discountBase",
+            width: 110,
+            align: "right",
+            render: (_, line) => (
+              <DraftDiscountCell lineId={line.id} field="discountBaseAmount" value={line.discountBaseAmount} />
+            ),
+          },
+          {
+            title: "CK điều chỉnh",
+            key: "discountAdjustment",
+            width: 110,
+            align: "right",
+            render: (_, line) => (
+              <DraftDiscountCell
+                lineId={line.id}
+                field="discountAdjustmentAmount"
+                value={line.discountAdjustmentAmount}
+              />
+            ),
+          },
+        ] as ColumnsType<SalesOrderLine>)
+      : []),
     {
-      title: "Chiết khấu",
+      title: editDraftDiscounts ? "CK cuối" : "Chiết khấu",
       key: "discount",
       width: 100,
       align: "right",
-      render: (_, line) => <span className="sales-grid-num">{formatMoney(line.discountAmount)}</span>,
+      render: (_, line) => <span className="data-grid-num">{formatMoney(line.discountAmount)}</span>,
     },
     {
       title: "CPVC/đv",
       key: "transportFee",
       width: 100,
       align: "right",
-      render: (_, line) => <span className="sales-grid-num">{formatMoney(line.transportFeeUnitPrice ?? 0)}</span>,
+      render: (_, line) => <span className="data-grid-num">{formatMoney(line.transportFeeUnitPrice ?? 0)}</span>,
     },
     {
       title: "Thành tiền",
@@ -987,7 +1109,7 @@ export default function SalesOrdersPage() {
       width: 130,
       align: "right",
       render: (_, line) => (
-        <span className="sales-grid-num sales-grid-strong">{formatMoney(lineNetAmount(line))}</span>
+        <span className="data-grid-num data-grid-strong">{formatMoney(lineNetAmount(line))}</span>
       ),
     },
     {
@@ -1000,54 +1122,87 @@ export default function SalesOrdersPage() {
 
   return (
     <div className="sales-orders-page" style={{ padding: 10 }}>
-      {!isMobile && <div
-        className="sales-orders-page-header"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 6,
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          Đơn bán <span className="sales-orders-page-separator">/</span>{" "}
-          {tab === LOT_ENTRY_TAB ? "Đơn lô" : "Đơn lẻ"}
-        </Typography.Title>
-        {SHOW_CREATE_ORDER_BUTTON ? (
-          <Space wrap>
-            <PermissionGate need={PERMS.SALES_CREATE}>
-              <Button
-                size="small"
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => setCreateOpen(true)}
-              >
-                Tạo đơn bán
-              </Button>
-            </PermissionGate>
-          </Space>
-        ) : null}
-      </div>}
-
-      <div className="sales-orders-tabs">
-        {isMobile ? <>
+      {isMobile ? (
+        <div className="sales-orders-tabs">
           <Select size="small" aria-label="Chọn chức năng đơn bán" style={{ width: "100%", marginBottom: 8 }} value={tab} onChange={changeTab}
             options={[
               { label: "Nhập đơn", options: tabItems.filter((item) => ENTRY_TABS.includes(item.key)).map((item) => ({ value: item.key, label: item.label })) },
               { label: "Theo dõi đơn", options: tabItems.filter((item) => !ENTRY_TABS.includes(item.key)).map((item) => ({ value: item.key, label: item.label })) },
             ]} />
           {!ENTRY_TABS.includes(tab) ? <div className="sales-orders-tabs-extra" ref={setToolbarSlot} style={{ flexWrap: "wrap" }} /> : null}
-        </> : <Tabs
-          activeKey={tab}
-          items={tabItems}
-          onChange={changeTab}
-          tabBarExtraContent={{
-            right: <div className="sales-orders-tabs-extra" ref={setToolbarSlot} />,
-          }}
-        />}
-      </div>
+        </div>
+      ) : (
+        <>
+          {/* Thanh quy trình: bốn bước Sale làm hằng ngày theo đúng thứ tự, việc phụ ở bên phải. */}
+          <nav className="sales-flow" aria-label="Quy trình đơn bán">
+            <div className="sales-flow-steps">
+              {flowSteps.map((step, index) => {
+                const active = step.key === "ENTRY" ? ENTRY_TABS.includes(tab) : tab === step.key;
+                const count = tabCounts.get(step.key);
+                return (
+                  <React.Fragment key={step.key}>
+                    {index ? <RightOutlined className="sales-flow-arrow" /> : null}
+                    <button
+                      type="button"
+                      className={`sales-flow-step${active ? " is-active" : ""}`}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => changeTab(step.key === "ENTRY" ? lastEntryTab : step.key)}
+                    >
+                      <span className="sales-flow-index">{index + 1}</span>
+                      <span className="sales-flow-label">{step.label}</span>
+                      {count ? <span className="sales-flow-count">{count}</span> : null}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <div className="sales-flow-side">
+              {sideTabs.map((item) => {
+                const count = tabCounts.get(item.key) ?? 0;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`sales-flow-link${tab === item.key ? " is-active" : ""}${item.key === "REJECTED" && count ? " is-danger" : ""}`}
+                    onClick={() => changeTab(item.key)}
+                  >
+                    {item.label}
+                    {item.key !== ALL_TAB && count ? <span className="sales-flow-link-count">{count}</span> : null}
+                  </button>
+                );
+              })}
+              {SHOW_CREATE_ORDER_BUTTON ? (
+                <PermissionGate need={PERMS.SALES_CREATE}>
+                  <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+                    Tạo đơn bán
+                  </Button>
+                </PermissionGate>
+              ) : null}
+            </div>
+          </nav>
+
+          {ENTRY_TABS.includes(tab) ? (
+            <div className="sales-entry-mode">
+              <Segmented
+                size="small"
+                value={tab}
+                onChange={(value) => changeTab(String(value))}
+                options={[
+                  { value: RETAIL_ENTRY_TAB, label: "Đơn lẻ" },
+                  { value: LOT_ENTRY_TAB, label: "Đơn lô" },
+                ]}
+              />
+              <span className="sales-entry-mode-hint">
+                {tab === LOT_ENTRY_TAB
+                  ? "Khách đặt cả lô rồi rút dần bằng phiếu rút lô."
+                  : "Lấy 1 lần, rút lô hoặc đối ứng — chọn ở cột Loại của từng đơn."}
+              </span>
+            </div>
+          ) : tab !== HOLD_BACKFILL_TAB ? (
+            <div className="sales-orders-toolbar" ref={setToolbarSlot} />
+          ) : null}
+        </>
+      )}
 
       {/* Tab nhập nhanh không có gì để lọc; tab chờ duyệt tự nhả thanh lọc của nó. */}
       {toolbarSlot && !ENTRY_TABS.includes(tab) && tab !== "PENDING_REVIEW" && tab !== HOLD_BACKFILL_TAB
@@ -1060,7 +1215,11 @@ export default function SalesOrdersPage() {
           mode={tab === LOT_ENTRY_TAB ? "LOT" : "RETAIL"}
           draftCache={draftCache}
           onDraftChange={onDraftChange}
-          onSaved={() => query.refetch()}
+          onSaved={() => {
+            query.refetch();
+            countsQuery.refetch();
+          }}
+          onOpenDrafts={canSeeDrafts ? () => changeTab(DRAFT_TAB) : undefined}
         />
       ) : null}
 
@@ -1098,6 +1257,19 @@ export default function SalesOrdersPage() {
                   </Button>
                 </Tooltip>
               ) : null}
+              {editDraftDiscounts ? (
+                <Tooltip title="Lấy CK gốc theo bảng chiết khấu công bố có hiệu lực vào ngày đơn; CK điều chỉnh giữ nguyên">
+                  <Button
+                    size="small"
+                    icon={<PercentageOutlined />}
+                    disabled={!selectedDrafts.length || Boolean(submitProgress?.running)}
+                    loading={applyDiscountsMutation.isPending}
+                    onClick={() => void applyAnnouncedDiscounts()}
+                  >
+                    Áp CK công bố ({selectedDrafts.length})
+                  </Button>
+                </Tooltip>
+              ) : null}
               {tab === DRAFT_TAB && canSubmit ? (
                 <Button
                   size="small"
@@ -1114,10 +1286,23 @@ export default function SalesOrdersPage() {
                 type={tab === DRAFT_TAB ? "default" : "primary"}
                 icon={<PrinterOutlined />}
                 loading={printMutation.isPending}
-                onClick={() => printMutation.mutate({ ids: selectedIds })}
+                onClick={() => void reprint.run((choice) => printMutation.mutateAsync({ ids: selectedIds, ...choice })).catch(() => undefined)}
               >
                 In {selectedIds.length} đơn
               </Button>
+              {tab !== DRAFT_TAB && (
+                <Button
+                  size="small"
+                  icon={<SafetyCertificateOutlined />}
+                  loading={enqueueSigning.isPending}
+                  title="Tạo bản ký số từng đơn (đơn đã duyệt) và đưa vào màn Ký số"
+                  onClick={() =>
+                    enqueueSigning.mutate({ items: selectedIds.map((orderId) => ({ type: "SALES_ORDER" as const, params: { orderId } })) })
+                  }
+                >
+                  In {selectedIds.length} đơn (KS)
+                </Button>
+              )}
               <Button size="small" type="text" onClick={() => setSelectedIds([])}>
                 Bỏ chọn
               </Button>
@@ -1129,12 +1314,13 @@ export default function SalesOrdersPage() {
       {/* Bảng chung: kéo đổi độ rộng cột (nhớ theo máy), lọc trên tiêu đề cột, khôi phục cột. */}
       <CommonTable<SalesOrder>
         tableKey="sales-orders"
-        className="sales-grid"
+        className="sales-orders-grid"
         rowKey="id"
         rowSelection={{
           selectedRowKeys: selectedIds,
           onChange: (keys) => setSelectedIds(keys as string[]),
           preserveSelectedRowKeys: true,
+          columnWidth: 34,
         }}
         size="small"
         loading={query.isLoading}
@@ -1143,11 +1329,13 @@ export default function SalesOrdersPage() {
         dataSource={items}
         expandable={{
           columnWidth: EXPAND_COL_WIDTH,
-          // Đơn một mặt hàng đã hiện đủ ở dòng chính, xổ ra chỉ lặp lại chính nó.
-          rowExpandable: (order) => order.lines.length > 1,
+          // Đơn một mặt hàng đã hiện đủ ở dòng chính, xổ ra chỉ lặp lại chính nó — trừ
+          // tab Nháp, nơi xổ ra là để sửa chiết khấu.
+          rowExpandable: (order) => editDraftDiscounts || order.lines.length > 1,
           expandedRowRender: (order) => (
-            <Table<SalesOrderLine>
-              className="sales-grid sales-order-line-detail"
+            <CommonTable<SalesOrderLine>
+              tableKey={editDraftDiscounts ? "sales-order-lines-discounts" : "sales-order-lines"}
+              className="sales-orders-grid sales-order-line-detail"
               rowKey="id"
               size="small"
               bordered
@@ -1160,6 +1348,8 @@ export default function SalesOrdersPage() {
         pagination={{
           current: page,
           pageSize: 20,
+          size: "small",
+          showTotal: (total) => `${total} đơn`,
           total: query.data?.total ?? 0,
           showSizeChanger: false,
           onChange: setPage,
@@ -1183,12 +1373,14 @@ export default function SalesOrdersPage() {
         confirmLoading={printMutation.isPending}
         onCancel={() => setPrintPeriodOpen(false)}
         onOk={async () => {
-          await printMutation.mutateAsync({
+          const payload = {
             customerPartyId: printCustomerId,
             dateFrom: printRange?.[0]?.format("YYYY-MM-DD"),
             dateTo: printRange?.[1]?.format("YYYY-MM-DD"),
             kind: kind === "ALL" ? undefined : (kind as SalesOrderKind),
-          });
+          };
+          // Lỗi đã báo ở hook; đơn đã in thì hộp lý do in lại tự hiện.
+          await reprint.run((choice) => printMutation.mutateAsync({ ...payload, ...choice })).catch(() => undefined);
           setPrintPeriodOpen(false);
         }}
       >
@@ -1476,6 +1668,7 @@ export default function SalesOrdersPage() {
           </>
         ) : null}
       </Modal>
+      {reprint.modal}
 
       <InternalSalesOrderModal
         open={createOpen}

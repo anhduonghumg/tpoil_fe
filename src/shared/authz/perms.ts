@@ -17,9 +17,11 @@ export const PERMS = {
 
   // System
   SYSTEM_RBAC_ADMIN: "system.rbac.admin",
+  SYSTEM_AUDIT_VIEW: "system.audit.view",
   SYSTEM_OPENING_BALANCES_VIEW: "system.opening_balances.view",
   SYSTEM_OPENING_BALANCES_MANAGE: "system.opening_balances.manage",
   SYSTEM_OPENING_BALANCES_POST: "system.opening_balances.post",
+  SYSTEM_SIGNING_CONFIGURE: "system.signing.configure",
   OPERATIONS_VIEW: "operations.view",
   OPERATIONS_CHARTER_MANAGE: "operations.charter.manage",
   OPERATIONS_WAREHOUSE_MANAGE: "operations.warehouse.manage",
@@ -27,6 +29,8 @@ export const PERMS = {
   OPERATIONS_PARTNERS_MANAGE: "operations.partners.manage",
   OPERATIONS_TERM_COSTS_POST: "operations.term_costs.post",
   OPERATIONS_VESSEL_DOCUMENTS_OVERRIDE: "operations.charter.vessel_documents.override",
+  /** Kế toán trưởng duyệt đề nghị thanh toán chi phí tàu (bảo hiểm hàng hóa). */
+  OPERATIONS_PAYMENT_REQUESTS_APPROVE: "operations.payment_requests.approve",
 
   // Purchases
   PURCHASES_VIEW: "purchases.view",
@@ -59,6 +63,7 @@ export const PERMS = {
   SALES_CANCEL: "sales.cancel",
   SALES_APPROVE_ORDER: "sales.approve_order",
   SALES_APPROVE_PRICE: "sales.approve_price",
+  PRICE_BULLETINS_UPDATE: "price_bulletins.update",
   /** Cho phép bán vượt: lấy hàng đơn lô khách chưa rút để bán cho đơn khác, bù sau. */
   SALES_OVERSELL: "sales.oversell",
   SALES_QUOTA_MANAGE: "sales.quota_manage",
@@ -79,6 +84,10 @@ export const PERMS = {
   SALES_PROFITABILITY_VIEW: "sales.profitability.view",
   SALES_QUICKENTRY_USE: "sales.quickentry.use",
   SALES_ALIAS_MANAGE: "sales.alias.manage",
+  /** Theo dõi chứng từ: đánh dấu gửi thư, nhận bản giấy. */
+  SALES_DOCUMENT_TRACK: "sales.document.track",
+  /** Kế toán xác nhận bộ chứng từ tháng. */
+  SALES_DOCUMENT_CONFIRM: "sales.document.confirm",
 } as const;
 
 export type PermCode = (typeof PERMS)[keyof typeof PERMS];

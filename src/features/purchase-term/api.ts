@@ -11,6 +11,7 @@ import type {
   CreateTermShipmentPayload,
   CreateTermPurchaseOrderResult,
   GenerateTermOrderDocumentPayload,
+  TermOrderDocumentPreview,
   PrintTermOrderDocumentsResult,
   TermOrderDocument,
   TermGoodsReceipt,
@@ -184,6 +185,12 @@ export const TermPurchaseOrdersApi = {
       data,
     }).then((r) => (r.data!.data ?? r.data) as any);
   },
+
+  /** Xem trước đơn theo mẫu của NCC (không lưu): các mẫu dùng được + câu chữ đã điền. */
+  orderDocumentPreview: (orderId: string, data?: GenerateTermOrderDocumentPayload) =>
+    apiCall<ApiResponse<TermOrderDocumentPreview>>("purchaseTerm.orderDocumentPreview", { params: { orderId }, data: data ?? {} }).then(
+      (r) => (r.data!.data ?? r.data) as unknown as TermOrderDocumentPreview,
+    ),
 
   generateOrderDocument: (orderId: string, data?: GenerateTermOrderDocumentPayload) =>
     apiCall<ApiResponse<TermOrderDocument>>(

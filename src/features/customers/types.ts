@@ -44,6 +44,10 @@ export interface Customer {
 
   /** Ngày loại thương nhân mới bắt đầu có hiệu lực (chỉ dùng khi gửi lên). */
   merchantEffectiveFrom?: string;
+  /** Ngày người phụ trách mới bắt đầu phụ trách (khi đổi người phụ trách); trống = hôm nay. */
+  ownersEffectiveFrom?: string;
+  /** Ngày áp dụng riêng từng vai trò phụ trách (SALES, ACCOUNTING, DOCUMENT, LEGAL). */
+  ownerEffectiveDates?: Partial<Record<"SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL", string>>;
   /** Các kỳ phân loại thương nhân, mới nhất trước; chỉ có ở API chi tiết. */
   merchantHistory?: MerchantRolePeriod[];
 

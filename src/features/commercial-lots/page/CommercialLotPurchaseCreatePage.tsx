@@ -36,6 +36,8 @@ import { formatMoney } from "../ui/labels";
 import { useVatRatesSelect } from "../../tax-rates/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { SupplierLocationsApi } from "../../supplierLocations/api";
+import type { PriceDayChange } from "../../purchases/types";
+import { PriceDayChangeHint } from "../../price-bulletins/ui/PriceDayChangeHint";
 import {
   decodeWarehouseSource,
   WarehouseSourceSelect,
@@ -54,6 +56,10 @@ type LineForm = {
   releaseCode?: "TP" | "NCC";
   isTaxAuto?: boolean;
   isPriceAuto?: boolean;
+  /** Giá đã lưu khi mở sửa đơn: giữ nguyên, chỉ tra lại khi đổi ngày/vùng giá hoặc đổi mặt hàng. */
+  priceFromSaved?: boolean;
+  /** Ngày đơn có đổi giá: giá trước/sau giờ đổi để chọn. */
+  priceDayChange?: PriceDayChange | null;
 };
 
 type FormValues = {
@@ -129,6 +135,9 @@ export default function CommercialLotPurchaseCreatePage() {
           : undefined,
       orderedQty: Number(line.orderedQty),
       unitPrice: line.unitPrice == null ? undefined : Number(line.unitPrice),
+      // Mở sửa đơn không được tự ghi đè giá đã lưu (có thể là giá đã thỏa thuận).
+      isPriceAuto: false,
+      priceFromSaved: true,
       discountAmount: Number(line.discountAmount ?? 0),
       taxRate: Number(line.taxRate ?? 0),
       releaseCode: order.releaseCode ?? undefined,
@@ -186,24 +195,23 @@ export default function CommercialLotPurchaseCreatePage() {
     })
       .then((result) => {
         if (cancelled) return;
-        const priceByProduct = new Map(
-          result.items.map((item) => [
+        const quoteByProduct = new Map<string, { price: number | null; dayChange: PriceDayChange | null }>(
+          result.items.map((item: any) => [
             item.productId,
-            item.price == null ? null : Number(item.price),
+            { price: item.price == null ? null : Number(item.price), dayChange: item.dayChange ?? null },
           ]),
         );
         const currentLines = form.getFieldValue("lines") ?? [];
         const nextLines = currentLines.map((line: LineForm) => {
-          const price = line.productId
-            ? priceByProduct.get(line.productId)
-            : null;
-          if (
-            price == null ||
-            !Number.isFinite(price) ||
-            line.isPriceAuto === false
-          )
-            return line;
-          return { ...line, unitPrice: price, isPriceAuto: true };
+          if (!line.productId) return line;
+          const quote = quoteByProduct.get(line.productId);
+          const withHint = { ...line, priceDayChange: quote?.dayChange ?? null };
+          // Giá gõ tay / giá đã lưu: giữ nguyên, chỉ kèm gợi ý ngày đổi giá.
+          if (line.isPriceAuto === false) return withHint;
+          const price = quote?.price;
+          // Ngày/vùng này chưa có giá thì xoá giá tự điền cũ, không để giá của ngày khác.
+          if (price == null || !Number.isFinite(price)) return { ...withHint, unitPrice: undefined };
+          return { ...withHint, unitPrice: price, isPriceAuto: true };
         });
         form.setFieldsValue({ lines: nextLines });
       })
@@ -318,6 +326,8 @@ export default function CommercialLotPurchaseCreatePage() {
                 productId,
                 unitPrice: undefined,
                 isPriceAuto: true,
+                priceFromSaved: false,
+                priceDayChange: null,
               })
             }
           />
@@ -359,6 +369,9 @@ export default function CommercialLotPurchaseCreatePage() {
             size="small"
             min={0.001}
             precision={3}
+            formatter={(value, { userTyping, input }) =>
+              userTyping ? input : value == null || String(value) === "" ? "" : String(Number(value))
+            }
             controls={false}
             placeholder="0"
           />
@@ -370,20 +383,33 @@ export default function CommercialLotPurchaseCreatePage() {
       dataIndex: "unitPrice",
       width: 135,
       render: (_, __, index) => (
-        <Form.Item name={["lines", index, "unitPrice"]} noStyle>
-          <InputNumber
-            size="small"
-            min={0}
-            controls={false}
-            placeholder="0"
-            onChange={(unitPrice) =>
-              updateLine(index, {
-                unitPrice: unitPrice == null ? undefined : Number(unitPrice),
-                isPriceAuto: false,
-              })
-            }
-          />
-        </Form.Item>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <Form.Item name={["lines", index, "unitPrice"]} noStyle>
+            <InputNumber
+              size="small"
+              min={0}
+              controls={false}
+              placeholder="0"
+              onChange={(unitPrice) =>
+                updateLine(index, {
+                  unitPrice: unitPrice == null ? undefined : Number(unitPrice),
+                  // Xoá trắng ô giá thì lần đổi ngày sau lại được tự điền.
+                  isPriceAuto: unitPrice == null,
+                  priceFromSaved: false,
+                })
+              }
+            />
+          </Form.Item>
+          {lines[index]?.priceDayChange ? (
+            <PriceDayChangeHint
+              change={lines[index]!.priceDayChange!}
+              value={lines[index]?.unitPrice}
+              onPick={(price) =>
+                updateLine(index, { unitPrice: price, isPriceAuto: true, priceFromSaved: false })
+              }
+            />
+          ) : null}
+        </div>
       ),
     },
     {
@@ -547,6 +573,17 @@ export default function CommercialLotPurchaseCreatePage() {
 
       <Form<FormValues>
         form={form}
+        onValuesChange={(changed) => {
+          // Người dùng đổi ngày đơn / vùng giá: giá đã lưu của đơn cũ được tra lại theo ngày mới.
+          if (!("orderDate" in changed) && !("priceRegionCode" in changed)) return;
+          const currentLines: LineForm[] = form.getFieldValue("lines") ?? [];
+          if (!currentLines.some((line) => line.priceFromSaved)) return;
+          form.setFieldsValue({
+            lines: currentLines.map((line) =>
+              line.priceFromSaved ? { ...line, isPriceAuto: true, priceFromSaved: false } : line,
+            ),
+          });
+        }}
         layout="vertical"
         size="small"
         initialValues={{

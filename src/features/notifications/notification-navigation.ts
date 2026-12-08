@@ -5,6 +5,10 @@ export function notificationPath(item: CommonNotification) {
   if (item.action === "REVIEW_PURCHASE_PAYMENT") return "/banking/approvals";
   if (item.action === "PLAN_PURCHASE_PAYMENT") return "/banking/payments?stage=PLAN";
   if (item.action === "PROCESS_PURCHASE_PAYMENT") return "/banking/payments?stage=PAY";
+  // Đề nghị thanh toán phí bảo hiểm: KTT duyệt ở Duyệt chi, ngân hàng chi ở Chi tiền, người lập sửa ở màn Bảo hiểm hàng hóa.
+  if (item.action === "APPROVE_INSURANCE_PAYMENT") return "/banking/approvals";
+  if (item.action === "PAY_INSURANCE_PAYMENT") return "/banking/payments?stage=PAY";
+  if ((item.action === "FIX_INSURANCE_PAYMENT" || item.action === "VIEW_INSURANCE_PAYMENT") && typeof item.metadata?.insuranceId === "string") return `/operations/charter-insurances?payment=${item.metadata.insuranceId}`;
   // Phiếu rút lô chờ kho xác nhận: hàng đợi phiếu rút ở Tổng quan kho.
   if (item.action === "CONFIRM_LOT_WITHDRAWAL") return "/operations/warehouse-dashboard";
   // NCC hoàn tiền theo quyết toán TERM: ghi nhận ở tab thanh toán của hồ sơ.

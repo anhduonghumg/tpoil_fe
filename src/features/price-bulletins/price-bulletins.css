@@ -22,3 +22,9 @@
 .price-bulletin-grid .ant-table-thead > tr > th {
   padding: 6px 8px !important;
 }
+
+/* Danh sách bảng giá: mỗi bảng giá một dòng, các mặt hàng xếp chồng trong ô. Mọi cột cùng
+   chiều cao dòng con để tên mặt hàng và giá từng vùng thẳng hàng (như lưới hóa đơn bán). */
+.pb-line-cells { min-width: 0; }
+.pb-line-cell { height: 26px; line-height: 26px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pb-line-cell + .pb-line-cell { border-top: 1px solid #edf0f4; }

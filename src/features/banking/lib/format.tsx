@@ -32,7 +32,8 @@ export const GENERAL_REQUEST_STATUS: Record<string, StatusMeta> = {
 export const COMMERCIAL_REQUEST_STATUS: Record<string, StatusMeta> = {
   PENDING_BANK_PLAN: { label: "Chờ lập kế hoạch", color: "purple" },
   PENDING_DIRECTOR_APPROVAL: { label: "Chờ phê duyệt", color: "gold" },
-  APPROVED: { label: "Đã duyệt · chờ chi", color: "cyan" },
+  // Đề nghị gửi là chờ chi ngay; GĐ duyệt KẾ HOẠCH (xem trạng thái kế hoạch), không duyệt đề nghị.
+  APPROVED: { label: "Chờ chi", color: "cyan" },
   IN_BATCH: { label: "Đã vào bảng kê", color: "blue" },
   SENT_TO_BANK: { label: "Đã gửi ngân hàng", color: "blue" },
   DIRECTOR_REJECTED: { label: "Từ chối", color: "red" },

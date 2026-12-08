@@ -160,11 +160,7 @@ export const ContractAttachmentsCreateSection: React.FC<
             beforeUpload={async (file) => {
               try {
                 // 🔹 upload qua BE, lấy URL thật
-                const result = await upload(file, file.name);
-                const fileUrl =
-                  typeof result === "string"
-                    ? result
-                    : result?.url ?? result?.path ?? "";
+                const fileUrl = await upload(file, file.name);
 
                 if (!fileUrl) {
                   notify.error("Không lấy được URL file sau khi upload");
@@ -246,9 +242,8 @@ export const ContractAttachmentsEditSection: React.FC<
   const handleAddFile = async (file: File) => {
     try {
       // upload BE
-      const result = await upload(file, file.name);
-      const fileUrl =
-        typeof result === "string" ? result : result?.url ?? result?.path ?? "";
+      // useUploadFile trả về đường dẫn file (chuỗi).
+      const fileUrl = await upload(file, file.name);
 
       if (!fileUrl) {
         notify.error("Không lấy được URL file sau khi upload");

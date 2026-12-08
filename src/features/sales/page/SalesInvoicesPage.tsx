@@ -15,7 +15,7 @@ import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, Mob
 import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import "../../../shared/ui/page-shell.css";
 import "../sales-invoices.css";
-import { openBlankTab, useSalesInvoices, useUnissuedSalesInvoices, useViewInvoiceDocument } from "../hooks";
+import { openBlankTab, useDownloadInvoiceFile, useSalesInvoices, useUnissuedSalesInvoices, useViewInvoiceDocument } from "../hooks";
 import type { SalesInvoice, SalesInvoiceLine, SalesInvoiceStatus, UnissuedInvoiceSource } from "../types";
 import { SalesInvoiceDrawer, type InvoiceDrawerAction } from "../ui/SalesInvoiceDrawer";
 import { IssueFromSourceModal } from "../ui/IssueFromSourceModal";
@@ -169,6 +169,7 @@ export default function SalesInvoicesPage() {
   const [issuingRow, setIssuingRow] = useState<UnissuedInvoiceSource>();
   /** Hóa đơn đang mở bản in trong hệ thống. */
   const viewDocumentMutation = useViewInvoiceDocument();
+  const downloadFileMutation = useDownloadInvoiceFile();
   const isUnissued = tab === "UNISSUED";
   const status = tab === "ALL" || isUnissued ? undefined : (tab as SalesInvoiceStatus);
   const { invoiceNo: invoiceNoFilter, ...sourceFilters } = columnsFilter;
@@ -290,14 +291,18 @@ export default function SalesInvoicesPage() {
         const canProcess = row.status === "ISSUED" && row.documentType !== "ADJUSTMENT" && can(PERMS.SALES_INVOICE_ISSUE);
         const items: MenuProps["items"] = [
           // Hóa đơn đã phát hành mở thẳng bản PDF do MISA ký; trạng thái khác xem nháp / lý do lỗi ở ngăn chi tiết.
-          ...(issued ? [{ key: "PDF", icon: <FilePdfOutlined />, label: "Xem hóa đơn PDF" }] : []),
+          ...(issued
+            ? [
+                { key: "PDF", icon: <FilePdfOutlined />, label: "Xem hóa đơn PDF" },
+                { key: "XML", icon: <FileTextOutlined />, label: "Tải file XML" },
+              ]
+            : []),
           { key: "DETAIL", icon: <EyeOutlined />, label: "Xem chi tiết" },
           ...(canProcess
             ? [
                 { type: "divider" as const },
                 ...(row.documentType === "ORIGINAL" ? [{ key: "ADJUSTMENT", label: "Lập HĐ điều chỉnh" }] : []),
                 { key: "REPLACEMENT", label: "Lập HĐ thay thế" },
-                ...(row.documentType === "ORIGINAL" ? [{ key: "CANCEL", label: "Hủy hóa đơn", danger: true }] : []),
               ]
             : []),
         ];
@@ -309,6 +314,7 @@ export default function SalesInvoicesPage() {
               items,
               onClick: ({ key }) => {
                 if (key === "PDF") viewDocumentMutation.mutate({ invoiceId: row.id, tab: openBlankTab() });
+                else if (key === "XML") downloadFileMutation.mutate({ invoiceId: row.id, type: "xml" });
                 else if (key === "DETAIL") setDetailId(row.id);
                 else openDetail(row.id, key as InvoiceDrawerAction);
               },
@@ -382,9 +388,7 @@ export default function SalesInvoicesPage() {
           {invoice.status === "ISSUED" || invoice.status === "REPLACED" ? <Button size="small" onClick={() => viewDocumentMutation.mutate({ invoiceId: invoice.id, tab: openBlankTab() })}>Xem hóa đơn</Button> : null}
           {invoice.status === "ISSUED" && invoice.documentType !== "ADJUSTMENT" && can(PERMS.SALES_INVOICE_ISSUE) ? <div className="invoice-mobile-row-actions">
             {invoice.documentType === "ORIGINAL" ? <Button size="small" onClick={() => openDetail(invoice.id, "ADJUSTMENT")}>Lập HĐ điều chỉnh</Button> : null}
-            <Button size="small" onClick={() => openDetail(invoice.id, "REPLACEMENT")}>Lập HĐ thay thế</Button>
-            {invoice.documentType === "ORIGINAL" ? <Button size="small" danger onClick={() => openDetail(invoice.id, "CANCEL")}>Hủy hóa đơn</Button> : null}
-          </div> : null}</> : null}
+            <Button size="small" onClick={() => openDetail(invoice.id, "REPLACEMENT")}>Lập HĐ thay thế</Button>          </div> : null}</> : null}
       </dl>}
     >
       {(source?.estimatedLines?.length || lines.length) ? <div className="invoice-mobile-lines">

@@ -40,7 +40,7 @@ import {
   muteCustomerToday,
   readMutedCustomers,
 } from "./CreditLimitWarningModal";
-import { formatMoney } from "./labels";
+import { formatMoney, ORDER_KIND_LABELS } from "./labels";
 import "../sales.css";
 
 type LineForm = {
@@ -81,7 +81,8 @@ const lineTotalOf = (line: Partial<LineForm>) =>
     Number(line.discountAdjustmentAmount ?? 0));
 
 type FormValues = {
-  kind: "SINGLE" | "LOT";
+  /** Đối ứng chỉ xuất hiện khi sửa — tạo mới đơn đối ứng đi qua màn nhập nhanh. */
+  kind: "SINGLE" | "LOT" | "DAY_TRADE";
   customerPartyId: string;
   orderDate: dayjs.Dayjs;
   lotInvoiceMode: SalesLotInvoiceMode;
@@ -214,7 +215,7 @@ export function InternalSalesOrderModal({
       const lines = linesFromOrder(order);
       setLineKeys(lines.map((line) => line.key));
       form.setFieldsValue({
-        kind: order.kind === "LOT" ? "LOT" : "SINGLE",
+        kind: order.kind,
         customerPartyId: order.customer.id,
         orderDate: dayjs(order.orderDate),
         lotInvoiceMode: order.lotInvoiceMode ?? "ON_WITHDRAWAL",
@@ -401,7 +402,8 @@ export function InternalSalesOrderModal({
     };
     const payload: PendingSave = {
       common,
-      kind: values.kind,
+      // Loại đơn chỉ gửi lúc tạo mới, mà tạo mới thì không có đối ứng ở form này.
+      kind: values.kind === "LOT" ? "LOT" : "SINGLE",
       customerPartyId: values.customerPartyId,
     };
 
@@ -631,11 +633,11 @@ export function InternalSalesOrderModal({
         <Form.Item
           name={["lines", index, "vehiclePlate"]}
           rules={
-            kind === "SINGLE" && !hasTransportFee ? [{ required: true, message: "Đơn lấy 1 lần phải có BKS" }] : []
+            kind !== "LOT" && !hasTransportFee ? [{ required: true, message: "Đơn phải có BKS" }] : []
           }
           noStyle
         >
-          <Input size="small" placeholder={kind === "SINGLE" ? "29C-123.45" : "Khai khi rút"} />
+          <Input size="small" placeholder="29C-123.45" />
         </Form.Item>
       ),
     },
@@ -648,11 +650,11 @@ export function InternalSalesOrderModal({
         <Form.Item
           name={["lines", index, "driverName"]}
           rules={
-            kind === "SINGLE" && !hasTransportFee ? [{ required: true, message: "Đơn lấy 1 lần phải có lái xe" }] : []
+            kind !== "LOT" && !hasTransportFee ? [{ required: true, message: "Đơn phải có lái xe" }] : []
           }
           noStyle
         >
-          <Input size="small" placeholder={kind === "SINGLE" ? "Tên lái xe" : "Khai khi rút"} />
+          <Input size="small" placeholder="Tên lái xe" />
         </Form.Item>
       ),
     },
@@ -728,8 +730,11 @@ export function InternalSalesOrderModal({
         >
           <Form.Item name="kind" label="Loại đơn" rules={[{ required: true }]}>
             <Radio.Group size="small" disabled={isEdit} optionType="button" buttonStyle="solid">
-              <Radio.Button value="SINGLE">Lấy 1 lần</Radio.Button>
-              <Radio.Button value="LOT">Lấy nhiều lần</Radio.Button>
+              <Radio.Button value="SINGLE">{ORDER_KIND_LABELS.SINGLE}</Radio.Button>
+              <Radio.Button value="LOT">{ORDER_KIND_LABELS.LOT}</Radio.Button>
+              {kind === "DAY_TRADE" ? (
+                <Radio.Button value="DAY_TRADE">{ORDER_KIND_LABELS.DAY_TRADE}</Radio.Button>
+              ) : null}
             </Radio.Group>
           </Form.Item>
           <Form.Item

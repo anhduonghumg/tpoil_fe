@@ -11,8 +11,11 @@ import { useSearchParams } from "react-router-dom";
 import { CustomerFilters } from "../ui/CustomerFilters";
 import { CustomerTable } from "../ui/CustomerTable";
 import { CustomerUpsertOverlay } from "../ui/CustomerUpsertOverlay";
+import { CustomerPrintMenu } from "../../sales-print-templates/ui/CustomerPrintMenu";
+import { PERMS } from "../../../shared/authz/perms";
 import {
   useCustomerList,
+  useCustomerOverview,
   useDeleteCustomer,
 } from "../hooks";
 import type { CustomerListQuery, PartyType } from "../types";
@@ -20,6 +23,7 @@ import { notify } from "../../../shared/lib/notification";
 import { confirmDialog } from "../../../shared/lib/confirm";
 import CustomerOverviewSidebar from "../ui/CustomerOverviewSidebar";
 import CustomerAddressHistoryModal from "../ui/CustomerAddressHistoryModal";
+import { OwnerHistoryModal, type OwnerRole } from "../ui/OwnerHistory";
 import CustomerPurchaseDefaultsModal from "../ui/CustomerPurchaseDefaultsModal";
 
 const EMPTY_ARRAY: any[] = [];
@@ -48,6 +52,8 @@ export const CustomerPage: React.FC<{
     customerId: string | null;
     customerName?: string;
   }>({ open: false, customerId: null, customerName: undefined });
+  /** Popup lịch sử người phụ trách mở từ menu thao tác của dòng. */
+  const [ownerHistory, setOwnerHistory] = useState<{ customerId: string; code: string; role: OwnerRole } | null>(null);
 
   const [filters, setFilters] = useState<CustomerListQuery>({
     keyword: "",
@@ -79,6 +85,11 @@ export const CustomerPage: React.FC<{
   const { data: listData, isLoading: listLoading } = listQuery;
 
   const deleteMutation = useDeleteCustomer();
+
+  // Khách đang chọn có thể không nằm ở trang danh sách hiện tại nên lấy theo id, không tìm trong bảng.
+  const showPrint = listRole === "CUSTOMER" && !isMobile && can(PERMS.SALES_VIEW);
+  const selectedOverview = useCustomerOverview(showPrint ? selectedCustomerId ?? undefined : undefined);
+  const printCustomer = selectedCustomerId && selectedOverview.data?.customer.id === selectedCustomerId ? selectedOverview.data.customer : null;
 
   const previousRole = useRef(listRole);
   useEffect(() => {
@@ -255,6 +266,7 @@ export const CustomerPage: React.FC<{
     onOpenAddressHistory: (id: string, name: string) => {
       setAddrModal({ open: true, customerId: id, customerName: name });
     },
+    onOpenOwnerHistory: (id: string, code: string) => setOwnerHistory({ customerId: id, code, role: "SALES" }),
     onSelectPurchaseDefaults: handleSelectPurchaseDefaults,
   };
 
@@ -270,7 +282,8 @@ export const CustomerPage: React.FC<{
         <CustomerFilters value={filterProps} onChange={handleFilterChange}
           onCreate={can("customers.create") ? openCreate : undefined}
           onImport={can("customers.create") ? () => setImportOpen(true) : undefined}
-          loading={listQuery.isFetching} sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen(value => !value)}
+          loading={listQuery.isFetching} sidebarOpen={sidebarOpen} onToggleSidebar={listRole === "SUPPLIER" ? () => setSidebarOpen(value => !value) : undefined}
+          printMenu={showPrint ? <CustomerPrintMenu key={selectedCustomerId ?? "empty"} customer={printCustomer ? { id: printCustomer.id, code: printCustomer.code, name: printCustomer.name } : null} /> : undefined}
           summary={mobileListSummary(listQuery, listData?.total ?? 0, hasFilters)} pagination={pagination} />
         {listQuery.isError && <Alert className="customer-page-alert" showIcon type="error" message="Chưa tải được danh sách đối tác" description={extractApiError(listQuery.error).message} action={<Button size="small" onClick={() => void listQuery.refetch()}>Thử lại</Button>} />}
         <div className="customer-page-table"><CustomerTable {...tableProps} /></div>
@@ -286,6 +299,15 @@ export const CustomerPage: React.FC<{
     {importOpen && <CustomerImportOverlay kind={partyKind} onClose={() => setImportOpen(false)} />}
     {upsertState.open && <CustomerUpsertOverlay mode={upsertState.mode} open customerId={upsertState.mode === "edit" ? upsertState.id ?? undefined : undefined} onClose={closeUpsert} onSuccess={handleUpsertSuccess} partyTypeDefault={partyTypeDefault} />}
     <CustomerAddressHistoryModal open={addrModal.open} onClose={() => setAddrModal({ open: false, customerId: null, customerName: undefined })} customerId={addrModal.customerId ?? ""} customerName={addrModal.customerName} />
+    {ownerHistory && (
+      <OwnerHistoryModal
+        customerId={ownerHistory.customerId}
+        customerLabel={ownerHistory.code}
+        role={ownerHistory.role}
+        onRoleChange={(role) => setOwnerHistory({ ...ownerHistory, role })}
+        onClose={() => setOwnerHistory(null)}
+      />
+    )}
     <CustomerPurchaseDefaultsModal open={Boolean(selectedCustomer)} customerId={selectedCustomer?.id} customerName={selectedCustomer?.name} onClose={() => setSelectedCustomer(null)} />
   </>;
 };

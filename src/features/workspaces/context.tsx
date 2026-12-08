@@ -14,6 +14,7 @@ import {
   getDefaultDashboard,
   getDefaultMenu,
   ICONS,
+  MY_TASKS_MENU_ITEM,
 } from "./defaults";
 import {
   useCurrentWorkspace,
@@ -195,19 +196,40 @@ export function useDepartmentWorkspaceValue({
 
   const menu = useMemo(() => {
     const apiMenu = normalizeMenu(menuQuery.data);
-    const baseMenu = apiMenu.length ? apiMenu : getDefaultMenu(currentWorkspace.key);
+    const sourceMenu = apiMenu.length ? apiMenu : getDefaultMenu(currentWorkspace.key);
+    // Mặc định khu nào cũng có "Việc của tôi" ở đầu menu, kể cả khi máy chủ trả menu thiếu mục này.
+    const baseMenu = menuContains(sourceMenu, MY_TASKS_MENU_ITEM.key)
+      ? sourceMenu
+      : [MY_TASKS_MENU_ITEM, ...sourceMenu];
     const canViewOpeningBalances =
       isAdmin || permissions.has(PERMS.SYSTEM_OPENING_BALANCES_VIEW);
+    // Module Ký số: menu riêng, có ở mọi khu — danh sách chờ ký (yêu cầu từ các màn khác) và tự ký file.
+    const canSigning = isAdmin || permissions.has(PERMS.SALES_VIEW) || permissions.has(PERMS.SALES_SIGN);
+    const withSigning: WorkspaceMenuItem[] =
+      canSigning && !menuContains(baseMenu, "/signing/queue")
+        ? [
+            ...baseMenu,
+            {
+              key: "signing",
+              label: "Ký số",
+              icon: ICONS.safety,
+              children: [
+                { key: "/signing/queue", label: "Danh sách chờ ký", need: PERMS.SALES_VIEW },
+                { key: "/signing/upload", label: "Tự ký file", needAny: [PERMS.SALES_SIGN, PERMS.SYSTEM_SIGNING_CONFIGURE] },
+              ],
+            },
+          ]
+        : baseMenu;
 
     if (
       !canViewOpeningBalances ||
-      menuContains(baseMenu, "/settings/opening-balances")
+      menuContains(withSigning, "/settings/opening-balances")
     ) {
-      return baseMenu;
+      return withSigning;
     }
 
     return [
-      ...baseMenu,
+      ...withSigning,
       {
         key: "/settings/opening-balances",
         label: "Số dư đầu kỳ",

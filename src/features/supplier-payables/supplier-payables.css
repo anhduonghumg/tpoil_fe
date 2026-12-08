@@ -1,0 +1,45 @@
+.supplier-payables-page { padding: 8px 10px; min-width: 0; gap: 6px; }
+.supplier-payables-page .page-shell-header { align-items: center; }
+.supplier-payables-page .page-shell-heading h4.ant-typography { font-size: 18px; }
+.supplier-payables-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.supplier-payables-overview { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 5px 0; border-bottom: 1px solid #edf0f5; }
+.supplier-payables-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 20px; font-size: 12px; line-height: 20px; }
+.supplier-payables-totals strong { font-variant-numeric: tabular-nums; color: #16305f; font-size: 13px; }
+.supplier-payables-note-actions { display: flex; align-items: center; gap: 4px; }
+.supplier-payables-note-actions .ant-btn { font-size: 12px; color: #64748b; padding-inline: 5px; }
+.supplier-payables-note-actions .supplier-payables-attention { color: #ad6800; }
+.supplier-payables-explanation { width: min(320px, calc(100vw - 56px)); font-size: 12px; line-height: 1.5; }
+.supplier-payables-explanation p { margin: 0 0 6px; }
+.supplier-payables-explanation p:last-child { margin-bottom: 0; }
+/* Each supplier has two bounded lines; long names never change the row's line count. */
+.supplier-payables-party-cell { display: grid; grid-template-rows: 17px 15px; gap: 1px; min-width: 0; line-height: 15px; }
+.supplier-payables-party-top { display: flex; align-items: center; gap: 6px; min-width: 0; height: 17px; overflow: hidden; }
+.supplier-payables-code.ant-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; height: 17px; line-height: 17px; padding: 0; border: 0; font-size: 12px; font-weight: 600; text-align: left; }
+.supplier-payables-code.ant-btn > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.supplier-payables-entity { flex: 0 0 auto; color: #94a3b8; font-size: 10px; line-height: 15px; }
+.supplier-payables-party-name { min-width: 0; line-height: 15px; }
+.supplier-payables-provisional { flex: 0 0 auto; color: #9a6700; font-size: 10px; line-height: 15px; }
+.supplier-payables-row-warning.ant-btn { flex: 0 0 auto; width: 15px; height: 15px; min-width: 0; padding: 0; color: #ad6800; font-size: 11px; }
+.supplier-payables-document-cell, .supplier-payables-bank-cell { display: grid; gap: 1px; min-height: 30px; min-width: 0; line-height: 15px; align-content: center; }
+.supplier-payables-source-link.ant-btn { max-width: 100%; height: 16px; min-height: 0; line-height: 16px; padding: 0; border: 0; font-size: 12px; text-align: left; justify-content: flex-start; }
+.supplier-payables-source-link.ant-btn > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.supplier-payables-bank-cell .data-grid-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.supplier-payables-page .ant-table-tbody > tr > td.supplier-payables-closing { background: #f8faff; }
+.supplier-payables-summary { font-weight: 600; background: #f1f5fb; }
+.supplier-payables-summary .ant-table-cell { padding: 8px !important; border-top: 1px solid #dbe4f2; }
+.supplier-payables-help { font-size: 12px; color: #64748b; margin: 4px 0 8px; overflow-wrap: anywhere; }
+.supplier-payables-advance { color: #237804; }
+.supplier-payables-advance small { font-size: 10px; }
+.supplier-payables-drawer .ant-drawer-title { overflow-wrap: anywhere; }
+.supplier-payables-drawer .supplier-payables-totals { padding: 8px 0; }
+.supplier-payables-issues .common-table { margin-top: 8px; }
+.supplier-payables-issue-message { white-space: normal !important; overflow-wrap: anywhere; line-height: 1.5; }
+@media (max-width: 767px) {
+  .supplier-payables-page { padding: 0; gap: 6px; }
+  .supplier-payables-overview { align-items: flex-start; }
+  .supplier-payables-totals { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .supplier-payables-drawer .ant-drawer-header { padding: 10px 12px; }
+  .supplier-payables-drawer .ant-drawer-header-title { min-width: 0; }
+  .supplier-payables-drawer .ant-drawer-body { padding: 12px; }
+  .supplier-payables-drawer .ant-drawer-extra .ant-btn { white-space: normal; height: auto; max-width: 115px; }
+}

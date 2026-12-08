@@ -1,0 +1,26 @@
+fbd213180dff7b0388d104da39169ee1
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.tradingContractWhere = exports.TRADING_CONTRACT_TYPE_WHERE = void 0;
+/**
+ * Điều kiện lọc "hợp đồng cho phép giao dịch mua bán xăng dầu".
+ *
+ * Dựa vào cờ ContractType.allowsTrading — là DỮ LIỆU do người dùng bật/tắt ở màn quản lý
+ * loại hợp đồng, không phải danh sách mã cứng trong code. Thêm một loại mới (vd "hợp đồng
+ * mua bán trực tiếp") chỉ cần tick ô, không phải sửa và deploy lại backend.
+ *
+ * CHIỀU giao dịch không nằm ở hợp đồng: nó do loại thương nhân của đối tác quyết định
+ * (TNPP mua và bán, TNDM chỉ mua của họ, TNDL chỉ bán cho họ) và được
+ * PartyMerchantService.assertCanTrade() thực thi theo đúng ngày chứng từ. Hợp đồng chỉ
+ * trả lời "có thỏa thuận hợp lệ để giao dịch mặt hàng này không".
+ */
+exports.TRADING_CONTRACT_TYPE_WHERE = {
+    allowsTrading: true,
+    deletedAt: null,
+};
+/** Dùng trong `where` của Contract: `{ contractType: TRADING_CONTRACT_TYPE_WHERE }`. */
+const tradingContractWhere = () => ({
+    contractType: exports.TRADING_CONTRACT_TYPE_WHERE,
+});
+exports.tradingContractWhere = tradingContractWhere;
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJmaWxlIjoiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXG1vZHVsZXNcXGNvbnRyYWN0c1xcY29udHJhY3QtdHlwZS5jb25zdGFudHMudHMiLCJtYXBwaW5ncyI6Ijs7O0FBRUE7Ozs7Ozs7Ozs7O0dBV0c7QUFDVSxRQUFBLDJCQUEyQixHQUFrQztJQUN0RSxhQUFhLEVBQUUsSUFBSTtJQUNuQixTQUFTLEVBQUUsSUFBSTtDQUNsQixDQUFBO0FBRUQsd0ZBQXdGO0FBQ2pGLE1BQU0sb0JBQW9CLEdBQUcsR0FBOEIsRUFBRSxDQUFDLENBQUM7SUFDbEUsWUFBWSxFQUFFLG1DQUEyQjtDQUM1QyxDQUFDLENBQUE7QUFGVyxRQUFBLG9CQUFvQix3QkFFL0IiLCJuYW1lcyI6W10sInNvdXJjZXMiOlsiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXG1vZHVsZXNcXGNvbnRyYWN0c1xcY29udHJhY3QtdHlwZS5jb25zdGFudHMudHMiXSwic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0IHsgUHJpc21hIH0gZnJvbSAnQHByaXNtYS9jbGllbnQnXG5cbi8qKlxuICogxJBp4buBdSBraeG7h24gbOG7jWMgXCJo4bujcCDEkeG7k25nIGNobyBwaMOpcCBnaWFvIGThu4tjaCBtdWEgYsOhbiB4xINuZyBk4bqndVwiLlxuICpcbiAqIEThu7FhIHbDoG8gY+G7nSBDb250cmFjdFR5cGUuYWxsb3dzVHJhZGluZyDigJQgbMOgIEThu64gTEnhu4ZVIGRvIG5nxrDhu51pIGTDuW5nIGLhuq10L3Thuq90IOG7nyBtw6BuIHF14bqjbiBsw71cbiAqIGxv4bqhaSBo4bujcCDEkeG7k25nLCBraMO0bmcgcGjhuqNpIGRhbmggc8OhY2ggbcOjIGPhu6luZyB0cm9uZyBjb2RlLiBUaMOqbSBt4buZdCBsb+G6oWkgbeG7m2kgKHZkIFwiaOG7o3AgxJHhu5NuZ1xuICogbXVhIGLDoW4gdHLhu7FjIHRp4bq/cFwiKSBjaOG7iSBj4bqnbiB0aWNrIMO0LCBraMO0bmcgcGjhuqNpIHPhu61hIHbDoCBkZXBsb3kgbOG6oWkgYmFja2VuZC5cbiAqXG4gKiBDSEnhu4BVIGdpYW8gZOG7i2NoIGtow7RuZyBu4bqxbSDhu58gaOG7o3AgxJHhu5NuZzogbsOzIGRvIGxv4bqhaSB0aMawxqFuZyBuaMOibiBj4bunYSDEkeG7kWkgdMOhYyBxdXnhur90IMSR4buLbmhcbiAqIChUTlBQIG11YSB2w6AgYsOhbiwgVE5ETSBjaOG7iSBtdWEgY+G7p2EgaOG7jSwgVE5ETCBjaOG7iSBiw6FuIGNobyBo4buNKSB2w6AgxJHGsOG7o2NcbiAqIFBhcnR5TWVyY2hhbnRTZXJ2aWNlLmFzc2VydENhblRyYWRlKCkgdGjhu7FjIHRoaSB0aGVvIMSRw7puZyBuZ8OgeSBjaOG7qW5nIHThu6suIEjhu6NwIMSR4buTbmcgY2jhu4lcbiAqIHRy4bqjIGzhu51pIFwiY8OzIHRo4buPYSB0aHXhuq1uIGjhu6NwIGzhu4cgxJHhu4MgZ2lhbyBk4buLY2ggbeG6t3QgaMOgbmcgbsOgeSBraMO0bmdcIi5cbiAqL1xuZXhwb3J0IGNvbnN0IFRSQURJTkdfQ09OVFJBQ1RfVFlQRV9XSEVSRTogUHJpc21hLkNvbnRyYWN0VHlwZVdoZXJlSW5wdXQgPSB7XG4gICAgYWxsb3dzVHJhZGluZzogdHJ1ZSxcbiAgICBkZWxldGVkQXQ6IG51bGwsXG59XG5cbi8qKiBEw7luZyB0cm9uZyBgd2hlcmVgIGPhu6dhIENvbnRyYWN0OiBgeyBjb250cmFjdFR5cGU6IFRSQURJTkdfQ09OVFJBQ1RfVFlQRV9XSEVSRSB9YC4gKi9cbmV4cG9ydCBjb25zdCB0cmFkaW5nQ29udHJhY3RXaGVyZSA9ICgpOiBQcmlzbWEuQ29udHJhY3RXaGVyZUlucHV0ID0+ICh7XG4gICAgY29udHJhY3RUeXBlOiBUUkFESU5HX0NPTlRSQUNUX1RZUEVfV0hFUkUsXG59KVxuIl0sInZlcnNpb24iOjN9

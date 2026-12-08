@@ -1,0 +1,10 @@
+[
+  {
+    "file": "src/modules/purchases/commercial-lots/commercial-lots.service.ts",
+    "hash": "3067e14651bcec8264dcf3d9131477ea20bfcb1e50fc1d9e3c51895418126241"
+  },
+  {
+    "file": "src/modules/purchases/commercial-lots/commercial-lots.service.spec.ts",
+    "hash": "c2f9777b78cb98cd84653cab1c4db2d0b5e4e77fff7adb5497b227ff33f92403"
+  }
+]

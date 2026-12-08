@@ -57,6 +57,15 @@ export type SupplierLocation = {
   rentalContracts?: WarehouseRentalContract[];
 };
 
+/** Kho một đối tác đang vận hành (thẻ bên phải màn Đối tác). */
+export type PartyWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+  area?: { id: string; code: string; name: string } | null;
+};
+
 export type SupplierLocationListQuery = {
   areaId?: string;
   supplierCustomerId?: string;

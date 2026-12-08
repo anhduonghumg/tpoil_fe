@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { PaymentPlanTag } from "../../banking/ui/PaymentPlanTag";
 import {
   Alert,
   Button,
@@ -33,6 +34,7 @@ import {
 import dayjs from "dayjs";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CommonTable } from "../../../shared/ui/CommonTable";
+import { PartyBankAccountFields } from "../../../shared/ui/PartyBankAccountFields";
 import "../../../shared/ui/page-shell.css";
 import {
   useApproveCommercialLot,
@@ -60,6 +62,7 @@ import SupplierInvoiceEditor from "../../purchases/ui/SupplierInvoiceEditor";
 import { useDeleteSupplierInvoice } from "../../purchases/hooks";
 import { extractApiError } from "../../../shared/lib/httpError";
 import { notify } from "../../../shared/lib/notification";
+import { PurchaseOrderPrintModal } from "../../purchase-order-templates/ui/PurchaseOrderPrintModal";
 
 type PaymentRequest = CommercialLotPurchase["termPaymentRequests"][number];
 type SupplierInvoice = CommercialLotPurchase["supplierInvoices"][number];
@@ -73,7 +76,7 @@ const WITHDRAWAL_STATUS = {
 const PAYMENT_REQUEST_STATUS: Record<string, { label: string; color: string }> = {
   PENDING_BANK_PLAN: { label: "Chờ NH lập kế hoạch", color: "purple" },
   PENDING_DIRECTOR_APPROVAL: { label: "Chờ GĐ duyệt", color: "gold" },
-  APPROVED: { label: "Đã duyệt · chờ chi", color: "cyan" },
+  APPROVED: { label: "Chờ chi", color: "cyan" },
   DIRECTOR_REJECTED: { label: "GĐ trả lại", color: "red" },
   SUBMITTED: { label: "Chờ NH kiểm tra", color: "blue" },
   BANK_VERIFIED: { label: "Chờ chi", color: "cyan" },
@@ -101,6 +104,8 @@ export default function CommercialLotPurchaseDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // In đơn đặt hàng theo mẫu của NCC (chọn mẫu, sửa câu chữ rồi mở PDF).
+  const [printOpen, setPrintOpen] = useState(false);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const [paymentRequestEditor, setPaymentRequestEditor] = useState<{ request?: PaymentRequest } | null>(null);
   const [actualReceivedOpen, setActualReceivedOpen] = useState(false);
@@ -150,14 +155,13 @@ export default function CommercialLotPurchaseDetailPage() {
     [order?.lines],
   );
 
-  // Điều kiện các thao tác, cùng điều kiện với backend.
+  // Rút hàng theo lượng hóa đơn còn lại; công nợ và thanh toán chạy riêng.
   const active = order?.status === "APPROVED" || order?.status === "IN_PROGRESS";
   const postedInvoices = (order?.supplierInvoices ?? []).filter((invoice) => invoice.status === "POSTED");
   const canWithdraw =
     !!order &&
     active &&
     postedInvoices.length > 0 &&
-    postedInvoices.every((invoice) => invoice.openItem?.status === "SETTLED") &&
     order.quantities.withdrawableQty > 0;
   const canRequestPayment =
     !!order && (active || order.status === "COMPLETED") && order.payment.unrequestedAmount > 0;
@@ -165,6 +169,7 @@ export default function CommercialLotPurchaseDetailPage() {
 
   const openPaymentRequestEditor = (request?: PaymentRequest) => {
     if (!order) return;
+    paymentRequestForm.resetFields();
     paymentRequestForm.setFieldsValue({
       amountVnd: order.payment.unrequestedAmount,
       beneficiaryAccountNo: request?.beneficiaryAccountNo ?? order.supplier.bankAccountNo ?? "",
@@ -207,14 +212,15 @@ export default function CommercialLotPurchaseDetailPage() {
   const confirmedWithdrawals = withdrawals.filter((withdrawal) => withdrawal.status === "CONFIRMED");
   const actualReceivedQty = order.lines.reduce((sum, line) => sum + Number(line.actualReceivedQty ?? line.orderedQty ?? 0), 0);
   const invoiceComplete = q.invoicedQty >= q.orderedQty;
+  const withdrawalComplete = q.orderedQty > 0 && q.withdrawnQty >= q.orderedQty;
 
-  const submitPaymentRequest = async (values: { amountVnd?: number; beneficiaryAccountNo?: string; note?: string }) => {
-    const { amountVnd, ...rest } = values;
+  const submitPaymentRequest = async (values: { amountVnd?: number; beneficiaryBankAccountId?: string; beneficiaryAccountNo?: string; note?: string }) => {
+    const { amountVnd, beneficiaryBankAccountId, ...rest } = values;
     if (paymentRequestEditor?.request) {
       await resubmitPaymentRequest.mutateAsync({ requestId: paymentRequestEditor.request.id, data: rest });
     } else {
       // Đơn lô đề nghị thanh toán theo đơn, không cần chờ hóa đơn NCC.
-      await createPaymentRequest.mutateAsync({ amountVnd, ...rest });
+      await createPaymentRequest.mutateAsync({ amountVnd, beneficiaryBankAccountId, ...rest });
     }
     setPaymentRequestEditor(null);
   };
@@ -280,12 +286,12 @@ export default function CommercialLotPurchaseDetailPage() {
     const action = secondary.find((item) => item.key === key);
     if (action) return action.run();
     if (key === "actual") openActualReceived();
-    if (key === "print") window.open(`/api/purchase-orders/${order.id}/print`, "_blank");
+    if (key === "print") setPrintOpen(true);
     if (key === "edit") navigate(`/commercial-purchases/lots/${order.id}/edit`);
     if (key === "cancel") confirmCancelOrder();
   };
 
-  // ---- Thanh bước: mỗi bước có trạng thái riêng (thanh toán và hóa đơn chạy song song) ----
+  // ---- Thanh bước: thanh toán, hóa đơn và rút hàng có trạng thái riêng ----
   const lastPaidAt = latest(payments.map((payment) => payment.paidAt));
   const lastInvoice = postedInvoices.slice().sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate)).slice(-1)[0];
   const lastConfirmedAt = latest(confirmedWithdrawals.map((withdrawal) => withdrawal.confirmedAt ?? withdrawal.withdrawalDate));
@@ -319,8 +325,8 @@ export default function CommercialLotPurchaseDetailPage() {
     },
     {
       title: "Rút lô",
-      status: order.lifecycle === "COMPLETED" ? ("finish" as const) : q.withdrawnQty > 0 || canWithdraw ? ("process" as const) : ("wait" as const),
-      description: order.lifecycle === "COMPLETED"
+      status: withdrawalComplete ? ("finish" as const) : q.withdrawnQty > 0 || canWithdraw ? ("process" as const) : ("wait" as const),
+      description: withdrawalComplete
         ? `Rút xong${lastConfirmedAt ? ` · ${d(lastConfirmedAt)}` : ""}`
         : q.withdrawnQty > 0
           ? `Đã rút ${formatQty(q.withdrawnQty)}/${formatQty(q.orderedQty)}`
@@ -431,6 +437,13 @@ export default function CommercialLotPurchaseDetailPage() {
       },
     },
     {
+      /* Kế hoạch chi của ngân hàng: để biết ngân hàng định chi thế nào; không chặn chi. */
+      title: "Kế hoạch chi",
+      key: "plan",
+      width: 150,
+      render: (_, request) => <PaymentPlanTag plan={(request as any).plan} requestStatus={request.status} />,
+    },
+    {
       title: "",
       key: "actions",
       width: 140,
@@ -439,11 +452,11 @@ export default function CommercialLotPurchaseDetailPage() {
           <Tooltip title="In đề nghị thanh toán">
             <Button size="small" type="text" icon={<PrinterOutlined />} onClick={() => window.open(`/api/purchase-orders/payment-requests/${request.id}/print`, "_blank")} />
           </Tooltip>
-          {/* Giám đốc duyệt đề nghị kèm kế hoạch của ngân hàng ở màn Chi tiền. */}
-          {request.status === "PENDING_DIRECTOR_APPROVAL" ? (
-            <Button size="small" type="link" onClick={() => navigate("/banking/approvals")}>Xem và duyệt</Button>
+          {/* Giám đốc duyệt KẾ HOẠCH chi của ngân hàng ở màn Duyệt chi; đề nghị vẫn chờ chi. */}
+          {(request as any).plan?.status === "PENDING_APPROVAL" ? (
+            <Button size="small" type="link" onClick={() => navigate("/banking/approvals")}>Xem kế hoạch</Button>
           ) : null}
-          {request.status === "DIRECTOR_REJECTED" || request.status === "BANK_RETURNED" ? (
+          {request.status === "BANK_RETURNED" || request.status === "DIRECTOR_REJECTED" ? (
             <Button size="small" type="link" onClick={() => openPaymentRequestEditor(request)}>Gửi lại</Button>
           ) : null}
         </Space>
@@ -842,14 +855,13 @@ export default function CommercialLotPurchaseDetailPage() {
               />
             </Form.Item>
           )}
-          <Form.Item name="beneficiaryAccountNo" label="Tài khoản nhận của nhà cung cấp" rules={[{ required: true, message: "Nhập tài khoản nhận thanh toán" }]}>
-            <Input placeholder="Tự lấy từ danh mục nhà cung cấp" />
-          </Form.Item>
+          <PartyBankAccountFields partyId={order.supplier.id} selectAccount={!paymentRequestEditor?.request} />
           <Form.Item name="note" label="Ghi chú">
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 3 }} />
           </Form.Item>
         </Form>
       </Modal>
+      <PurchaseOrderPrintModal open={printOpen} orderId={order.id} onClose={() => setPrintOpen(false)} />
     </div>
   );
 }

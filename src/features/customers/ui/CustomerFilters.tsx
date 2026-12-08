@@ -16,6 +16,8 @@ interface Props {
   loading?: boolean;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  /** Nút In chứng từ của khách đang chọn (chỉ màn khách hàng, máy tính). */
+  printMenu?: React.ReactNode;
   summary?: React.ReactNode;
   pagination?: React.ReactNode;
 }
@@ -25,7 +27,7 @@ const STATUSES: { value: CustomerStatus; label: string }[] = [
 const TEXT_FIELDS = [{ key: "code", label: "Mã đối tác" }, { key: "name", label: "Tên đối tác" }, { key: "taxCode", label: "Mã số thuế" }, { key: "billingAddress", label: "Địa chỉ xuất hóa đơn" }] as const;
 const OWNER_FIELDS = [{ key: "salesOwnerEmpId", label: "Kinh doanh" }, { key: "accountingOwnerEmpId", label: "Kế toán" }, { key: "documentOwnerEmpId", label: "Chứng từ" }] as const;
 
-const CustomerFiltersBase: React.FC<Props> = ({ value, onChange, onCreate, onImport, loading, sidebarOpen, onToggleSidebar, summary, pagination }) => {
+const CustomerFiltersBase: React.FC<Props> = ({ value, onChange, onCreate, onImport, loading, sidebarOpen, onToggleSidebar, printMenu, summary, pagination }) => {
   const mobile = useIsMobile();
   const [form] = Form.useForm<CustomerFiltersValues>();
   const [open, setOpen] = useState(false);
@@ -71,6 +73,7 @@ const CustomerFiltersBase: React.FC<Props> = ({ value, onChange, onCreate, onImp
   </>;
   return <><FilterToolbar left={<div className="customer-filter-search">{search}</div>} right={<Space size={6} wrap>
     <FilterButton count={activeCount} open={open} onOpenChange={setOpen} content={panel} />{actions}
+    {printMenu}
     {onToggleSidebar && <Button size="small" icon={<InfoCircleOutlined />} aria-controls="customer-overview-sidebar" aria-expanded={sidebarOpen} type={sidebarOpen ? "primary" : "default"} ghost={sidebarOpen} onClick={onToggleSidebar}>Thông tin</Button>}
   </Space>} /><FilterTags items={tags} /></>;
 };

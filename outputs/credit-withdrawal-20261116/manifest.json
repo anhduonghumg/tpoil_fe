@@ -1,0 +1,14 @@
+[
+  {
+    "file": "src/modules/purchases/commercial-lots/commercial-lots.service.ts",
+    "hash": "d52a522d731a70c48c4e8bf1d53a8a47d477072d22061a72091b7be81ee34319"
+  },
+  {
+    "file": "src/modules/workflow/flows/commercial-lot.flow.ts",
+    "hash": "2a24ddd0d5ac78eb7c6718374eb5dd572a59bd78b8c775e3a0fe466562f40fd9"
+  },
+  {
+    "file": "src/modules/workflow/flows/commercial-lot.flow.spec.ts",
+    "hash": "75807a13a80d041e81a23ec95de251428da7f8ae9f87a5bb9b1020f1d9c132e3"
+  }
+]

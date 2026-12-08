@@ -14,11 +14,24 @@ import type {
   SalesWithdrawalStatus,
 } from "../types";
 
+/**
+ * Tên loại đơn chỉ định nghĩa ở đây, mọi màn dùng lại. Trước đây mỗi màn tự đặt tên
+ * ("Bán lẻ", "Mua đứt bán đoạn", "Lấy nhiều lần"…) nên một loại đơn mang tới bốn tên.
+ */
 export const ORDER_KIND_LABELS: Record<SalesOrderKind, string> = {
-  DAY_TRADE: "Mua bán trong ngày",
   SINGLE: "Lấy 1 lần",
-  LOT: "Lấy nhiều lần (đơn lô)",
+  LOT: "Đơn lô",
+  DAY_TRADE: "Đối ứng",
 };
+
+/** Lựa chọn loại đơn cho bộ lọc, có mục "Mọi loại đơn" ở đầu. */
+export const ORDER_KIND_FILTER_OPTIONS: Array<{ value: SalesOrderKind | "ALL"; label: string }> = [
+  { value: "ALL", label: "Mọi loại đơn" },
+  ...(["SINGLE", "LOT", "DAY_TRADE"] as SalesOrderKind[]).map((value) => ({
+    value,
+    label: ORDER_KIND_LABELS[value],
+  })),
+];
 
 export const ORDER_STATUS_LABELS: Record<SalesOrderStatus, string> = {
   DRAFT: "Nháp",
@@ -78,12 +91,11 @@ export function OrderStatusTag({ status }: { status: SalesOrderStatus }) {
   );
 }
 
-/** Nhãn ngắn cho bảng nhiều cột; tên đầy đủ vẫn ở tooltip. */
-export const ORDER_KIND_SHORT_LABELS: Record<SalesOrderKind, string> = {
-  DAY_TRADE: "Trong ngày",
-  SINGLE: "Lấy 1 lần",
-  LOT: "Đơn lô",
-};
+/**
+ * Tên loại đơn đã đủ ngắn cho bảng nhiều cột nên dùng chung một bộ. Không dùng
+ * "Trong ngày" cho đơn đối ứng — trùng tên với điều khoản thanh toán trong ngày.
+ */
+export const ORDER_KIND_SHORT_LABELS = ORDER_KIND_LABELS;
 
 export function OrderKindTag({ kind, short }: { kind: SalesOrderKind; short?: boolean }) {
   const color = kind === "LOT" ? "purple" : kind === "SINGLE" ? "blue" : "default";

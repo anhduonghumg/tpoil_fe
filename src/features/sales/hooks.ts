@@ -1,4 +1,7 @@
+import { useState } from "react";
+import { postReceiptBatches } from "../banking/lib/receiptBatch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { openPdfInNewTab } from "../../shared/lib/pdfTab";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
 import {
@@ -23,6 +26,7 @@ import {
   SalesReturnsApi,
   SalesWithdrawalsApi,
   ReceivableInterestApi,
+  SalesPaymentPlansApi,
 } from "./api";
 import type {
   CreateInvoiceCorrectionInput,
@@ -59,6 +63,7 @@ import type {
   UpsertDiscountBoardPayload,
   DepositInterestRatePayload,
   SalesInvoiceRegisterQuery,
+  SalesPaymentPlansQuery,
 } from "./types";
 
 export function useSalesDashboard() {
@@ -302,6 +307,34 @@ export function useSplitSalesOrder() {
   });
 }
 
+/** Sửa CK một dòng đơn nháp ngay trên bảng Nháp. */
+export function useAdjustDraftLineDiscount() {
+  const refresh = useRefreshSalesOrder();
+  return useMutation({
+    mutationFn: ({
+      lineId,
+      ...data
+    }: {
+      lineId: string;
+      discountBaseAmount?: number;
+      discountAdjustmentAmount?: number;
+    }) => InternalSalesApi.adjustDraftLineDiscount(lineId, data),
+    onSuccess: () => refresh(),
+    onError: (error) => notify.error(extractApiError(error).message || "Không sửa được chiết khấu"),
+  });
+}
+
+/** Áp CK công bố theo ngày đơn cho các đơn nháp đã chọn. */
+export function useApplyAnnouncedDiscounts() {
+  const refresh = useRefreshSalesOrder();
+  return useMutation({
+    mutationFn: (ids: string[]) => InternalSalesApi.applyAnnouncedDiscounts(ids),
+    onSuccess: () => refresh(),
+    onError: (error) =>
+      notify.error(extractApiError(error).message || "Không áp được chiết khấu công bố"),
+  });
+}
+
 /**
  * Gửi kiểm duyệt. Đơn sạch thì tự duyệt luôn, còn vướng chính sách thì chuyển
  * sang chờ duyệt — thông báo phải nói rõ để Sale biết chuyện gì đã xảy ra.
@@ -374,10 +407,7 @@ export function useCancelSalesOrder(id?: string) {
 
 // ===== In đơn đặt hàng =====
 
-/**
- * Mở PDF ở tab mới thay vì tải xuống: kế toán thường xem qua rồi mới bấm in.
- * URL blob được thu hồi sau khi tab đã đọc xong.
- */
+/** Mở PDF ở tab mới thay vì tải xuống: kế toán thường xem qua rồi mới bấm in. */
 export function usePrintSalesOrders() {
   return useMutation({
     mutationFn: (payload: {
@@ -386,13 +416,15 @@ export function usePrintSalesOrders() {
       dateFrom?: string;
       dateTo?: string;
       kind?: SalesOrderKind;
-    }) => SalesOrderPrintApi.batch(payload),
-    onSuccess: (blob) => {
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      /** In lại đơn đã in / đã gửi khách (xem useReprintGuard). */
+      reason?: string;
+      note?: string;
+    }) => openPdfInNewTab(() => SalesOrderPrintApi.batch(payload), "đơn đặt hàng"),
+    onError: (error) => {
+      // Đơn đã in: nơi gọi hỏi lý do in lại (useReprintGuard), không báo lỗi.
+      if (extractApiError(error).code === "PRINT_REASON_REQUIRED") return;
+      notify.error(extractApiError(error).message || "Không in được đơn");
     },
-    onError: (error) => notify.error(extractApiError(error).message || "Không in được đơn"),
   });
 }
 
@@ -1078,6 +1110,63 @@ export function useViewInvoiceDocument() {
   });
 }
 
+/** Tải file gốc MISA (PDF có chữ ký số / XML) về máy. */
+export function useDownloadInvoiceFile() {
+  return useMutation({
+    mutationFn: async ({ invoiceId, type }: { invoiceId: string; type: "pdf" | "xml" }) => {
+      const { blob, fileName } = await SalesInvoicesApi.documentFile(invoiceId, type);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return fileName;
+    },
+    onError: async (error) => {
+      // Lỗi trả về dạng blob — đọc ra để hiện đúng lời giải thích của máy chủ.
+      const data = (error as { response?: { data?: unknown } })?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const body = JSON.parse(await data.text()) as { message?: string };
+          notify.error(body.message || "Không tải được file hóa đơn");
+          return;
+        } catch {
+          /* rơi xuống thông báo chung */
+        }
+      }
+      notify.error(extractApiError(error).message || "Không tải được file hóa đơn");
+    },
+  });
+}
+
+/** Kiểm tra kết nối MISA một môi trường; cần OTP thì trả về để màn hỏi tiếp. */
+export function useTestMisaConnection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (environment: InvoiceEnvironment) => SalesInvoicesApi.testConnection(environment),
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["salesInvoices", "settings"] });
+      if (result.ok) notify.success(`Kết nối MISA được — có ${result.templates.length} ký hiệu năm ${result.year}`);
+    },
+    onError: (error) =>
+      notify.error(extractApiError(error).message || "Không kết nối được MISA"),
+  });
+}
+
+export function useVerifyMisaOtp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { environment: InvoiceEnvironment; userId: string; code: string }) =>
+      SalesInvoicesApi.verifyOtp(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["salesInvoices", "settings"] });
+      notify.success("Đã xác thực MISA");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Mã OTP không đúng"),
+  });
+}
+
 export function useIssueInvoice(id?: string) {
   const refresh = useRefreshInvoices(id);
   return useMutation({
@@ -1285,8 +1374,14 @@ export function useReverseBankReceipt() {
 export function usePostBankReceiptsFifo() {
   const refresh = useRefreshReceivables();
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: (items: PostBankReceiptFifoItem[]) => ReceivablesApi.postBankReceiptsFifo(items),
+  const [progress, setProgress] = useState({ completed: 0, total: 0 });
+  const mutation = useMutation({
+    mutationFn: (items: PostBankReceiptFifoItem[]) => postReceiptBatches(
+      items,
+      ReceivablesApi.postBankReceiptsFifo,
+      (error) => extractApiError(error).message || "Chưa xác định kết quả; tải lại danh sách trước khi thử lại.",
+      (completed, total) => setProgress({ completed, total }),
+    ),
     onSuccess: (result) => {
       refresh();
       // Danh sách sao kê dùng khóa ["banking", …], không nằm trong nhóm "bankTransactions".
@@ -1299,6 +1394,7 @@ export function usePostBankReceiptsFifo() {
     },
     onError: (error) => notify.error(extractApiError(error).message || "Không ghi nhận được công nợ"),
   });
+  return { ...mutation, progress };
 }
 
 /** Đảo phân bổ bằng bút toán ngược — sổ công nợ chỉ ghi thêm, không sửa. */
@@ -1842,6 +1938,15 @@ export function useSalesInvoiceRegister(query: SalesInvoiceRegisterQuery) {
   return useQuery({
     queryKey: ["salesInvoiceRegister", query],
     queryFn: () => SalesInvoiceRegisterApi.list(query),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Khóa nằm dưới "receivables" để ghi nhận/đảo tiền thu cũng làm mới màn này. */
+export function useSalesPaymentPlans(query: SalesPaymentPlansQuery) {
+  return useQuery({
+    queryKey: ["receivables", "payment-plans", query],
+    queryFn: () => SalesPaymentPlansApi.list(query),
     placeholderData: (previous) => previous,
   });
 }

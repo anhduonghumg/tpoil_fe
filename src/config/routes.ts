@@ -166,6 +166,8 @@ export const ROUTES = {
   purchaseOrders: {
     list: ["GET", "/purchase-orders"] as RouteTuple,
     detail: ["GET", "/purchase-orders/:id"] as RouteTuple,
+    printPreview: ["POST", "/purchase-orders/:id/print-preview"] as RouteTuple,
+    printContent: ["PATCH", "/purchase-orders/:id/print-content"] as RouteTuple,
     create: ["POST", "/purchase-orders"] as RouteTuple,
     update: ["PATCH", "/purchase-orders/:id"] as RouteTuple,
     updateActualReceived: ["PATCH", "/purchase-orders/:id/actual-received"] as RouteTuple,
@@ -206,9 +208,18 @@ export const ROUTES = {
   //   },
   // },
 
+  purchaseOrderTemplates: {
+    meta: ["GET", "/purchase-order-templates/meta"] as RouteTuple,
+    list: ["GET", "/purchase-order-templates"] as RouteTuple,
+    detail: ["GET", "/purchase-order-templates/:id"] as RouteTuple,
+    create: ["POST", "/purchase-order-templates"] as RouteTuple,
+    update: ["PATCH", "/purchase-order-templates/:id"] as RouteTuple,
+    remove: ["DELETE", "/purchase-order-templates/:id"] as RouteTuple,
+  },
   purchaseTerm: {
     list: ["GET", "/purchase-terms"] as RouteTuple,
     detail: ["GET", "/purchase-terms/:id"] as RouteTuple,
+    orderDocumentPreview: ["POST", "/purchase-terms/:orderId/order-document/preview"] as RouteTuple,
     haiLinhSheet: ["GET", "/purchase-terms/:orderId/hai-linh"] as RouteTuple,
     pricingSetup: ["PATCH", "/purchase-terms/:orderId/pricing-setup"] as RouteTuple,
     haiLinhFinalPreview: ["POST", "/purchase-terms/:orderId/hai-linh/final/preview"] as RouteTuple,
@@ -466,6 +477,8 @@ export const ROUTES = {
     merge: ["POST", "/sales-orders/merge"] as RouteTuple,
     split: ["POST", "/sales-orders/:id/split"] as RouteTuple,
     submitBatch: ["POST", "/sales-orders/submit-batch"] as RouteTuple,
+    adjustDraftLineDiscount: ["PATCH", "/sales-orders/lines/:lineId/discount"] as RouteTuple,
+    applyAnnouncedDiscounts: ["POST", "/sales-orders/apply-announced-discounts"] as RouteTuple,
   },
 
   salesOrderAdjustments: {
@@ -562,6 +575,21 @@ export const ROUTES = {
     list: ["GET", "/sales-invoice-register"] as RouteTuple,
   },
 
+  salesPrintTemplates: {
+    meta: ["GET", "/sales-print-templates/meta"] as RouteTuple,
+    options: ["GET", "/sales-print-templates/options"] as RouteTuple,
+    preview: ["POST", "/sales-print-templates/preview"] as RouteTuple,
+    list: ["GET", "/sales-print-templates"] as RouteTuple,
+    create: ["POST", "/sales-print-templates"] as RouteTuple,
+    update: ["PATCH", "/sales-print-templates/:id"] as RouteTuple,
+    remove: ["DELETE", "/sales-print-templates/:id"] as RouteTuple,
+  },
+
+  salesPrint: {
+    orders: ["GET", "/sales-print/orders"] as RouteTuple,
+    lotInvoices: ["GET", "/sales-print/lot-invoices"] as RouteTuple,
+  },
+
   salesCustomerStock: {
     list: ["GET", "/sales-customer-stock"] as RouteTuple,
     statements: ["GET", "/sales-customer-stock/statements"] as RouteTuple,
@@ -591,6 +619,8 @@ export const ROUTES = {
     settings: ["GET", "/sales-invoices/settings"] as RouteTuple,
     updateSettings: ["PUT", "/sales-invoices/settings"] as RouteTuple,
     activateSettings: ["PUT", "/sales-invoices/settings/active"] as RouteTuple,
+    testConnection: ["POST", "/sales-invoices/settings/test-connection"] as RouteTuple,
+    verifyOtp: ["POST", "/sales-invoices/settings/otp"] as RouteTuple,
   },
 
   receivables: {
@@ -616,6 +646,17 @@ export const ROUTES = {
     reverseBankReceipt: ["POST", "/receivables/bank-transactions/:bankTransactionId/reverse"] as RouteTuple,
     reverseCustomerReceipt: ["POST", "/receivables/customer-receipts/:id/reverse"] as RouteTuple,
     reverseAllocation: ["POST", "/receivables/allocations/:id/reverse"] as RouteTuple,
+  },
+
+  /** Khách hàng 360°. */
+  customer360: {
+    detail: ["GET", "/customer-360/:id"] as RouteTuple,
+    profit: ["GET", "/customer-360/:id/profit"] as RouteTuple,
+  },
+
+  /** Kế hoạch thanh toán của đơn lô. */
+  salesPaymentPlans: {
+    list: ["GET", "/sales-payment-plans"] as RouteTuple,
   },
 
   /** Báo cáo lãi bị mất do khách nợ + bảng lãi suất tiền gửi tham chiếu. */
@@ -684,6 +725,13 @@ export const ROUTES = {
     delete: ["DELETE", "/vcb-fx-rates/:id"] as RouteTuple,
   },
 
+  goodsOrigins: {
+    list: ["GET", "/goods-origins"] as RouteTuple,
+    create: ["POST", "/goods-origins"] as RouteTuple,
+    update: ["PATCH", "/goods-origins/:id"] as RouteTuple,
+    delete: ["DELETE", "/goods-origins/:id"] as RouteTuple,
+  },
+
   environmentTaxes: {
     list: ["GET", "/environment-taxes"] as RouteTuple,
     create: ["POST", "/environment-taxes"] as RouteTuple,
@@ -722,6 +770,7 @@ export const ROUTES = {
     transactions: ["GET", "/banking/transactions"] as RouteTuple,
     createManualTransaction: ["POST", "/banking/transactions/manual"] as RouteTuple,
     recognizeTransactions: ["POST", "/banking/transactions/recognize"] as RouteTuple,
+    incomingOther: ["POST", "/banking/incoming/other"] as RouteTuple,
     ignoreTransactions: ["POST", "/banking/transactions/ignore-batch"] as RouteTuple,
     restoreTransaction: ["POST", "/banking/transactions/:id/restore"] as RouteTuple,
     reconcileCommercial: ["POST", "/banking/transactions/:id/commercial-reconcile"] as RouteTuple,
@@ -833,6 +882,8 @@ export const ROUTES = {
     deactivate: ["PATCH", "/supplier-locations/:id/deactivate"] as RouteTuple,
     activate: ["PATCH", "/supplier-locations/:id/activate"] as RouteTuple,
     batchUpdate: ["PATCH", "/supplier-locations/:id/batch"] as RouteTuple,
+    partyWarehouses: ["GET", "/supplier-locations/by-party/:partyId"] as RouteTuple,
+    setPartyWarehouses: ["PUT", "/supplier-locations/by-party/:partyId"] as RouteTuple,
   },
   priceBulletins: {
     list: ["GET", "/price-bulletins"] as RouteTuple,
@@ -842,6 +893,11 @@ export const ROUTES = {
     update: ["PATCH", "/price-bulletins/:id"] as RouteTuple,
     publish: ["POST", "/price-bulletins/:id/publish"] as RouteTuple,
     void: ["POST", "/price-bulletins/:id/void"] as RouteTuple,
+    moitSetting: ["GET", "/price-bulletins/moit-email/setting"] as RouteTuple,
+    saveMoitSetting: ["PUT", "/price-bulletins/moit-email/setting"] as RouteTuple,
+    testMoitSender: ["POST", "/price-bulletins/moit-email/setting/test-sender"] as RouteTuple,
+    moitDraft: ["GET", "/price-bulletins/:id/moit-email"] as RouteTuple,
+    sendMoit: ["POST", "/price-bulletins/:id/moit-email"] as RouteTuple,
 
     productsSelect: ["GET", "/price-bulletins/products/select"] as RouteTuple,
     regionsSelect: ["GET", "/price-bulletins/regions/select"] as RouteTuple,
@@ -868,6 +924,11 @@ export const ROUTES = {
       "POST",
       "/price-bulletins/import-pdf/commit",
     ] as RouteTuple,
+  },
+  audit: {
+    list: ["GET", "/audit-logs"] as RouteTuple,
+    meta: ["GET", "/audit-logs/meta"] as RouteTuple,
+    detail: ["GET", "/audit-logs/:id"] as RouteTuple,
   },
   cron: {
     listJobs: ["GET", "/cron-jobs"] as RouteTuple,

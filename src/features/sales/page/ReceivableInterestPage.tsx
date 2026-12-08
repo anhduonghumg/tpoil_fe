@@ -10,7 +10,6 @@ import {
   InputNumber,
   Popconfirm,
   Space,
-  Table,
   Tooltip,
   Typography,
 } from "antd";
@@ -18,6 +17,7 @@ import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, EditOutlined, PercentageOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { PartySelect } from "../../../shared/ui/PartySelect";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { RefreshButton } from "../../../shared/ui/TableFilter";
 import { PERMS } from "../../../shared/authz/perms";
 import { useCan } from "../../../shared/authz/useCan";
@@ -231,7 +231,8 @@ export default function ReceivableInterestPage() {
         </Typography.Text>
       ) : null}
 
-      <Table<ReceivableInterestRow>
+      <CommonTable<ReceivableInterestRow>
+        tableKey="sales-receivable-interest"
         className="sales-grid"
         rowKey={(row) => row.customer.id}
         size="small"
@@ -243,7 +244,8 @@ export default function ReceivableInterestPage() {
         locale={{ emptyText: <Empty description="Không có khoản nợ nào trong kỳ." /> }}
         expandable={{
           expandedRowRender: (row) => (
-            <Table<ReceivableInterestItem>
+            <CommonTable<ReceivableInterestItem>
+              tableKey="sales-receivable-interest-items"
               className="sales-grid receivable-interest-items"
               rowKey="id"
               size="small"
@@ -410,7 +412,8 @@ const DepositRateDrawer: React.FC<{ open: boolean; canEdit: boolean; onClose: ()
           <Alert type="info" showIcon message="Bạn chỉ có quyền xem. Cần quyền quản lý tín dụng để thêm hoặc sửa lãi suất." />
         )}
 
-        <Table<DepositInterestRate>
+        <CommonTable<DepositInterestRate>
+          tableKey="sales-deposit-interest-rates"
           className="sales-grid"
           rowKey="id"
           size="small"

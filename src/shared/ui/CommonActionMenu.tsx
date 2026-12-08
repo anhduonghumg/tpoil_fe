@@ -8,6 +8,7 @@ import { hasPerm, type Need } from "../authz/authz";
 export type ActionKey =
   | "view"
   | "addressHistory"
+  | "ownerHistory"
   | "purchaseDefaults"
   | "edit"
   | "resetPassword"
@@ -22,7 +23,8 @@ export type ActionKey =
   | "cancel"
   | "copyNotice"
   | "printNotice"
-  | "printDecision";
+  | "printDecision"
+  | "sendMoit";
 
 export type ActionItem = {
   key: ActionKey;
@@ -37,9 +39,12 @@ export function CommonActionMenu({
   items,
   onAction,
   ariaLabel = "Chức năng",
+  compact = false,
 }: {
   items: ActionItem[];
   ariaLabel?: string;
+  /** Chỉ hiện nút ⋮, dùng cho cột thao tác hẹp. */
+  compact?: boolean;
   onAction: (key: ActionKey) => void;
 }) {
   const { permissions, ready } = useCan();
@@ -60,6 +65,7 @@ export function CommonActionMenu({
   return (
     <Dropdown
       trigger={["click"]}
+      placement={compact ? "bottomRight" : "bottomLeft"}
       menu={{
         items: menuItems,
         onClick: (info) => { info.domEvent.stopPropagation(); onAction(info.key as ActionKey); },
@@ -67,12 +73,13 @@ export function CommonActionMenu({
     >
       <Button
         size="small"
+        type={compact ? "text" : "default"}
         icon={<MoreOutlined />}
         aria-label={ariaLabel}
         onClick={event => event.stopPropagation()}
         disabled={!ready || menuItems.length === 0}
       >
-        Chức năng
+        {compact ? null : "Chức năng"}
       </Button>
     </Dropdown>
   );

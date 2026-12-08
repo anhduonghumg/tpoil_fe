@@ -1,122 +1,131 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
-import DailyStockReconciliationPage from "../features/operations/DailyStockReconciliationPage";
-import Login from "../features/auth/pages/Login";
-import ProfilePage from "../features/auth/pages/ProfilePage";
-import Dashboard from "../features/dashboard/pages/Dashboard";
-import MyTasksPage from "../features/workflow/page/MyTasksPage";
 import AppLayout from "../shared/components/Layout/AppLayout";
-import UsersList from "../features/employees/page/UsersList";
-import UserDetail from "../features/employees/page/UserDetail";
-import DepartmentsPage from "../features/departments/page/DepartmentsPage";
-import ContractsPage from "../features/contracts/page/ContractsPage";
-import ContractTypesPage from "../features/contract-types/page/ContractTypesPage";
-import { CustomerPage } from "../features/customers/page/CustomersPage";
-import { ContractsExpiryReportPage } from "../features/contracts/ui/ContractsExpiryReportPage";
-import { ContractsModuleLayout } from "../features/contracts/ui/ContractsModuleLayout";
-import CronJobsPage from "../features/cron/page/CronJobsPage";
-import RolesPage from "../features/rbac/roles/page/RolesPage";
-import UsersPage from "../features/users/page/UsersPage";
 import { PrivateShell } from "./PrivateShell";
 import RequireAnonymous from "./RequireAnonymous";
 import { RouteGuard } from "../shared/authz/RouteGuard";
 import { PERMS } from "../shared/authz/perms";
-import { CustomerGroupsPage } from "../features/customer-groups/page/CustomerGroupsPage";
-import PurchaseOrdersPage from "../features/purchases/page/PurchaseOrdersPage";
-import RetailPurchaseCreatePage from "../features/purchases/page/RetailPurchaseCreatePage";
-import RetailPurchaseDetailPage from "../features/purchases/page/RetailPurchaseDetailPage";
-import { ProductsPage } from "../features/products/page/ProductsPage";
-import { SupplierLocationsPage } from "../features/supplierLocations/page/SupplierLocationsPage";
-import { WarehouseRentalContractsPage } from "../features/supplierLocations/page/WarehouseRentalContractsPage";
-import PurchaseInvoiceUpsertPage from "../features/purchases/page/PurchaseInvoiceUpsertPage";
-import PurchaseInvoiceDetailPage from "../features/purchases/page/PurchaseInvoiceDetailPage";
-import CommercialLotPurchasesPage from "../features/commercial-lots/page/CommercialLotPurchasesPage";
-import CommercialLotPurchaseCreatePage from "../features/commercial-lots/page/CommercialLotPurchaseCreatePage";
-import CommercialLotPurchaseDetailPage from "../features/commercial-lots/page/CommercialLotPurchaseDetailPage";
-import SalesOrdersPage from "../features/sales/page/SalesOrdersPage";
-import SalesOrderDetailPage from "../features/sales/page/SalesOrderDetailPage";
-import SalesApprovalsPage from "../features/sales/page/SalesApprovalsPage";
-import SalesWithdrawalsPage from "../features/sales/page/SalesWithdrawalsPage";
-import CustomerStockPage from "../features/sales/page/CustomerStockPage";
-import ConsignmentStatementsPage from "../features/sales/page/ConsignmentStatementsPage";
-import SalesInvoiceRegisterPage from "../features/sales/page/SalesInvoiceRegisterPage";
-import SalesQuotasPage from "../features/sales/page/SalesQuotasPage";
-import SalesDeliveriesPage from "../features/sales/page/SalesDeliveriesPage";
-import InvoiceChangeReviewPage from "../features/sales/page/InvoiceChangeReviewPage";
-import SalesInvoicesPage from "../features/sales/page/SalesInvoicesPage";
-import InvoiceSettingsPage from "../features/sales/page/InvoiceSettingsPage";
-import ReceivablesPage from "../features/sales/page/ReceivablesPage";
-import ReceivableInterestPage from "../features/sales/page/ReceivableInterestPage";
-import SalesReceiptsPage from "../features/sales/page/SalesReceiptsPage";
-import PurchaseSourceProfitPage from "../features/sales/page/PurchaseSourceProfitPage";
-import SalesManagementReportPage from "../features/sales/page/SalesManagementReportPage";
-import SalesAliasesPage from "../features/sales/page/SalesAliasesPage";
-import CreditConfigPage from "../features/sales/page/CreditConfigPage";
-import BankingPaymentsPage from "../features/banking/page/BankingPaymentsPage";
-import BankingApprovalsPage from "../features/banking/page/BankingApprovalsPage";
-import BankingReconcilePage from "../features/banking/page/BankingReconcilePage";
-import BankingReportsPage from "../features/banking/page/BankingReportsPage";
-import BankAccountsPage from "../features/bank-accounts/page/BankAccountsPage";
-import BankImportTemplatesPage from "../features/bank-import-templates/ui/page/BankImportTemplatesPage";
-import BankPurposesPage from "../features/bank-purposes/page/BankPurposesPage";
-import PlattsPricesPage from "../features/platts-prices/page/PlattsPricesPage";
-import VcbRatesPage from "../features/vcb-rates/page/VcbRatesPage";
-import EnvironmentTaxesPage from "../features/environment-taxes/page/EnvironmentTaxesPage";
-import TaxRatesPage from "../features/tax-rates/page/TaxRatesPage";
-import TermPurchaseOrderCreatePage from "../features/purchase-term/ui/PurchaseTermCreatePage";
-import TermPurchaseOrdersPage from "../features/purchase-term/page/PurchaseTermPage";
-import TermPurchaseOrderDetailPage from "../features/purchase-term/page/TermPurchaseOrderDetailPage";
-import {
-  DriverListPage,
-  DriverDocumentPage,
-  ExpectedInventoryPage,
-  InventoryAccountingPage,
-  InventoryAvailabilityPage,
-  InventoryMatrixReportPage,
-  ShipOwnerListPage,
-  SalesTransportRequestDetailPage,
-  SalesTransportRequestListPage,
-  TransportVehicleSettingPage,
-  VehicleFuelLogPage,
-  VehicleMaintenanceExpensePage,
-  VehicleMonthlyFixedCostPage,
-  VehicleEfficiencyReportPage,
-  VehicleDispatchOrderDetailPage,
-  VehicleDispatchOrderFormPage,
-  VehicleDispatchOrderListPage,
-  VehicleListPage,
-  VehicleDocumentPage,
-  VesselListPage,
-  VesselDetailPage,
-  VesselDocumentListPage,
-  WarehouseReservationPage,
-  WarehouseTransferDetailPage,
-  WarehouseTransferFormPage,
-  WarehouseTransferListPage,
-} from "../features/operations/pages";
-import OperationsDashboardPage from "../features/operations/OperationsDashboardPage";
-import WarehouseDashboardPage from "../features/operations/WarehouseDashboardPage";
-import PriceDiscountPage from "../features/operations/PriceDiscountPage";
-import InventoryReceiptsPage from "../features/inventory-receipts/page/InventoryReceiptsPage";
-import StockCardPage from "../features/inventory-receipts/page/StockCardPage";
-import DailyStockReportPage from "../features/operations/DailyStockReportPage";
-import {
-  ShipCharterOrderDetailPage,
-  ShipCharterOrderFormPage,
-  ShipCharterOrderListPage,
-} from "../features/operations/ship-charter-order-pages";
-import {
-  ShipCharterAppendixDetailPage,
-  ShipCharterAppendixListPage,
-  ShipCharterContractDetailPage,
-  ShipCharterContractListPage,
-  ShipCharterDashboardPage,
-  ShipCharterInsuranceListPage,
-  ShipCharterInspectionListPage,
-  ShipFreightRatePage,
-  ShippingAgentRegistrationListPage,
-} from "../features/operations/ship-charter-master-pages";
-import OpeningBalancesPage from "../features/opening-balances/OpeningBalancesPage";
-import NotificationsCenterPage from "../features/notifications/page/NotificationsCenterPage";
+import { lazyPage } from "./lazyPage";
+
+// Mỗi màn một file riêng, chỉ tải khi mở. Màn mới cũng khai báo bằng lazyPage, không import thẳng.
+const SupplierPayablesPage = lazyPage(() => import("../features/supplier-payables/SupplierPayablesPage"));
+const DailyStockReconciliationPage = lazyPage(() => import("../features/operations/DailyStockReconciliationPage"));
+const Login = lazyPage(() => import("../features/auth/pages/Login"));
+const ProfilePage = lazyPage(() => import("../features/auth/pages/ProfilePage"));
+const Dashboard = lazyPage(() => import("../features/dashboard/pages/Dashboard"));
+const MyTasksPage = lazyPage(() => import("../features/workflow/page/MyTasksPage"));
+const UsersList = lazyPage(() => import("../features/employees/page/UsersList"));
+const UserDetail = lazyPage(() => import("../features/employees/page/UserDetail"));
+const DepartmentsPage = lazyPage(() => import("../features/departments/page/DepartmentsPage"));
+const ContractsPage = lazyPage(() => import("../features/contracts/page/ContractsPage"));
+const ContractTypesPage = lazyPage(() => import("../features/contract-types/page/ContractTypesPage"));
+const CustomerPage = lazyPage(() => import("../features/customers/page/CustomersPage").then((m) => ({ default: m.CustomerPage })));
+const ContractsExpiryReportPage = lazyPage(() => import("../features/contracts/ui/ContractsExpiryReportPage").then((m) => ({ default: m.ContractsExpiryReportPage })));
+const ContractsModuleLayout = lazyPage(() => import("../features/contracts/ui/ContractsModuleLayout").then((m) => ({ default: m.ContractsModuleLayout })));
+const BackupPage = lazyPage(() => import("../features/backups/BackupPage"));
+const CronJobsPage = lazyPage(() => import("../features/cron/page/CronJobsPage"));
+const AuditLogPage = lazyPage(() => import("../features/audit/page/AuditLogPage"));
+const RolesPage = lazyPage(() => import("../features/rbac/roles/page/RolesPage"));
+const UsersPage = lazyPage(() => import("../features/users/page/UsersPage"));
+const CustomerGroupsPage = lazyPage(() => import("../features/customer-groups/page/CustomerGroupsPage").then((m) => ({ default: m.CustomerGroupsPage })));
+const PurchaseOrdersPage = lazyPage(() => import("../features/purchases/page/PurchaseOrdersPage"));
+const RetailPurchaseCreatePage = lazyPage(() => import("../features/purchases/page/RetailPurchaseCreatePage"));
+const RetailPurchaseDetailPage = lazyPage(() => import("../features/purchases/page/RetailPurchaseDetailPage"));
+const ProductsPage = lazyPage(() => import("../features/products/page/ProductsPage").then((m) => ({ default: m.ProductsPage })));
+const SupplierLocationsPage = lazyPage(() => import("../features/supplierLocations/page/SupplierLocationsPage").then((m) => ({ default: m.SupplierLocationsPage })));
+const WarehouseRentalContractsPage = lazyPage(() => import("../features/supplierLocations/page/WarehouseRentalContractsPage").then((m) => ({ default: m.WarehouseRentalContractsPage })));
+const PurchaseInvoiceUpsertPage = lazyPage(() => import("../features/purchases/page/PurchaseInvoiceUpsertPage"));
+const PurchaseInvoiceDetailPage = lazyPage(() => import("../features/purchases/page/PurchaseInvoiceDetailPage"));
+const CommercialLotPurchasesPage = lazyPage(() => import("../features/commercial-lots/page/CommercialLotPurchasesPage"));
+const CommercialLotPurchaseCreatePage = lazyPage(() => import("../features/commercial-lots/page/CommercialLotPurchaseCreatePage"));
+const CommercialLotPurchaseDetailPage = lazyPage(() => import("../features/commercial-lots/page/CommercialLotPurchaseDetailPage"));
+const SalesOrdersPage = lazyPage(() => import("../features/sales/page/SalesOrdersPage"));
+const SalesOrderDetailPage = lazyPage(() => import("../features/sales/page/SalesOrderDetailPage"));
+const SalesApprovalsPage = lazyPage(() => import("../features/sales/page/SalesApprovalsPage"));
+const SalesWithdrawalsPage = lazyPage(() => import("../features/sales/page/SalesWithdrawalsPage"));
+const CustomerStockPage = lazyPage(() => import("../features/sales/page/CustomerStockPage"));
+const ConsignmentStatementsPage = lazyPage(() => import("../features/sales/page/ConsignmentStatementsPage"));
+const DocumentCheckPage = lazyPage(() => import("../features/sales/page/DocumentCheckPage"));
+const SalesSigningPage = lazyPage(() => import("../features/signing/SalesSigningPage"));
+const SignFilePage = lazyPage(() => import("../features/signing/SignFilePage"));
+const SalesInvoiceRegisterPage = lazyPage(() => import("../features/sales/page/SalesInvoiceRegisterPage"));
+const SalesQuotasPage = lazyPage(() => import("../features/sales/page/SalesQuotasPage"));
+const SalesDeliveriesPage = lazyPage(() => import("../features/sales/page/SalesDeliveriesPage"));
+const InvoiceChangeReviewPage = lazyPage(() => import("../features/sales/page/InvoiceChangeReviewPage"));
+const SalesInvoicesPage = lazyPage(() => import("../features/sales/page/SalesInvoicesPage"));
+const InvoiceSettingsPage = lazyPage(() => import("../features/sales/page/InvoiceSettingsPage"));
+const ReceivablesPage = lazyPage(() => import("../features/sales/page/ReceivablesPage"));
+const ReceivableInterestPage = lazyPage(() => import("../features/sales/page/ReceivableInterestPage"));
+const Customer360Page = lazyPage(() => import("../features/sales/customer-360/Customer360Page"));
+const SalesPaymentPlansPage = lazyPage(() => import("../features/sales/page/SalesPaymentPlansPage"));
+const SalesReceiptsPage = lazyPage(() => import("../features/sales/page/SalesReceiptsPage"));
+const PurchaseSourceProfitPage = lazyPage(() => import("../features/sales/page/PurchaseSourceProfitPage"));
+const SalesManagementReportPage = lazyPage(() => import("../features/sales/page/SalesManagementReportPage"));
+const SalesAliasesPage = lazyPage(() => import("../features/sales/page/SalesAliasesPage"));
+const CreditConfigPage = lazyPage(() => import("../features/sales/page/CreditConfigPage"));
+const BankingPaymentsPage = lazyPage(() => import("../features/banking/page/BankingPaymentsPage"));
+const BankingApprovalsPage = lazyPage(() => import("../features/banking/page/BankingApprovalsPage"));
+const BankingReconcilePage = lazyPage(() => import("../features/banking/page/BankingReconcilePage"));
+const BankingReportsPage = lazyPage(() => import("../features/banking/page/BankingReportsPage"));
+const BankAccountsPage = lazyPage(() => import("../features/bank-accounts/page/BankAccountsPage"));
+const BankImportTemplatesPage = lazyPage(() => import("../features/bank-import-templates/ui/page/BankImportTemplatesPage"));
+const BankPurposesPage = lazyPage(() => import("../features/bank-purposes/page/BankPurposesPage"));
+const PlattsPricesPage = lazyPage(() => import("../features/platts-prices/page/PlattsPricesPage"));
+const VcbRatesPage = lazyPage(() => import("../features/vcb-rates/page/VcbRatesPage"));
+const EnvironmentTaxesPage = lazyPage(() => import("../features/environment-taxes/page/EnvironmentTaxesPage"));
+const TaxRatesPage = lazyPage(() => import("../features/tax-rates/page/TaxRatesPage"));
+const TermPurchaseOrderCreatePage = lazyPage(() => import("../features/purchase-term/ui/PurchaseTermCreatePage"));
+const TermPurchaseOrdersPage = lazyPage(() => import("../features/purchase-term/page/PurchaseTermPage"));
+const PurchaseOrderTemplatesPage = lazyPage(() => import("../features/purchase-order-templates/page/PurchaseOrderTemplatesPage"));
+const SalesPrintTemplatesPage = lazyPage(() => import("../features/sales-print-templates/page/SalesPrintTemplatesPage"));
+const GoodsOriginsPage = lazyPage(() => import("../features/goods-origins/page/GoodsOriginsPage"));
+const TermPurchaseOrderDetailPage = lazyPage(() => import("../features/purchase-term/page/TermPurchaseOrderDetailPage"));
+const DriverListPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.DriverListPage })));
+const DriverDocumentPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.DriverDocumentPage })));
+const ExpectedInventoryPage = lazyPage(() => import("../features/operations/ExpectedInventoryPage").then((m) => ({ default: m.ExpectedInventoryPage })));
+const InventoryAccountingPage = lazyPage(() => import("../features/operations/pages").then((m) => ({ default: m.InventoryAccountingPage })));
+const InventoryAvailabilityPage = lazyPage(() => import("../features/operations/pages").then((m) => ({ default: m.InventoryAvailabilityPage })));
+const InventoryMatrixReportPage = lazyPage(() => import("../features/operations/pages").then((m) => ({ default: m.InventoryMatrixReportPage })));
+const ShipOwnerListPage = lazyPage(() => import("../features/operations/ship-master-pages").then((m) => ({ default: m.ShipOwnerListPage })));
+const SalesTransportRequestDetailPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.SalesTransportRequestDetailPage })));
+const SalesTransportRequestListPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.SalesTransportRequestListPage })));
+const TransportVehicleSettingPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.TransportVehicleSettingPage })));
+const VehicleFuelLogPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleFuelLogPage })));
+const VehicleMaintenanceExpensePage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleMaintenanceExpensePage })));
+const VehicleMonthlyFixedCostPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleMonthlyFixedCostPage })));
+const VehicleEfficiencyReportPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleEfficiencyReportPage })));
+const VehicleDispatchOrderDetailPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleDispatchOrderDetailPage })));
+const VehicleDispatchOrderFormPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleDispatchOrderFormPage })));
+const VehicleDispatchOrderListPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleDispatchOrderListPage })));
+const VehicleListPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleListPage })));
+const VehicleDocumentPage = lazyPage(() => import("../features/operations/road-vehicle-pages").then((m) => ({ default: m.VehicleDocumentPage })));
+const VesselListPage = lazyPage(() => import("../features/operations/ship-master-pages").then((m) => ({ default: m.VesselListPage })));
+const VesselDetailPage = lazyPage(() => import("../features/operations/ship-master-pages").then((m) => ({ default: m.VesselDetailPage })));
+const VesselDocumentListPage = lazyPage(() => import("../features/operations/ship-master-pages").then((m) => ({ default: m.VesselDocumentListPage })));
+const WarehouseReservationPage = lazyPage(() => import("../features/operations/WarehouseReservationPage").then((m) => ({ default: m.WarehouseReservationPage })));
+const WarehouseTransferDetailPage = lazyPage(() => import("../features/operations/warehouse-transfer-pages").then((m) => ({ default: m.WarehouseTransferDetailPage })));
+const WarehouseTransferFormPage = lazyPage(() => import("../features/operations/warehouse-transfer-pages").then((m) => ({ default: m.WarehouseTransferFormPage })));
+const WarehouseTransferListPage = lazyPage(() => import("../features/operations/warehouse-transfer-pages").then((m) => ({ default: m.WarehouseTransferListPage })));
+const OperationsDashboardPage = lazyPage(() => import("../features/operations/OperationsDashboardPage"));
+const WarehouseDashboardPage = lazyPage(() => import("../features/operations/WarehouseDashboardPage"));
+const PriceDiscountPage = lazyPage(() => import("../features/operations/PriceDiscountPage"));
+const InventoryReceiptsPage = lazyPage(() => import("../features/inventory-receipts/page/InventoryReceiptsPage"));
+const StockCardPage = lazyPage(() => import("../features/inventory-receipts/page/StockCardPage"));
+const DailyStockReportPage = lazyPage(() => import("../features/operations/DailyStockReportPage"));
+const ShipCharterOrderDetailPage = lazyPage(() => import("../features/operations/ship-charter-order-pages").then((m) => ({ default: m.ShipCharterOrderDetailPage })));
+const ShipCharterOrderFormPage = lazyPage(() => import("../features/operations/ship-charter-order-pages").then((m) => ({ default: m.ShipCharterOrderFormPage })));
+const ShipCharterOrderListPage = lazyPage(() => import("../features/operations/ship-charter-order-pages").then((m) => ({ default: m.ShipCharterOrderListPage })));
+const ShipCharterAppendixDetailPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterAppendixDetailPage })));
+const ShipCharterAppendixListPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterAppendixListPage })));
+const ShipCharterContractDetailPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterContractDetailPage })));
+const ShipCharterContractListPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterContractListPage })));
+const ShipCharterDashboardPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterDashboardPage })));
+const ShipCharterInsuranceListPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterInsuranceListPage })));
+const ShipCharterInspectionListPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipCharterInspectionListPage })));
+const ShipFreightRatePage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShipFreightRatePage })));
+const ShippingAgentRegistrationListPage = lazyPage(() => import("../features/operations/ship-charter-master-pages").then((m) => ({ default: m.ShippingAgentRegistrationListPage })));
+const OpeningBalancesPage = lazyPage(() => import("../features/opening-balances/OpeningBalancesPage"));
+const SigningSettingsPage = lazyPage(() => import("../features/signing/SigningSettingsPage"));
+const NotificationsCenterPage = lazyPage(() => import("../features/notifications/page/NotificationsCenterPage"));
 
 export const router = createBrowserRouter([
   {
@@ -239,6 +248,22 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/sales/customer-360/:id?",
+            element: (
+              <RouteGuard need={PERMS.SALES_PROFITABILITY_VIEW}>
+                <Customer360Page />
+              </RouteGuard>
+            ),
+          },
+          {
+            path: "/sales/payment-plans",
+            element: (
+              <RouteGuard need={PERMS.SALES_RECEIVABLE_VIEW}>
+                <SalesPaymentPlansPage />
+              </RouteGuard>
+            ),
+          },
+          {
             path: "/sales/receivable-interest",
             element: (
               <RouteGuard need={PERMS.SALES_RECEIVABLE_VIEW}>
@@ -342,6 +367,26 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/sales/document-check",
+            element: (
+              <RouteGuard need={PERMS.SALES_VIEW}>
+                <DocumentCheckPage />
+              </RouteGuard>
+            ),
+          },
+          { path: "/sales/signing", element: <Navigate to="/signing/queue" replace /> },
+          { path: "/signing", element: <Navigate to="/signing/queue" replace /> },
+          {
+            // Module Ký số: danh sách chờ ký (yêu cầu từ các màn khác) và tự ký file.
+            path: "/signing/queue",
+            element: (
+              <RouteGuard need={PERMS.SALES_VIEW}>
+                <SalesSigningPage />
+              </RouteGuard>
+            ),
+          },
+          { path: "/signing/upload", element: <SignFilePage /> },
+          {
             path: "/commercial-purchases/lots",
             element: <RouteGuard need={PERMS.PURCHASES_VIEW}><CommercialLotPurchasesPage /></RouteGuard>,
           },
@@ -388,6 +433,18 @@ export const router = createBrowserRouter([
           {
             path: "/purchase-terms",
             element: <RouteGuard need={PERMS.PURCHASES_VIEW}><TermPurchaseOrdersPage /></RouteGuard>,
+          },
+          {
+            path: "/purchase/goods-origins",
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><GoodsOriginsPage /></RouteGuard>,
+          },
+          {
+            path: "/purchase-order-templates",
+            element: <RouteGuard need={PERMS.PURCHASES_VIEW}><PurchaseOrderTemplatesPage /></RouteGuard>,
+          },
+          {
+            path: "/sales/print-templates",
+            element: <RouteGuard need={PERMS.SALES_VIEW}><SalesPrintTemplatesPage /></RouteGuard>,
           },
           {
             path: "/purchase-terms/:id",
@@ -502,7 +559,7 @@ export const router = createBrowserRouter([
           },
           {
             path: "/banking/approvals",
-            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.BANKING_VIEW) || ctx.permissions.has(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE)}><BankingApprovalsPage /></RouteGuard>,
+            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.BANKING_VIEW) || ctx.permissions.has(PERMS.PURCHASES_PAYMENT_REQUESTS_APPROVE) || ctx.permissions.has(PERMS.OPERATIONS_PAYMENT_REQUESTS_APPROVE)}><BankingApprovalsPage /></RouteGuard>,
           },
           {
             path: "/banking/reconcile",
@@ -537,6 +594,10 @@ export const router = createBrowserRouter([
             element: <CustomerGroupsPage />,
           },
           {
+            path: "/purchase/payables",
+            element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.PURCHASES_VIEW) || ctx.permissions.has(PERMS.BANKING_VIEW)}><SupplierPayablesPage /></RouteGuard>,
+          },
+          {
             path: "suppliers",
             element: <CustomerPage partyTypeDefault="SUPPLIER" />,
           },
@@ -550,7 +611,9 @@ export const router = createBrowserRouter([
           },
           { path: "contractTypes", element: <ContractTypesPage /> },
           { path: "cron", element: <CronJobsPage /> },
+          { path: "settings/audit-logs", element: <AuditLogPage /> },
           { path: "settings/roles", element: <RolesPage /> },
+          { path: "settings/backups", element: <RouteGuard need={PERMS.SYSTEM_RBAC_ADMIN}><BackupPage /></RouteGuard> },
           { path: "settings/customer-groups", element: <CustomerGroupsPage /> },
           { path: "settings/products", element: <ProductsPage /> },
           { path: "settings/inventory", element: <SupplierLocationsPage /> },
@@ -559,6 +622,19 @@ export const router = createBrowserRouter([
             path: "settings/price-bulletins",
             element: (
               <Navigate to="/operations/price-discounts?tab=price" replace />
+            ),
+          },
+          {
+            path: "settings/signing",
+            element: (
+              <RouteGuard
+                need={(ctx) =>
+                  ctx.permissions.has(PERMS.SYSTEM_SIGNING_CONFIGURE) ||
+                  ctx.permissions.has(PERMS.SYSTEM_RBAC_ADMIN)
+                }
+              >
+                <SigningSettingsPage />
+              </RouteGuard>
             ),
           },
           {

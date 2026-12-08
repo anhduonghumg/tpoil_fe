@@ -533,6 +533,15 @@ export type SubmitSalesOrdersBatchResult = {
   failed: number;
 };
 
+/** Kết quả áp CK công bố cho các đơn nháp; dòng không áp được nằm trong `problems`. */
+export type ApplyAnnouncedDiscountsResult = {
+  updatedOrders: number;
+  updatedLines: number;
+  /** Đơn không còn là nháp nên bỏ qua. */
+  skippedOrders: string[];
+  problems: Array<{ orderNo: string; lineNo: number; message: string }>;
+};
+
 // ===== Rút lô =====
 
 export type SalesWithdrawalStatus =
@@ -1963,7 +1972,12 @@ export type MisaEnvironmentConfig =
       taxCode: string | null;
       username: string | null;
       hasPassword: boolean;
-      hasAppId: boolean;
+      /** ClientID đã che (VD "a1b***9f0"). */
+      clientId: string | null;
+      hasClientId: boolean;
+      hasClientSecret: boolean;
+      /** Token MISA còn hạn tới lúc nào; null = chưa đăng nhập được / đã hết hạn. */
+      tokenExpiresAt: string | null;
       templateNo: string | null;
       serial: string | null;
       signType: number;
@@ -1991,14 +2005,37 @@ export type MisaSettings = {
   environments: MisaEnvironmentConfig[];
 };
 
-/** User, mật khẩu và appId để trống = giữ nguyên giá trị đang lưu. */
+/** Một ký hiệu đã đăng ký trên meInvoice (GET /invoice/templates). */
+export type MisaTemplate = {
+  invSeries: string;
+  templateNo: string | null;
+  name: string | null;
+  invoiceWithCode: boolean;
+  isInvoiceSummary: boolean;
+  inactive: boolean;
+};
+
+/** Kết quả Kiểm tra kết nối: thành công kèm ký hiệu, hoặc cần nhập OTP. */
+export type MisaConnectionResult =
+  | {
+      ok: true;
+      tokenExpiresAt: string;
+      templates: MisaTemplate[];
+      year: number;
+      /** Ký hiệu đang cấu hình (quy về năm kiểm tra) có trên tài khoản MISA không. */
+      serialCheck: { configured: string; expected: string; found: boolean };
+    }
+  | { ok: false; requiresOtp: true; userId: string; message: string };
+
+/** User, mật khẩu, ClientID và ClientSecret để trống = giữ nguyên giá trị đang lưu. */
 export type UpdateMisaSettingsPayload = {
   environment: InvoiceEnvironment;
   baseUrl: string;
   taxCode: string;
   username?: string;
   password?: string;
-  appId?: string;
+  clientId?: string;
+  clientSecret?: string;
   templateNo: string;
   serial: string;
   signType?: number;
@@ -2094,6 +2131,8 @@ export type ConsignmentStatementSummaryRow = {
 
 export type ConsignmentStatementDeliveryRow = {
   date: string;
+  /** Đơn của chuyến: đơn lẻ được giao hoặc đơn lô được rút. */
+  orderNo: string;
   vehiclePlate: string;
   driverName: string;
   warehouseName: string;
@@ -2108,6 +2147,8 @@ export type ConsignmentStatementRow = {
   purchasedQty: number;
   deliveredQty: number;
   closingQty: number;
+  /** Có hàng gửi trong kỳ — không thì bảng kê chỉ có phần kê chuyến giao (khách chỉ mua lẻ). */
+  hasConsignment: boolean;
   deliveryCount: number;
   summary: ConsignmentStatementSummaryRow[];
   deliveries: ConsignmentStatementDeliveryRow[];
@@ -2163,8 +2204,58 @@ export type SalesInvoiceRegisterRow = {
 };
 
 export type SalesInvoiceRegisterResult = {
+  /** Người nộp thuế in trên tiêu đề bảng kê. */
+  company: { name: string; taxCode: string; address: string };
   rows: SalesInvoiceRegisterRow[];
   truncated: boolean;
   totals: { invoiceCount: number; cancelledCount: number; qty: number; netAmount: number; taxAmount: number; lineTotal: number };
   byTaxRate: Array<{ taxLabel: string; netAmount: number; taxAmount: number; lineTotal: number }>;
+};
+
+// ===== Kế hoạch thanh toán đơn lô =====
+
+export type SalesPaymentPlanStatus = "OVERDUE" | "DUE_SOON" | "UPCOMING" | "PAID";
+
+export type SalesPaymentPlansQuery = {
+  status?: SalesPaymentPlanStatus;
+  keyword?: string;
+  customerPartyId?: string;
+  accountingOwnerEmpId?: string;
+  dueFrom?: string;
+  dueTo?: string;
+  page?: number;
+  limit?: number;
+};
+
+/** Một đợt trong lịch thanh toán của đơn lô đã duyệt; số tiền gồm VAT. */
+export type SalesPaymentPlanRow = {
+  id: string;
+  salesOrderId: string;
+  orderNo: string;
+  orderDate: string;
+  lotInvoiceMode: SalesLotInvoiceMode | null;
+  customer: { id: string; code: string | null; name: string };
+  accountant: { id: string; code: string | null; fullName: string } | null;
+  installmentNo: number;
+  installmentCount: number;
+  dueDate: string;
+  /** Âm = đã quá hạn. */
+  daysToDue: number;
+  percent: string | null;
+  note: string | null;
+  expectedAmount: string;
+  invoicedAmount: string;
+  collectedAmount: string;
+  remainingAmount: string;
+  invoiceState: "NONE" | "PARTIAL" | "FULL";
+  status: SalesPaymentPlanStatus;
+};
+
+export type SalesPaymentPlansResult = {
+  items: SalesPaymentPlanRow[];
+  total: number;
+  page: number;
+  limit: number;
+  counts: Record<"ALL" | SalesPaymentPlanStatus, number>;
+  totals: { expectedAmount: string; collectedAmount: string; remainingAmount: string };
 };

@@ -6,7 +6,7 @@ import { CronJobSummary, PagedCronJobRuns } from "./types";
 export const CronApi = {
   listJobs: (): Promise<CronJobSummary[]> =>
     apiCall<ApiResponse<CronJobSummary[]>>("cron.listJobs", {}).then(
-      (r) => r.data ?? []
+      (r) => r.data?.data ?? []
     ),
 
   listRuns: (
@@ -17,5 +17,5 @@ export const CronApi = {
     apiCall<ApiResponse<PagedCronJobRuns>>("cron.listRuns", {
       params: { id: jobId },
       query: { page, pageSize },
-    }).then((r) => r.data!),
+    }).then((r) => r.data!.data!),
 };

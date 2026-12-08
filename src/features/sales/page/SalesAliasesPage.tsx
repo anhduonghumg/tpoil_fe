@@ -16,6 +16,8 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable, TextColumnFilter } from "../../../shared/ui/CommonTable";
+import type { CommonColumnTool } from "../../../shared/ui/CommonTable";
 import { ImportOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { PartySelect } from "../../../shared/ui/PartySelect";
@@ -188,6 +190,13 @@ export default function SalesAliasesPage() {
         ) : null,
     },
   ];
+  const columnTools: Record<string, CommonColumnTool> = {
+    externalName: {
+      label: "Tìm cách viết",
+      active: Boolean(keyword),
+      render: (close) => <TextColumnFilter label="Cách viết" value={keyword} onApply={(value) => { setKeyword(value ?? ""); setSearchText(value ?? ""); setPage(1); }} close={close} />,
+    },
+  };
 
   const unmatchedColumns: ColumnsType<UnmatchedAlias> = [
     { title: "Cách viết chưa nhận ra", dataIndex: "text" },
@@ -390,11 +399,13 @@ export default function SalesAliasesPage() {
                   }
                 />
 
-                <Table<SalesEntityAlias>
+                <CommonTable<SalesEntityAlias>
+                  tableKey="sales-aliases"
                   rowKey="id"
                   size="small"
                   loading={listQuery.isLoading}
                   columns={columns}
+                  columnTools={columnTools}
                   dataSource={listQuery.data?.items ?? []}
                   scroll={{ x: 900 }}
                   pagination={{
@@ -427,7 +438,8 @@ export default function SalesAliasesPage() {
                   Những cách viết mà nhập nhanh liên tục không hiểu. Gán chúng cho đúng đơn vị thì
                   lần sau máy tự khớp.
                 </Typography.Paragraph>
-                <Table<UnmatchedAlias>
+                <CommonTable<UnmatchedAlias>
+                  tableKey="sales-aliases-unmatched"
                   rowKey={(row) => `${row.entityType}-${row.text}`}
                   size="small"
                   loading={unmatchedQuery.isLoading}

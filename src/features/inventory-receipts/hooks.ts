@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
 import { InventoryReceiptsApi } from "./api";
-import type { GoodsReceiptIssueMode, InventoryReceiptListQuery, StockCardQuery } from "./types";
+import type { GoodsReceiptIssueMode, InventoryReceipt, InventoryReceiptListQuery, StockCardQuery } from "./types";
+
+type ReceiptTarget = Pick<InventoryReceipt, "id" | "pendingWithdrawal">;
 
 export function useInventoryReceipts(query: InventoryReceiptListQuery) {
   return useQuery({
@@ -23,20 +25,26 @@ export function useInventoryReceiptDetail(id?: string) {
 function useRefreshReceipts() {
   const client = useQueryClient();
   return () => {
-    client.invalidateQueries({ queryKey: ["inventory-receipts"] });
-    client.invalidateQueries({ queryKey: ["purchaseOrders"] });
+    for (const key of ["inventory-receipts", "purchaseOrders", "commercial-lots", "operations", "workflow", "notifications"]) {
+      client.invalidateQueries({ queryKey: [key] });
+    }
+    setTimeout(() => client.invalidateQueries({ queryKey: ["workflow"] }), 1500);
   };
 }
 
 export function useConfirmInventoryReceipt() {
   const refresh = useRefreshReceipts();
   return useMutation({
-    mutationFn: ({ id, issueMode }: { id: string; issueMode?: GoodsReceiptIssueMode }) =>
-      InventoryReceiptsApi.confirm(id, issueMode),
+    mutationFn: ({ id, issueMode, pendingWithdrawal }: ReceiptTarget & { issueMode?: GoodsReceiptIssueMode }) =>
+      pendingWithdrawal
+        ? InventoryReceiptsApi.confirmWithdrawal(pendingWithdrawal.purchaseOrderId, pendingWithdrawal.id)
+        : InventoryReceiptsApi.confirm(id, issueMode),
     onSuccess: (result, variables) => {
       refresh();
       notify.success(
-        variables.issueMode === "SELL_ONLY"
+        variables.pendingWithdrawal
+          ? "Đã xác nhận rút lô, nhập kho và cộng tồn"
+          : variables.issueMode === "SELL_ONLY"
           ? "Đã nhập kho: hàng được bán, chưa được xuất. Bấm Mở xuất khi hàng về thật."
           : "Đã xác nhận nhập kho và cộng tồn",
       );
@@ -69,7 +77,12 @@ export function useReleaseIssueInventoryReceipt() {
 export function useVoidInventoryReceipt() {
   const refresh = useRefreshReceipts();
   return useMutation({
-    mutationFn: (id: string) => InventoryReceiptsApi.void(id),
+    mutationFn: (target: string | ReceiptTarget) => {
+      const { id, pendingWithdrawal } = typeof target === "string" ? { id: target, pendingWithdrawal: undefined } : target;
+      return pendingWithdrawal
+        ? InventoryReceiptsApi.cancelWithdrawal(pendingWithdrawal.purchaseOrderId, pendingWithdrawal.id)
+        : InventoryReceiptsApi.void(id);
+    },
     onSuccess: () => {
       refresh();
       notify.success("Đã hủy đề nghị nhập hàng");

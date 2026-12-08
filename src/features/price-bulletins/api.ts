@@ -10,12 +10,16 @@ import type {
   UpdatePriceBulletinPayload,
   ProductOption,
   RegionOption,
+  MoitEmailSetting,
+  MoitEmailDraft,
+  MoitSenderInput,
 } from "./types";
 
 export const PriceBulletinsApi = {
-  list: (query: PriceBulletinListQuery) =>
+  list: ({ productIds, ...query }: PriceBulletinListQuery) =>
     apiCall<ApiResponse<Paged<PriceBulletinListItem>>>("priceBulletins.list", {
-      query,
+      // Danh sách mặt hàng gửi dạng "id1,id2" cho chắc, khỏi phụ thuộc cách tuần tự hóa mảng trên URL.
+      query: { ...query, productIds: productIds?.length ? productIds.join(",") : undefined } as any,
     }).then((r) => r.data!.data),
 
   detail: (id: string) =>
@@ -57,6 +61,32 @@ export const PriceBulletinsApi = {
     http
       .request<Blob>({ method: "GET", url: `/price-bulletins/${id}/decision.pdf`, responseType: "blob" })
       .then((response) => response.data),
+
+  /** Email nhận quyết định điều chỉnh giá của Bộ Công Thương (cài đặt chung). */
+  moitSetting: () =>
+    apiCall<ApiResponse<MoitEmailSetting>>("priceBulletins.moitSetting").then((r) => (r.data!.data ?? r.data) as any as MoitEmailSetting),
+
+  /** Đăng nhập thử hộp thư gửi, không gửi thư. Sai thì máy chủ trả lỗi nguyên văn (VD 535). */
+  testMoitSender: (data: MoitSenderInput) =>
+    apiCall<ApiResponse<{ ok: boolean; from: string | null }>>("priceBulletins.testMoitSender", { data }).then(
+      (r) => (r.data!.data ?? r.data) as any as { ok: boolean; from: string | null },
+    ),
+
+  saveMoitSetting: (data: { to: string[]; cc: string[]; sender?: MoitSenderInput }) =>
+    apiCall<ApiResponse<MoitEmailSetting>>("priceBulletins.saveMoitSetting", { data }).then(
+      (r) => (r.data!.data ?? r.data) as any as MoitEmailSetting,
+    ),
+
+  /** Thư soạn sẵn để xác nhận trước khi gửi: người nhận, tiêu đề, tên file, lần gửi trước. */
+  moitDraft: (id: string) =>
+    apiCall<ApiResponse<MoitEmailDraft>>("priceBulletins.moitDraft", { params: { id } }).then(
+      (r) => (r.data!.data ?? r.data) as any as MoitEmailDraft,
+    ),
+
+  sendMoit: (id: string, data: { to: string[]; cc: string[]; subject: string; body?: string }) =>
+    apiCall<ApiResponse<{ sentAt: string }>>("priceBulletins.sendMoit", { params: { id }, data }).then(
+      (r) => (r.data!.data ?? r.data) as any,
+    ),
 
   /** Mặt hàng được phép lên bảng giá, đã sắp đúng thứ tự của mẫu văn bản. */
   productsSelect: () =>

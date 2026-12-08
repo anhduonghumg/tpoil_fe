@@ -1,0 +1,96 @@
+.sales-print-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 8px;
+  flex-wrap: wrap;
+}
+
+.sales-print-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  height: 100%;
+}
+
+.sales-print-editor-form {
+  overflow: auto;
+  padding: 14px;
+  border-right: 1px solid #eef2f7;
+}
+
+.sales-print-editor-preview {
+  background: #f6f8fb;
+  padding: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sales-print-editor-preview iframe {
+  flex: 1;
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .sales-print-editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 70vh;
+    height: auto;
+  }
+
+  .sales-print-editor-form {
+    border-right: 0;
+    border-bottom: 1px solid #eef2f7;
+  }
+}
+
+/* Danh sách mẫu in trên màn khách hàng */
+.customer-print-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.customer-print-list .ant-btn {
+  justify-content: flex-start;
+  padding-inline: 4px;
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+  text-align: left;
+}
+
+/* Hộp in đơn đặt hàng */
+.orders-print-filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.orders-print-template {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.orders-print-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-align: left;
+}
+
+@media (max-width: 767px) {
+  .orders-print-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

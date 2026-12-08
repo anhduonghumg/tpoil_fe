@@ -108,8 +108,8 @@ export default function CustomerContractsModal({
           key="remove"
           danger
           type="primary"
-          disabled={!selectedRowKeys.length || unassignMutation.isLoading}
-          loading={unassignMutation.isLoading}
+          disabled={!selectedRowKeys.length || unassignMutation.isPending}
+          loading={unassignMutation.isPending}
           onClick={handleUnassign}
         >
           Gỡ khỏi khách hàng

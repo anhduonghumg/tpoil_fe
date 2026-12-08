@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { Button, Flex, Space, Dropdown } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { useSearchParams } from "react-router-dom";
 import {
   useContractList,
   useDeleteContract,
@@ -69,6 +70,23 @@ export const ContractsPage: React.FC = () => {
   const [isOverlayOpen, setOverlayOpen] = useState(false);
   const [overlayMode, setOverlayMode] = useState<"create" | "edit">("create");
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [renewalOfId, setRenewalOfId] = useState<string | undefined>(undefined);
+
+  // Nút ở "Việc của tôi" (Pháp chế) mở thẳng hợp đồng: ?edit=<id> để sửa / tải bản ký, ?renew=<id> để lập HĐ gia hạn.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const edit = searchParams.get("edit");
+    const renew = searchParams.get("renew");
+    if (!edit && !renew) return;
+    setOverlayMode(edit ? "edit" : "create");
+    setEditingId(edit ?? undefined);
+    setRenewalOfId(edit ? undefined : renew ?? undefined);
+    setOverlayOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("edit");
+    next.delete("renew");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   // Import Excel
   const [importOpen, setImportOpen] = useState(false);
@@ -112,6 +130,7 @@ export const ContractsPage: React.FC = () => {
   const handleCreate = () => {
     setOverlayMode("create");
     setEditingId(undefined);
+    setRenewalOfId(undefined);
     setOverlayOpen(true);
   };
 
@@ -383,9 +402,11 @@ export const ContractsPage: React.FC = () => {
         open={isOverlayOpen}
         mode={overlayMode}
         contractId={overlayMode === "edit" ? editingId : undefined}
+        renewalOfId={overlayMode === "create" ? renewalOfId : undefined}
         onClose={() => {
           setOverlayOpen(false);
           setEditingId(undefined);
+          setRenewalOfId(undefined);
         }}
         onSuccess={handleUpsertSuccess}
       />

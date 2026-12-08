@@ -1,0 +1,39 @@
+a978b29e53c7e683bb41b80e35642e2b
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.SalesWorkflowEventsService = void 0;
+const common_1 = require("@nestjs/common");
+/**
+ * Append-only business audit. Must be called with the SAME transaction client as the
+ * state transition it records (spec v1.2 §3.10) — the HTTP AuditService uses its own
+ * connection and cannot guarantee atomicity.
+ */
+let SalesWorkflowEventsService = class SalesWorkflowEventsService {
+    record(tx, input) {
+        return tx.salesWorkflowEvent.create({
+            data: {
+                entityType: input.entityType,
+                entityId: input.entityId,
+                eventType: input.eventType,
+                fromStatus: input.fromStatus ?? null,
+                toStatus: input.toStatus ?? null,
+                actorId: input.actorId ?? null,
+                reason: input.reason ?? null,
+                version: input.version ?? null,
+                cycle: input.cycle ?? null,
+                metadata: input.metadata,
+            },
+        });
+    }
+};
+exports.SalesWorkflowEventsService = SalesWorkflowEventsService;
+exports.SalesWorkflowEventsService = SalesWorkflowEventsService = __decorate([
+    (0, common_1.Injectable)()
+], SalesWorkflowEventsService);
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJmaWxlIjoiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXG1vZHVsZXNcXHNhbGVzXFxzYWxlcy13b3JrZmxvdy1ldmVudHMuc2VydmljZS50cyIsIm1hcHBpbmdzIjoiOzs7Ozs7Ozs7QUFBQSwyQ0FBMkM7QUEwQjNDOzs7O0dBSUc7QUFFSSxJQUFNLDBCQUEwQixHQUFoQyxNQUFNLDBCQUEwQjtJQUNuQyxNQUFNLENBQUMsRUFBd0QsRUFBRSxLQUE4QjtRQUMzRixPQUFPLEVBQUUsQ0FBQyxrQkFBa0IsQ0FBQyxNQUFNLENBQUM7WUFDaEMsSUFBSSxFQUFFO2dCQUNGLFVBQVUsRUFBRSxLQUFLLENBQUMsVUFBVTtnQkFDNUIsUUFBUSxFQUFFLEtBQUssQ0FBQyxRQUFRO2dCQUN4QixTQUFTLEVBQUUsS0FBSyxDQUFDLFNBQVM7Z0JBQzFCLFVBQVUsRUFBRSxLQUFLLENBQUMsVUFBVSxJQUFJLElBQUk7Z0JBQ3BDLFFBQVEsRUFBRSxLQUFLLENBQUMsUUFBUSxJQUFJLElBQUk7Z0JBQ2hDLE9BQU8sRUFBRSxLQUFLLENBQUMsT0FBTyxJQUFJLElBQUk7Z0JBQzlCLE1BQU0sRUFBRSxLQUFLLENBQUMsTUFBTSxJQUFJLElBQUk7Z0JBQzVCLE9BQU8sRUFBRSxLQUFLLENBQUMsT0FBTyxJQUFJLElBQUk7Z0JBQzlCLEtBQUssRUFBRSxLQUFLLENBQUMsS0FBSyxJQUFJLElBQUk7Z0JBQzFCLFFBQVEsRUFBRSxLQUFLLENBQUMsUUFBUTthQUMzQjtTQUNKLENBQUMsQ0FBQTtJQUNOLENBQUM7Q0FDSixDQUFBO0FBakJZLGdFQUEwQjtxQ0FBMUIsMEJBQTBCO0lBRHRDLElBQUEsbUJBQVUsR0FBRTtHQUNBLDBCQUEwQixDQWlCdEMiLCJuYW1lcyI6W10sInNvdXJjZXMiOlsiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXG1vZHVsZXNcXHNhbGVzXFxzYWxlcy13b3JrZmxvdy1ldmVudHMuc2VydmljZS50cyJdLCJzb3VyY2VzQ29udGVudCI6WyJpbXBvcnQgeyBJbmplY3RhYmxlIH0gZnJvbSAnQG5lc3Rqcy9jb21tb24nXG5pbXBvcnQgeyBQcmlzbWEgfSBmcm9tICdAcHJpc21hL2NsaWVudCdcblxuZXhwb3J0IHR5cGUgU2FsZXNXb3JrZmxvd0VudGl0eVR5cGUgPVxuICAgIHwgJ1NBTEVTX09SREVSJ1xuICAgIHwgJ1NBTEVTX0FQUFJPVkFMJ1xuICAgIHwgJ1NBTEVTX1dJVEhEUkFXQUwnXG4gICAgfCAnU0FMRVNfREVMSVZFUlknXG4gICAgfCAnU0FMRVNfSU5WT0lDRSdcbiAgICB8ICdTQUxFU19SRUNPTkNJTElBVElPTidcbiAgICB8ICdTQUxFU19PUkRFUl9BREpVU1RNRU5UJ1xuICAgIHwgJ1NBTEVTX1JFVFVSTidcblxuZXhwb3J0IHR5cGUgU2FsZXNXb3JrZmxvd0V2ZW50SW5wdXQgPSB7XG4gICAgZW50aXR5VHlwZTogU2FsZXNXb3JrZmxvd0VudGl0eVR5cGVcbiAgICBlbnRpdHlJZDogc3RyaW5nXG4gICAgZXZlbnRUeXBlOiBzdHJpbmdcbiAgICBmcm9tU3RhdHVzPzogc3RyaW5nIHwgbnVsbFxuICAgIHRvU3RhdHVzPzogc3RyaW5nIHwgbnVsbFxuICAgIGFjdG9ySWQ/OiBzdHJpbmcgfCBudWxsXG4gICAgcmVhc29uPzogc3RyaW5nIHwgbnVsbFxuICAgIHZlcnNpb24/OiBudW1iZXIgfCBudWxsXG4gICAgY3ljbGU/OiBudW1iZXIgfCBudWxsXG4gICAgbWV0YWRhdGE/OiBQcmlzbWEuSW5wdXRKc29uT2JqZWN0XG59XG5cbi8qKlxuICogQXBwZW5kLW9ubHkgYnVzaW5lc3MgYXVkaXQuIE11c3QgYmUgY2FsbGVkIHdpdGggdGhlIFNBTUUgdHJhbnNhY3Rpb24gY2xpZW50IGFzIHRoZVxuICogc3RhdGUgdHJhbnNpdGlvbiBpdCByZWNvcmRzIChzcGVjIHYxLjIgwqczLjEwKSDigJQgdGhlIEhUVFAgQXVkaXRTZXJ2aWNlIHVzZXMgaXRzIG93blxuICogY29ubmVjdGlvbiBhbmQgY2Fubm90IGd1YXJhbnRlZSBhdG9taWNpdHkuXG4gKi9cbkBJbmplY3RhYmxlKClcbmV4cG9ydCBjbGFzcyBTYWxlc1dvcmtmbG93RXZlbnRzU2VydmljZSB7XG4gICAgcmVjb3JkKHR4OiBQaWNrPFByaXNtYS5UcmFuc2FjdGlvbkNsaWVudCwgJ3NhbGVzV29ya2Zsb3dFdmVudCc+LCBpbnB1dDogU2FsZXNXb3JrZmxvd0V2ZW50SW5wdXQpIHtcbiAgICAgICAgcmV0dXJuIHR4LnNhbGVzV29ya2Zsb3dFdmVudC5jcmVhdGUoe1xuICAgICAgICAgICAgZGF0YToge1xuICAgICAgICAgICAgICAgIGVudGl0eVR5cGU6IGlucHV0LmVudGl0eVR5cGUsXG4gICAgICAgICAgICAgICAgZW50aXR5SWQ6IGlucHV0LmVudGl0eUlkLFxuICAgICAgICAgICAgICAgIGV2ZW50VHlwZTogaW5wdXQuZXZlbnRUeXBlLFxuICAgICAgICAgICAgICAgIGZyb21TdGF0dXM6IGlucHV0LmZyb21TdGF0dXMgPz8gbnVsbCxcbiAgICAgICAgICAgICAgICB0b1N0YXR1czogaW5wdXQudG9TdGF0dXMgPz8gbnVsbCxcbiAgICAgICAgICAgICAgICBhY3RvcklkOiBpbnB1dC5hY3RvcklkID8/IG51bGwsXG4gICAgICAgICAgICAgICAgcmVhc29uOiBpbnB1dC5yZWFzb24gPz8gbnVsbCxcbiAgICAgICAgICAgICAgICB2ZXJzaW9uOiBpbnB1dC52ZXJzaW9uID8/IG51bGwsXG4gICAgICAgICAgICAgICAgY3ljbGU6IGlucHV0LmN5Y2xlID8/IG51bGwsXG4gICAgICAgICAgICAgICAgbWV0YWRhdGE6IGlucHV0Lm1ldGFkYXRhLFxuICAgICAgICAgICAgfSxcbiAgICAgICAgfSlcbiAgICB9XG59XG4iXSwidmVyc2lvbiI6M30=

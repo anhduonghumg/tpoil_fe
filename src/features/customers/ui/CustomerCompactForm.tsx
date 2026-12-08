@@ -15,6 +15,7 @@ import {
   Tooltip,
 } from "antd";
 import {
+  HistoryOutlined,
   InfoCircleOutlined,
   ThunderboltOutlined,
   SearchOutlined,
@@ -28,6 +29,7 @@ import type {
   PartyType,
 } from "../types";
 import { MERCHANT_ROLE_HINTS, MERCHANT_ROLE_LABELS } from "../types";
+import { OwnerHistoryModal, type OwnerRole } from "./OwnerHistory";
 import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { normalizeCode } from "../../../shared/lib/helper";
 import { useGenerateCustomerCode } from "../hooks";
@@ -96,7 +98,19 @@ interface CustomerCompactFormProps {
   partnerRoleDefault?: PartnerRole;
   /** Các kỳ phân loại thương nhân đã có; chỉ hiện khi sửa hồ sơ. */
   merchantHistory?: MerchantRolePeriod[];
+  /** Khi sửa: người phụ trách đang lưu — đổi khác thì hỏi ngày áp dụng và hiện lịch sử. */
+  ownerBaseline?: Partial<Record<OwnerField, string | null>>;
+  customerId?: string;
 }
+
+type OwnerField = "salesOwnerEmpId" | "accountingOwnerEmpId" | "documentOwnerEmpId" | "legalOwnerEmpId";
+/** 4 người phụ trách: mỗi người đổi một ngày riêng, có lịch sử riêng. Kinh doanh không áp dụng cho NCC. */
+const OWNER_SLOTS: { role: OwnerRole; field: OwnerField; label: string; placeholder: string }[] = [
+  { role: "SALES", field: "salesOwnerEmpId", label: "Kinh doanh", placeholder: "Chọn nhân viên kinh doanh" },
+  { role: "ACCOUNTING", field: "accountingOwnerEmpId", label: "Kế toán", placeholder: "Chọn nhân viên kế toán" },
+  { role: "DOCUMENT", field: "documentOwnerEmpId", label: "Chứng từ", placeholder: "Chọn nhân viên chứng từ" },
+  { role: "LEGAL", field: "legalOwnerEmpId", label: "Pháp chế", placeholder: "Chọn nhân viên pháp lý" },
+];
 
 export default function CustomerCompactForm({
   form,
@@ -104,7 +118,11 @@ export default function CustomerCompactForm({
   partyTypeDefault = "CUSTOMER",
   partnerRoleDefault,
   merchantHistory,
+  ownerBaseline,
+  customerId,
 }: CustomerCompactFormProps) {
+  const watchedOwners = Form.useWatch([], form) as Partial<Record<OwnerField, string | null>> | undefined;
+  const [historyRole, setHistoryRole] = React.useState<OwnerRole | null>(null);
   const gen = useGenerateCustomerCode();
 
   const isSupplierScreen = partyTypeDefault === "SUPPLIER";
@@ -446,33 +464,55 @@ export default function CustomerCompactForm({
         </Divider>
 
         <Row gutter={12}>
-          {/* Nhân viên kinh doanh dùng để định tuyến đơn bán — không áp dụng cho NCC. */}
-          {!isSupplierScreen && (
-            <Col span={6}>
-              <Form.Item label="Kinh doanh" name="salesOwnerEmpId">
-                <EmployeeSelect placeholder="Chọn nhân viên kinh doanh" />
-              </Form.Item>
-            </Col>
-          )}
-
-          <Col span={6}>
-            <Form.Item label="Kế toán" name="accountingOwnerEmpId">
-              <EmployeeSelect placeholder="Chọn nhân viên kế toán" />
-            </Form.Item>
-          </Col>
-
-          <Col span={6}>
-            <Form.Item label="Chứng từ" name="documentOwnerEmpId">
-              <EmployeeSelect allowClear />
-            </Form.Item>
-          </Col>
-
-          <Col span={6}>
-            <Form.Item label="Pháp chế" name="legalOwnerEmpId">
-              <EmployeeSelect placeholder="Chọn nhân viên pháp lý" />
-            </Form.Item>
-          </Col>
+          {OWNER_SLOTS.filter((slot) => !(isSupplierScreen && slot.role === "SALES")).map((slot) => {
+            const changed = !!ownerBaseline && (watchedOwners?.[slot.field] ?? null) !== (ownerBaseline[slot.field] ?? null);
+            return (
+              <Col span={6} key={slot.field}>
+                <Form.Item
+                  name={slot.field}
+                  style={changed ? { marginBottom: 4 } : undefined}
+                  label={
+                    <Space size={4}>
+                      {slot.label}
+                      {customerId && (
+                        <Tooltip title={`Lịch sử người phụ trách ${slot.label.toLowerCase()}`}>
+                          <HistoryOutlined style={{ color: "#8c8c8c", cursor: "pointer" }} onClick={() => setHistoryRole(slot.role)} />
+                        </Tooltip>
+                      )}
+                    </Space>
+                  }
+                >
+                  <EmployeeSelect allowClear={slot.role === "DOCUMENT"} placeholder={slot.placeholder} />
+                </Form.Item>
+                {/* Mỗi vai trò đổi người một ngày riêng: chỉ hỏi ngày cho ô vừa đổi. */}
+                {changed && (
+                  <Form.Item
+                    name={["ownerEffectiveDates", slot.role]}
+                    label={
+                      <Space size={4}>
+                        Áp dụng từ ngày
+                        <Tooltip title="Trước ngày này vẫn tính cho người phụ trách cũ (VD Theo dõi chứng từ tháng cũ, bàn giao giữa tháng).">
+                          <InfoCircleOutlined />
+                        </Tooltip>
+                      </Space>
+                    }
+                  >
+                    <DatePicker
+                      size="small"
+                      style={{ width: "100%" }}
+                      format="DD/MM/YYYY"
+                      placeholder="Mặc định: hôm nay"
+                      disabledDate={(day) => day.isAfter(dayjs(), "day")}
+                    />
+                  </Form.Item>
+                )}
+              </Col>
+            );
+          })}
         </Row>
+        {customerId && (
+          <OwnerHistoryModal customerId={customerId} role={historyRole} onRoleChange={setHistoryRole} onClose={() => setHistoryRole(null)} />
+        )}
 
         <Row gutter={12}>
           <Col span={24}>

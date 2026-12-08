@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Alert, Button, Empty, Pagination, Select, Skeleton, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Empty, Pagination, Select, Skeleton, Space, Tabs, Typography } from "antd";
 import { FilterOutlined, PrinterOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
@@ -259,13 +260,15 @@ export default function CustomerStockPage() {
                 : detailPage.map((row) => <StockRow key={row.salesOrderLineId} row={row} />)}
             </MobileList> : empty
           ) : tab === "summary" ? (
-            <Table<CustomerStockSummaryRow>
+            <CommonTable<CustomerStockSummaryRow>
+              tableKey="sales-customer-stock-summary"
               className="data-grid customer-stock-grid" size="small" bordered tableLayout="fixed"
               rowKey={(row) => `${row.customer.id}-${row.product.id}`} columns={summaryColumns}
               dataSource={summaryPage} scroll={{ x: 1020 }} pagination={false} locale={{ emptyText: empty }}
             />
           ) : (
-            <Table<CustomerStockDetailRow>
+            <CommonTable<CustomerStockDetailRow>
+              tableKey="sales-customer-stock-detail"
               className="data-grid customer-stock-grid" size="small" bordered tableLayout="fixed"
               rowKey="salesOrderLineId" columns={detailColumns}
               dataSource={detailPage} scroll={{ x: 1365 }} pagination={false} locale={{ emptyText: empty }}

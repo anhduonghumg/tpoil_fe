@@ -52,6 +52,9 @@
 .wf-chip-blue { background: #eef4ff; color: #1d4ed8; }
 .wf-chip-warn { background: #fff4e5; color: #b54708; }
 .wf-chip-ok { background: #ecfdf3; color: #067647; }
+.wf-chip-btn { border: 1px solid transparent; cursor: pointer; font: inherit; line-height: inherit; }
+.wf-chip-btn:hover { border-color: #d0d5dd; }
+.wf-chip-btn.is-active { border-color: currentColor; font-weight: 600; }
 
 .wf-summary-rule {
   margin-left: auto;
@@ -186,6 +189,9 @@ button.wf-pill { cursor: pointer; }
 }
 
 .wf-done-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 10px;
   border-top: 1px solid #f2f4f7;
   font-size: 12px;

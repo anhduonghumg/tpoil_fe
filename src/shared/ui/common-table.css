@@ -9,8 +9,13 @@
 .common-table-toolbar-left { display: flex; align-items: center; flex: 1; flex-wrap: wrap; min-width: 0; gap: 4px; }
 .common-table-toolbar .table-filter-tags { display: contents; }
 .common-table-toolbar .ant-tag { margin: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.common-table-reset-widths { margin-inline-start: auto; flex: 0 0 auto; }
+/* Nút khôi phục độ rộng nằm góc phải ô tiêu đề cuối; chừa chỗ để không đè lên chữ tiêu đề. */
+.common-table .ant-table-thead > tr > th.common-table-has-reset { padding-inline-end: 30px; }
+.common-table-reset-widths.ant-btn { position: absolute; z-index: 5; top: 50%; right: 6px; width: 22px; height: 22px; min-width: 0; padding: 0; transform: translateY(-50%); color: #94a3b8; }
+.common-table-reset-widths.ant-btn:hover { color: #1677ff; }
 .common-table-filter-panel { padding: 10px; width: min(300px, calc(100vw - 32px)); white-space: normal; }
 .common-table-filter-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .common-table-filter-fields > *, .common-table-filter-panel .ant-select { min-width: 0; width: 100%; }
 .common-table-filter-fields [role="alert"] { color: #cf1322; font-size: 12px; }
+/* Cột đệm hứng bề ngang còn dư (xem CommonTable): không viền, không chữ. */
+.common-table .common-table-filler { padding: 0 !important; border-inline-end: 0 !important; }

@@ -1,0 +1,7 @@
+841817ab3264470cafb7f3c7fef6830c
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.QUEUE_CONN = void 0;
+// src/infra/queue/queue.tokens.ts
+exports.QUEUE_CONN = Symbol('QUEUE_CONN');
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJmaWxlIjoiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXGluZnJhXFxxdWV1ZVxccXVldWUudG9rZW5zLnRzIiwibWFwcGluZ3MiOiI7OztBQUFBLGtDQUFrQztBQUNyQixRQUFBLFVBQVUsR0FBRyxNQUFNLENBQUMsWUFBWSxDQUFDLENBQUEiLCJuYW1lcyI6W10sInNvdXJjZXMiOlsiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXGluZnJhXFxxdWV1ZVxccXVldWUudG9rZW5zLnRzIl0sInNvdXJjZXNDb250ZW50IjpbIi8vIHNyYy9pbmZyYS9xdWV1ZS9xdWV1ZS50b2tlbnMudHNcclxuZXhwb3J0IGNvbnN0IFFVRVVFX0NPTk4gPSBTeW1ib2woJ1FVRVVFX0NPTk4nKVxyXG4iXSwidmVyc2lvbiI6M30=

@@ -181,23 +181,23 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
     await savePlan.mutateAsync({ requestId: request.id, data });
     if (submit) {
       await planAction.mutateAsync({ requestId: request.id, action: "submit" });
-      notify.success("Đã gửi kế hoạch thanh toán cho giám đốc duyệt");
+      notify.success("Đã gửi kế hoạch chi cho giám đốc duyệt");
     } else {
-      notify.success("Đã lưu nháp kế hoạch thanh toán");
+      notify.success(request.plan?.status === "APPROVED" ? "Đã lưu thay đổi, giám đốc và mua hàng sẽ nhận thông báo" : "Đã lưu kế hoạch thanh toán");
     }
     onClose();
   };
   const approve = async () => {
     if (!request) return;
     await planAction.mutateAsync({ requestId: request.id, action: "approve", data: { note: note.trim() || undefined } });
-    notify.success("Đã duyệt đề nghị và kế hoạch thanh toán");
+    notify.success("Đã duyệt kế hoạch chi");
     onClose();
   };
   const reject = async () => {
     if (!request) return;
     if (rejectReason.trim().length < 3) return void notify.error("Nhập lý do từ chối");
     await planAction.mutateAsync({ requestId: request.id, action: "reject", data: { reason: rejectReason.trim() } });
-    notify.success("Đã từ chối, mua hàng và ngân hàng sẽ nhận thông báo");
+    notify.success("Đã trả lại kế hoạch, ngân hàng sẽ nhận thông báo");
     onClose();
   };
 
@@ -307,21 +307,28 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
   const footer = mode === "edit" ? (
     <Space>
       <Button size="small" onClick={onClose}>Đóng</Button>
-      <Button size="small" loading={busy} onClick={() => save(false)}>Lưu nháp</Button>
-      <Button size="small" type="primary" loading={busy} onClick={() => save(true)}>Lưu và gửi duyệt</Button>
+      {/* Kế hoạch GĐ đã duyệt: sửa xong giữ duyệt, chỉ thông báo (không trình lại). */}
+      {request?.plan?.status === "APPROVED" ? (
+        <Button size="small" type="primary" loading={busy} onClick={() => save(false)}>Lưu thay đổi</Button>
+      ) : (
+        <>
+          <Button size="small" loading={busy} onClick={() => save(false)}>Lưu kế hoạch</Button>
+          <Button size="small" type="primary" loading={busy} onClick={() => save(true)}>Lưu và gửi GĐ duyệt</Button>
+        </>
+      )}
     </Space>
   ) : mode === "review" ? (
     <Space>
       <Button size="small" onClick={onClose}>Đóng</Button>
-      <Button size="small" danger loading={busy} onClick={() => setRejecting(true)}>Từ chối</Button>
-      <Button size="small" type="primary" loading={busy} onClick={approve}>Duyệt</Button>
+      <Button size="small" danger loading={busy} onClick={() => setRejecting(true)}>Trả lại kế hoạch</Button>
+      <Button size="small" type="primary" loading={busy} onClick={approve}>Duyệt kế hoạch</Button>
     </Space>
   ) : (
     <Button size="small" onClick={onClose}>Đóng</Button>
   );
 
   return (
-    <Drawer open={Boolean(request)} onClose={onClose} width={1120} destroyOnClose title={mode === "review" ? "Duyệt đề nghị và kế hoạch thanh toán" : "Kế hoạch thanh toán"} extra={footer}>
+    <Drawer open={Boolean(request)} onClose={onClose} width={1120} destroyOnClose title={mode === "review" ? "Duyệt kế hoạch chi" : "Kế hoạch thanh toán"} extra={footer}>
       {request ? (
         <>
           <Descriptions size="small" column={3} style={{ marginBottom: 12 }}>
@@ -339,14 +346,21 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
             ) : null}
           </Descriptions>
 
-          {request.status === "DIRECTOR_REJECTED" && request.approvalNote ? (
-            <Alert type="error" showIcon style={{ marginBottom: 12 }} message="Giám đốc đã từ chối" description={request.approvalNote} />
+          {request.plan?.status === "REJECTED" ? (
+            <Alert type="error" showIcon style={{ marginBottom: 12 }} message="Giám đốc trả lại kế hoạch" description={request.plan.decisionNote || request.approvalNote || undefined} />
+          ) : null}
+          {editable ? (
+            <div className="bank-note" style={{ marginBottom: 10 }}>
+              Kế hoạch để giám đốc nắm dòng tiền: chi tiền, lập bảng kê và khớp sao kê không phải chờ kế hoạch, thực tế chi khác kế hoạch vẫn ghi nhận bình thường.
+              {request.plan?.status === "APPROVED" ? <span className="bank-flag" style={{ marginLeft: 6 }}>Kế hoạch đã duyệt: sửa không cần duyệt lại, GĐ và mua hàng nhận thông báo thay đổi</span> : null}
+              {request.plan?.status === "PENDING_APPROVAL" ? <span className="bank-flag" style={{ marginLeft: 6 }}>Đang chờ GĐ duyệt: lưu thay đổi sẽ rút lại để trình lại</span> : null}
+            </div>
           ) : null}
           {editable && !supplierAccounts.length ? (
             <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Nhà cung cấp chưa có tài khoản ngân hàng" description="Thêm tài khoản ở danh mục nhà cung cấp, hoặc trả đề nghị lại cho mua hàng bổ sung." />
           ) : null}
 
-          <Table<Row> className="data-grid" rowKey="key" size="small" pagination={false} columns={columns} dataSource={rows} scroll={{ x: 1000 }} />
+          <Table<Row> className="data-grid" rowKey="key" size="small" tableLayout="fixed" pagination={false} columns={columns} dataSource={rows} scroll={{ x: 1060 }} />
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
             {editable ? <Button size="small" icon={<PlusOutlined />} onClick={addRow}>Chia thêm khoản</Button> : <span />}
@@ -367,8 +381,8 @@ export function PaymentPlanDrawer({ request, mode, onClose }: { request: Payment
         </>
       ) : null}
 
-      <Modal className="banking-modal" open={rejecting} title="Từ chối đề nghị thanh toán" okText="Từ chối" okButtonProps={{ danger: true }} cancelText="Đóng" confirmLoading={busy} onCancel={() => setRejecting(false)} onOk={reject} width={460}>
-        <Input.TextArea autoSize={{ minRows: 3, maxRows: 5 }} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} placeholder="Lý do từ chối — mua hàng và ngân hàng đều nhận được thông báo này" />
+      <Modal className="banking-modal" open={rejecting} title="Trả lại kế hoạch chi" okText="Trả lại" okButtonProps={{ danger: true }} cancelText="Đóng" confirmLoading={busy} onCancel={() => setRejecting(false)} onOk={reject} width={460}>
+        <Input.TextArea autoSize={{ minRows: 3, maxRows: 5 }} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} placeholder="Lý do — ngân hàng sửa kế hoạch rồi trình lại (chi tiền không bị chặn)" />
       </Modal>
       {linking?.id && linking.bankAccountId ? (
         <DisbursementPicker

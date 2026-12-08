@@ -1,0 +1,10 @@
+[
+  {
+    "file": "src/modules/purchases/goods-receipts/goods-receipts.service.ts",
+    "hash": "56788e2f80028e7248d46a4ef34a24576715b3b911e258e061a6d6f7dc827716"
+  },
+  {
+    "file": "src/modules/workflow/flows/commercial-lot.flow.ts",
+    "hash": "7da6a279c9952f22708b5ac9728088c9e539ad99985cf9c9c34ba8cdd4aa8e69"
+  }
+]

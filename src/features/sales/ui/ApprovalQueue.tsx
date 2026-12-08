@@ -51,7 +51,7 @@ import type {
   SalesApprovalType,
   SalesOrderKind,
 } from "../types";
-import { ApprovalTypeTag, formatMoney, formatQty, OrderKindTag } from "./labels";
+import { ApprovalTypeTag, formatMoney, formatQty, ORDER_KIND_FILTER_OPTIONS, OrderKindTag } from "./labels";
 import { InternalSalesOrderModal } from "./InternalSalesOrderModal";
 import { HoldSourceCell } from "./HoldSourceModal";
 import { QuotaOverrideCell } from "./QuotaOverrideCell";
@@ -72,12 +72,7 @@ const TYPE_OPTIONS: Array<{ value: SalesApprovalType | "ALL"; label: string }> =
   { value: "EXCEPTION", label: "Ngoại lệ" },
 ];
 
-const KIND_OPTIONS: Array<{ value: SalesOrderKind | "ALL"; label: string }> = [
-  { value: "ALL", label: "Mọi loại đơn" },
-  { value: "SINGLE", label: "Bán lẻ" },
-  { value: "LOT", label: "Bán lô" },
-  { value: "DAY_TRADE", label: "Mua đứt bán đoạn" },
-];
+const KIND_OPTIONS = ORDER_KIND_FILTER_OPTIONS;
 
 const PAGE_SIZE = 30;
 const AUTO_FIFO_SUPPLIER = "__AUTO_FIFO__";
@@ -968,8 +963,9 @@ export function ApprovalQueue({
     {
       title: "",
       key: "actions",
-      // 3 nút nhỏ (duyệt, từ chối, ⋮) + khoảng cách + đệm ô; hẹp hơn là nút ⋮ bị cắt thành "...".
-      width: 96,
+      // Rộng theo số nút của tab: chờ duyệt có duyệt + từ chối + ⋮, đã duyệt có trả về + ⋮,
+      // các tab còn lại chỉ còn ⋮. Hẹp hơn mức này là nút ⋮ bị cắt thành "...".
+      width: status === "PENDING" ? 96 : status === "APPROVED" ? 68 : 40,
       fixed: "right",
       className: "data-grid-actions",
       onCell: orderCell,

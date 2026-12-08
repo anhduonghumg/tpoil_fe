@@ -78,7 +78,7 @@ export const WarehouseRentalContractsPage: React.FC = () => {
   const [startFrom, setStartFrom] = useState<string>();
   const [startTo, setStartTo] = useState<string>();
   const { data: contractTypes } = useContractTypeOptions(true);
-  const warehouseRentalType = (contractTypes as any)?.data?.find(
+  const warehouseRentalType = contractTypes?.find(
     (item: any) => item.code === "WAREHOUSE_RENTAL",
   );
 

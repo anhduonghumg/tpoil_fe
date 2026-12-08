@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Button, Empty, Input, Segmented, Skeleton, Typography } from "antd";
+import { Button, Empty, Input, Segmented, Select, Skeleton, Typography } from "antd";
 import { LeftOutlined, RightOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation } from "react-router-dom";
@@ -10,7 +10,7 @@ import { useDepartmentWorkspaceContext } from "../../workspaces/context";
 import type { PeriodKind, WorkflowSection, WorkflowTaskRow } from "../types";
 import { CaseDrawer } from "../ui/CaseDrawer";
 import { PerformancePanel } from "../ui/PerformancePanel";
-import { TaskSectionTable } from "../ui/TaskSectionTable";
+import { TASK_PAGE, TaskSectionTable } from "../ui/TaskSectionTable";
 import "../../sales/sales.css";
 import "../workflow.css";
 
@@ -19,6 +19,8 @@ const PERIOD_OPTIONS = [
   { label: "Tuần", value: "week" },
   { label: "Tháng", value: "month" },
 ];
+
+type Focus = "late" | "carried" | "projected";
 
 /**
  * Việc của tôi: việc tự sinh từ các luồng nghiệp vụ, chia theo phòng.
@@ -32,11 +34,38 @@ export default function MyTasksPage() {
   const [period, setPeriod] = useState<PeriodKind>("week");
   const [date, setDate] = useState(todayKey());
   const [search, setSearch] = useState("");
+  const [flow, setFlow] = useState<string>();
+  /** Bấm chip tóm tắt để chỉ xem một nhóm việc (trễ / từ kỳ trước / dự kiến). */
+  const [focus, setFocus] = useState<Focus>();
+  /** Số dòng đang xem của từng khối (mã phòng → số dòng); không có thì 20. Máy chủ cắt trang theo đây. */
+  const [limitState, setLimitState] = useState<{ key: string; map: Record<string, number> }>({ key: "", map: {} });
+  /** Các khối đang bật hiện việc đã xong. */
+  const [withDone, setWithDone] = useState<string[]>([]);
   const [openCase, setOpenCase] = useState<{ flowCode: string; caseId: string }>();
   // Đang ở khu Mua hàng thì phòng của bạn là Mua hàng, dù tài khoản thuộc nhiều phòng.
   const workspace = useDepartmentWorkspaceContext();
   const department = WORKSPACE_DEPARTMENT[workspace?.currentWorkspace.key ?? ""];
-  const q = useMyTasks({ period, date, departments: department });
+  // Gõ tìm kiếm thì đợi ngừng gõ một chút mới hỏi máy chủ.
+  const [kw, setKw] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setKw(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  // Đổi bộ lọc / kỳ thì mỗi khối quay về 20 dòng đầu (số dòng đã xin gắn với bộ lọc lúc xin, không cần gọi lại máy chủ).
+  const viewKey = [period, date, department, kw, flow, focus].join("|");
+  const limits = limitState.key === viewKey ? limitState.map : {};
+  const setLimits = (update: (v: Record<string, number>) => Record<string, number>) =>
+    setLimitState({ key: viewKey, map: update(limits) });
+  const q = useMyTasks({
+    period,
+    date,
+    departments: department,
+    limits: Object.entries(limits).map(([dep, n]) => `${dep}:${n}`).join(",") || undefined,
+    withDone: withDone.join(",") || undefined,
+    flow,
+    focus,
+    q: kw || undefined,
+  });
   const data = q.data;
 
   /* Vừa đăng nhập mà khu vực đang chọn (lưu từ lần trước / mặc định khu đầu tiên) không phải phòng của mình
@@ -51,17 +80,35 @@ export default function MyTasksPage() {
     if (target) setWorkspaceKey(target, { stay: true });
   }, [landing, setWorkspaceKey, data?.departments, department, workspaceKeys]);
 
-  const sections = useMemo(() => {
-    const kw = search.trim().toLowerCase();
-    if (!data) return [] as WorkflowSection[];
-    if (!kw) return data.sections;
-    const match = (t: WorkflowTaskRow) => `${t.title} ${t.caseCode} ${t.detail ?? ""} ${t.note ?? ""}`.toLowerCase().includes(kw);
-    return data.sections.map((s) => ({ ...s, tasks: s.tasks.filter(match) }));
-  }, [data, search]);
+  /** Các luồng có việc trong kỳ (máy chủ trả về), để lọc khi danh sách dài. */
+  const flowOptions = useMemo(() => (data?.flows ?? []).map((f) => ({ value: f.code, label: f.label })), [data]);
+  const sections = data?.sections ?? [];
+  const sectionProps = (sec: WorkflowSection) => ({
+    section: sec,
+    period,
+    onOpenCase: (row: WorkflowTaskRow) => setOpenCase({ flowCode: row.flowCode, caseId: row.caseId }),
+    limit: limits[sec.departmentKey] ?? TASK_PAGE,
+    onLimit: (n: number) => setLimits((v) => ({ ...v, [sec.departmentKey]: n })),
+    showDone: withDone.includes(sec.departmentKey),
+    onToggleDone: () =>
+      setWithDone((v) => (v.includes(sec.departmentKey) ? v.filter((d) => d !== sec.departmentKey) : [...v, sec.departmentKey])),
+    loading: q.isFetching && q.isPlaceholderData,
+  });
+  const focusChip = (key: Focus, label: React.ReactNode, tone = "") => (
+    <button
+      type="button"
+      className={`wf-chip wf-chip-btn ${tone} ${focus === key ? "is-active" : ""}`}
+      title={focus === key ? "Bấm để bỏ lọc" : "Bấm để chỉ xem nhóm này"}
+      onClick={() => setFocus((v) => (v === key ? undefined : key))}
+    >
+      {label}
+    </button>
+  );
   // Phòng chưa có việc nào trong kỳ (ví dụ chưa có luồng) thì ẩn, trừ khi chỉ có một phòng.
   const ownAll = sections.filter((s) => s.own);
-  const own = ownAll.length > 1 ? ownAll.filter((s) => s.tasks.length > 0) : ownAll;
-  const related = sections.filter((s) => !s.own && s.tasks.length);
+  const hasAny = (sec: WorkflowSection) => sec.total + sec.counts.done > 0;
+  const own = ownAll.length > 1 ? ownAll.filter(hasAny) : ownAll;
+  const related = sections.filter((s) => !s.own && hasAny(s));
   const isCur = data ? isCurrentPeriod(data.period.start, data.period.end) : true;
   const s = data?.summary;
 
@@ -97,6 +144,17 @@ export default function MyTasksPage() {
               Về {CURRENT_WORD[period].toLowerCase()}
             </Button>
           )}
+          {flowOptions.length > 1 && (
+            <Select
+              allowClear
+              size="small"
+              style={{ width: 150 }}
+              placeholder="Tất cả luồng"
+              value={flow}
+              options={flowOptions}
+              onChange={setFlow}
+            />
+          )}
           <Input
             allowClear
             size="small"
@@ -113,9 +171,9 @@ export default function MyTasksPage() {
       {s && (
         <div className="wf-summary">
           <span className="wf-chip wf-chip-blue">{s.open} đang mở</span>
-          {s.late > 0 && <span className="wf-chip wf-chip-warn">{s.late} trễ dự kiến</span>}
-          {s.carriedIn > 0 && <span className="wf-chip wf-chip-warn">{s.carriedIn} từ {PREV_WORD[period]}</span>}
-          {s.projected > 0 && <span className="wf-chip">{s.projected} dự kiến tới lượt</span>}
+          {(s.late > 0 || focus === "late") && focusChip("late", `${s.late} trễ dự kiến`, "wf-chip-warn")}
+          {(s.carriedIn > 0 || focus === "carried") && focusChip("carried", `${s.carriedIn} từ ${PREV_WORD[period]}`, "wf-chip-warn")}
+          {(s.projected > 0 || focus === "projected") && focusChip("projected", `${s.projected} dự kiến tới lượt`)}
           <span className="wf-chip wf-chip-ok">{s.done} đã xong</span>
           {s.related > 0 && <span className="wf-chip">{s.related} việc phòng khác liên quan</span>}
           <span className="wf-summary-rule">↪ Việc chưa xong tự chuyển sang {NEXT_WORD[period]}</span>
@@ -131,22 +189,12 @@ export default function MyTasksPage() {
       ) : (
         <>
           {own.map((section) => (
-            <TaskSectionTable
-              key={section.departmentKey}
-              section={section}
-              period={period}
-              onOpenCase={(row) => setOpenCase({ flowCode: row.flowCode, caseId: row.caseId })}
-            />
+            <TaskSectionTable key={section.departmentKey} {...sectionProps(section)} />
           ))}
 
           {related.length > 0 && <div className="wf-related-label">Việc ở bộ phận khác mà phòng bạn đang chờ</div>}
           {related.map((section) => (
-            <TaskSectionTable
-              key={section.departmentKey}
-              section={section}
-              period={period}
-              onOpenCase={(row) => setOpenCase({ flowCode: row.flowCode, caseId: row.caseId })}
-            />
+            <TaskSectionTable key={section.departmentKey} {...sectionProps(section)} />
           ))}
 
           <PerformancePanel period={period} date={date} departments={department} />

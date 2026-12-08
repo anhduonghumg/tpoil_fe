@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { Button, Dropdown, Input, Select, Table, Tabs, Tooltip, Typography } from "antd";
+import { Button, Dropdown, Input, Select, Tabs, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { EyeOutlined, FileSearchOutlined, MoreOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
@@ -384,7 +385,8 @@ export default function SalesWithdrawalsPage() {
 
       <FilterTags items={filterTags} />
 
-      <Table<SalesWithdrawalRequest>
+      <CommonTable<SalesWithdrawalRequest>
+        tableKey="sales-withdrawals"
         className="sales-grid"
         rowKey="id"
         size="small"

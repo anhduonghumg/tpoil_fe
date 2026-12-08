@@ -96,6 +96,29 @@
   font-size: 12px;
 }
 
+.cfg-alert {
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.cfg-alert .ant-alert-message {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Nút kiểm tra kết nối + trạng thái token, nằm cuối thẻ Kết nối. */
+.cfg-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.cfg-connect .ant-tag {
+  margin-inline-end: 0;
+}
+
 .cfg-hint {
   margin-left: 5px;
   color: #a1a8b5;

@@ -1,4 +1,5 @@
 // =========================
+import type { PaymentPlanSummary } from "../banking/ui/PaymentPlanTag";
 // COMMON
 // =========================
 import type { Paged } from "../../shared/lib/types";
@@ -58,9 +59,13 @@ export type CreateTermPurchaseOrderLinePayload = {
 };
 
 export type CreateTermPurchaseOrderPayload = {
-  bizType: "TERM";
+  /** Backend tự đặt TERM / SINGLE; màn hình không cần gửi. */
+  bizType?: "TERM";
 
-  orderType: "SINGLE";
+  orderType?: "SINGLE";
+
+  /** Nguồn gốc hàng hóa (danh mục Mua hàng). */
+  goodsOriginId?: UUID | null;
 
   supplierCustomerId: UUID;
 
@@ -114,7 +119,7 @@ export type TermOrderDocumentLine = {
 
 export type TermDeliveryMode = "FACTORY" | "WAREHOUSE";
 
-export type TermOrderTemplateCode = "STANDARD" | "HAI_LINH";
+export type TermOrderTemplateCode = "STANDARD" | "HAI_LINH" | "CUSTOM";
 
 export type TermOrderDocument = {
   id: UUID;
@@ -123,6 +128,8 @@ export type TermOrderDocument = {
   sourcePricingStageId?: UUID | null;
   /** Mẫu in theo NCC: STANDARD = đơn đặt hàng chung, HAI_LINH = đề nghị mua hàng Hải Linh. */
   templateCode?: TermOrderTemplateCode;
+  /** Đơn lập theo mẫu đơn của NCC: nội dung đã điền (tiêu đề, căn cứ, cột, điều khoản, ô ký). */
+  content?: import("../purchase-order-templates/types").OrderTemplateContent | null;
   /** Hải Linh: các hồ sơ in chung một đề nghị mua hàng. */
   groupOrderNos?: string[];
   documentNo: string;
@@ -159,7 +166,19 @@ export type PrintTermOrderDocumentsResult = {
   skipped: Array<{ orderId: UUID; reason: string }>;
 };
 
+/** Xem trước đơn đặt hàng theo mẫu của NCC (content = null: NCC chưa có mẫu, in theo mẫu hệ thống). */
+export type TermOrderDocumentPreview = {
+  templates: Array<{ id: string; name: string; scope: string; isDefault: boolean; sourceSheet: string | null }>;
+  templateId: string;
+  content: import("../purchase-order-templates/types").OrderTemplateContent | null;
+};
+
 export type GenerateTermOrderDocumentPayload = {
+  /** Mẫu đơn của NCC (id) hoặc "SYSTEM" = mẫu viết sẵn. Trống = mẫu mặc định của NCC. */
+  templateId?: string;
+  laycan?: string;
+  /** Câu chữ sửa riêng cho đơn này. */
+  content?: Partial<{ title: string; bases: string[]; intro: string | null; clauses: string[]; signLeft: string; signRight: string }>;
   deliveryMode?: "FACTORY" | "WAREHOUSE";
   originSource?: "BINH_SON" | "NGHI_SON" | "IMPORT";
   paymentMethodText?: string;
@@ -178,6 +197,8 @@ export type TermPaymentRequest = {
   note?: string | null;
   returnedReason?: string | null;
   approvalNote?: string | null;
+  /** Kế hoạch chi của ngân hàng (chỉ để biết, không chặn chi). */
+  plan?: PaymentPlanSummary;
   batchItems?: Array<{
     id: UUID;
     batchId: UUID;
@@ -991,6 +1012,11 @@ export type TermPurchaseOrderDetail = {
   /** Kiểu giá: chuẩn (STS) hay Hải Linh. */
   pricingMethod?: "STANDARD" | "HAI_LINH";
 
+  /** Nguồn gốc hàng hóa (danh mục Mua hàng). */
+  goodsOriginId?: UUID | null;
+  goodsOriginCode?: string | null;
+  goodsOriginName?: string | null;
+
   priceOption?: "DISCOUNT" | "OFFICIAL" | null;
   supplierTaxCode?: string | null;
   supplierAddress?: string | null;
@@ -1197,6 +1223,7 @@ export type CreateTermShipmentPayload = {
   dischargePort?: string;
   eta?: string;
   etd?: string;
+  surveyorName?: string;
   note?: string;
 };
 
@@ -1211,6 +1238,8 @@ export type CreateTermLogisticsCostLinePayload = {
 
 export type CreateTermLogisticsCostPayload = {
   shipmentId?: UUID;
+  /** Đối tác cung cấp dịch vụ (cước, bảo hiểm, giám định...). */
+  vendorCustomerId?: UUID | null;
   documentNo?: string;
   documentDate?: string;
   vendorName?: string;

@@ -2,7 +2,10 @@ import React, { useEffect } from "react";
 import { DatePicker, Form, Input, Modal, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { PartySelect } from "../../../shared/ui/PartySelect";
-import { API_BASE } from "../../../config/env";
+import { openPdfInNewTab } from "../../../shared/lib/pdfTab";
+import { extractApiError } from "../../../shared/lib/httpError";
+import { notify } from "../../../shared/lib/notification";
+import { fetchPdf, useReprintGuard } from "./ReprintGuard";
 
 type Props = {
   open: boolean;
@@ -37,6 +40,7 @@ function loadRepA(): Pick<FormValues, "repAName" | "repATitle"> {
  */
 export function ConsignmentStatementModal({ open, customerPartyId, onClose }: Props) {
   const [form] = Form.useForm<FormValues>();
+  const reprint = useReprintGuard();
 
   useEffect(() => {
     if (!open) return;
@@ -51,13 +55,17 @@ export function ConsignmentStatementModal({ open, customerPartyId, onClose }: Pr
     } catch {
       /* Không lưu được thì lần sau nhập lại, không ảnh hưởng việc in. */
     }
-    const params = new URLSearchParams({ customerPartyId: values.customerPartyId!, month: values.month.format("YYYY-MM") });
-    for (const key of ["repAName", "repATitle", "repBName", "repBTitle"] as const) {
-      const value = values[key]?.trim();
-      if (value) params.set(key, value);
+    const params: Record<string, string | undefined> = { customerPartyId: values.customerPartyId!, month: values.month.format("YYYY-MM") };
+    for (const key of ["repAName", "repATitle", "repBName", "repBTitle"] as const) params[key] = values[key]?.trim() || undefined;
+    try {
+      // In giấy được ghi lại: bảng kê đã in / đã gửi khách thì hỏi lý do (giữ hộp này mở để hiện câu hỏi).
+      const printed = await reprint.run((choice) =>
+        openPdfInNewTab(() => fetchPdf("/sales-customer-stock/statement.pdf", { ...params, ...choice }), "bảng kê giao nhận"),
+      );
+      if (printed) onClose();
+    } catch (error) {
+      notify.error(extractApiError(error).message || "Không in được bảng kê");
     }
-    window.open(`${API_BASE}/sales-customer-stock/statement.pdf?${params.toString()}`, "_blank");
-    onClose();
   };
 
   return (
@@ -105,6 +113,7 @@ export function ConsignmentStatementModal({ open, customerPartyId, onClose }: Pr
           </Form.Item>
         </div>
       </Form>
+      {reprint.modal}
     </Modal>
   );
 }

@@ -9,7 +9,10 @@ import { CommonDrawer } from "../../../shared/ui/CommonDrawer";
 import { RefreshButton } from "../../../shared/ui/TableFilter";
 import { MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
 import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
-import { API_BASE } from "../../../config/env";
+import { openPdfInNewTab } from "../../../shared/lib/pdfTab";
+import { extractApiError } from "../../../shared/lib/httpError";
+import { notify } from "../../../shared/lib/notification";
+import { fetchPdf, useReprintGuard } from "../ui/ReprintGuard";
 import { useConsignmentStatements } from "../hooks";
 import type { ConsignmentStatementDeliveryRow, ConsignmentStatementRow, ConsignmentStatementSummaryRow } from "../types";
 import "../../../shared/ui/page-shell.css";
@@ -29,11 +32,16 @@ function loadRepA(): RepA {
 const qty = (value: number) => <span className="data-grid-num">{Math.round(value).toLocaleString("vi-VN")}</span>;
 const qtyText = (value: number) => `${Math.round(value).toLocaleString("vi-VN")} L`;
 
+/** Khách chỉ mua lẻ không có hàng gửi: các cột hàng gửi để trống. */
+const consigned = (row: ConsignmentStatementRow, node: React.ReactNode) => (row.hasConsignment ? node : <span className="data-grid-sub">—</span>);
+const tripTotal = (row: ConsignmentStatementRow) => row.deliveries.reduce((sum, item) => sum + item.qty, 0);
+
 /** Kỳ mặc định: đầu tháng (1–5) là lúc chốt bảng kê của tháng trước. */
 const defaultMonth = () => dayjs().subtract(dayjs().date() <= 5 ? 1 : 0, "month").startOf("month");
 
 /**
- * Chạy bảng kê chi tiết giao nhận hàng kiêm đối chiếu hàng gửi cuối tháng cho mọi khách có hàng gửi:
+ * Chạy bảng kê chi tiết giao nhận hàng kiêm đối chiếu hàng gửi cuối tháng cho mọi khách có phát sinh
+ * (giao đơn lẻ, rút hàng lô hoặc còn hàng gửi); khách chỉ mua lẻ thì bảng kê chỉ có phần kê chuyến giao.
  * xem số liệu từng khách, in riêng hoặc chọn nhiều khách in gộp một file.
  */
 export default function ConsignmentStatementsPage() {
@@ -43,6 +51,7 @@ export default function ConsignmentStatementsPage() {
   const [preview, setPreview] = useState<ConsignmentStatementRow | null>(null);
   const [repA, setRepA] = useState<RepA>(loadRepA);
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const reprint = useReprintGuard();
   const monthKey = month.format("YYYY-MM");
   const query = useConsignmentStatements(monthKey);
   const rows = query.data?.rows ?? [];
@@ -56,22 +65,17 @@ export default function ConsignmentStatementsPage() {
     }
   };
 
-  const repParams = () => {
-    const params = new URLSearchParams({ month: monthKey });
-    if (repA.repAName?.trim()) params.set("repAName", repA.repAName.trim());
-    if (repA.repATitle?.trim()) params.set("repATitle", repA.repATitle.trim());
-    return params;
-  };
-  const printOne = (customerPartyId: string) => {
-    const params = repParams();
-    params.set("customerPartyId", customerPartyId);
-    window.open(`${API_BASE}/sales-customer-stock/statement.pdf?${params.toString()}`, "_blank");
-  };
+  const repParams = () => ({ month: monthKey, repAName: repA.repAName?.trim(), repATitle: repA.repATitle?.trim() });
+  // In giấy được ghi lại: bảng kê đã in / đã gửi khách thì hỏi lý do in lại.
+  const printPdf = (url: string, params: Record<string, string | undefined>, title: string) =>
+    void reprint
+      .run((choice) => openPdfInNewTab(() => fetchPdf(url, { ...params, ...choice }), title))
+      .catch((error) => notify.error(extractApiError(error).message || "Không in được bảng kê"));
+  const printOne = (customerPartyId: string) =>
+    printPdf("/sales-customer-stock/statement.pdf", { ...repParams(), customerPartyId }, "bảng kê giao nhận");
   const printMany = (customerPartyIds: string[]) => {
     if (!customerPartyIds.length) return;
-    const params = repParams();
-    params.set("customerPartyIds", customerPartyIds.join(","));
-    window.open(`${API_BASE}/sales-customer-stock/statements.pdf?${params.toString()}`, "_blank");
+    printPdf("/sales-customer-stock/statements.pdf", { ...repParams(), customerPartyIds: customerPartyIds.join(",") }, `bảng kê ${customerPartyIds.length} khách`);
   };
 
   const totals = useMemo(
@@ -129,11 +133,17 @@ export default function ConsignmentStatementsPage() {
         </div>
       ),
     },
-    { title: "Tồn đầu kỳ (L)", dataIndex: "openingQty", width: 130, align: "right", render: qty },
-    { title: "Mua bán (L)", dataIndex: "purchasedQty", width: 130, align: "right", render: qty },
-    { title: "Giao nhận (L)", dataIndex: "deliveredQty", width: 130, align: "right", render: qty },
-    { title: "Gửi lại (L)", dataIndex: "closingQty", width: 130, align: "right", render: (value) => <span className="data-grid-strong">{qty(value)}</span> },
-    { title: "Số chuyến", dataIndex: "deliveryCount", width: 90, align: "right", render: qty },
+    { title: "Tồn đầu kỳ (L)", dataIndex: "openingQty", width: 130, align: "right", render: (value, row) => consigned(row, qty(value)) },
+    { title: "Mua bán (L)", dataIndex: "purchasedQty", width: 130, align: "right", render: (value, row) => consigned(row, qty(value)) },
+    { title: "Rút hàng gửi (L)", dataIndex: "deliveredQty", width: 130, align: "right", render: (value, row) => consigned(row, qty(value)) },
+    {
+      title: "Gửi lại (L)",
+      dataIndex: "closingQty",
+      width: 130,
+      align: "right",
+      render: (value, row) => consigned(row, <span className="data-grid-strong">{qty(value)}</span>),
+    },
+    { title: "Số chuyến giao", dataIndex: "deliveryCount", width: 110, align: "right", render: qty },
     {
       title: "",
       key: "actions",
@@ -157,7 +167,7 @@ export default function ConsignmentStatementsPage() {
       type="error"
       showIcon
       style={{ marginBottom: 8 }}
-      message="Không tải được bảng kê hàng gửi"
+      message="Không tải được bảng kê giao nhận"
       action={<Button size="small" onClick={() => void query.refetch()}>Thử lại</Button>}
     />
   ) : null;
@@ -165,7 +175,7 @@ export default function ConsignmentStatementsPage() {
   return (
     <div className="page-shell">
       <PageHeader
-        title="Bán hàng / Bảng kê hàng gửi"
+        title="Bán hàng / Bảng kê giao nhận"
         subtitle={`Bảng kê chi tiết giao nhận hàng kiêm đối chiếu hàng gửi tháng ${month.format("MM/YYYY")}`}
         actions={
           isMobile ? undefined : (
@@ -202,17 +212,24 @@ export default function ConsignmentStatementsPage() {
                 }
               >
                 <MobileListValues
-                  items={[
-                    { label: "Tồn đầu", value: qtyText(row.openingQty) },
-                    { label: "Mua bán", value: qtyText(row.purchasedQty) },
-                    { label: "Giao nhận", value: qtyText(row.deliveredQty) },
-                    { label: "Gửi lại", value: qtyText(row.closingQty) },
-                  ]}
+                  items={
+                    row.hasConsignment
+                      ? [
+                          { label: "Tồn đầu", value: qtyText(row.openingQty) },
+                          { label: "Mua bán", value: qtyText(row.purchasedQty) },
+                          { label: "Rút hàng gửi", value: qtyText(row.deliveredQty) },
+                          { label: "Gửi lại", value: qtyText(row.closingQty) },
+                        ]
+                      : [
+                          { label: "Số chuyến giao", value: String(row.deliveryCount) },
+                          { label: "Lượng giao", value: qtyText(tripTotal(row)) },
+                        ]
+                  }
                 />
               </MobileListItem>
             ))}
           </MobileList>
-          {!rows.length && query.data ? <Typography.Text type="secondary">Không có khách nào có hàng gửi trong tháng này.</Typography.Text> : null}
+          {!rows.length && query.data ? <Typography.Text type="secondary">Không có khách nào phát sinh giao nhận trong tháng này.</Typography.Text> : null}
           <MobileListToolbar
             openTool={activeTool}
             onToolChange={setActiveTool}
@@ -238,7 +255,7 @@ export default function ConsignmentStatementsPage() {
           dataSource={rows}
           pagination={false}
           rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]) }}
-          locale={{ emptyText: "Không có khách nào có hàng gửi trong tháng này" }}
+          locale={{ emptyText: "Không có khách nào phát sinh giao nhận trong tháng này" }}
           summary={() =>
             rows.length > 1 ? (
               <Table.Summary.Row>
@@ -270,6 +287,7 @@ export default function ConsignmentStatementsPage() {
       >
         {preview ? <StatementPreview row={preview} /> : null}
       </CommonDrawer>
+      {reprint.modal}
     </div>
   );
 }
@@ -285,6 +303,7 @@ function StatementPreview({ row }: { row: ConsignmentStatementRow }) {
   ];
   const deliveryColumns: ColumnsType<ConsignmentStatementDeliveryRow & { key: number }> = [
     { title: "Ngày", dataIndex: "date", width: 95, render: (value) => <span className="data-grid-num">{dayjs(value).format("DD/MM/YYYY")}</span> },
+    { title: "Số đơn", dataIndex: "orderNo", width: 170, render: (value) => <span className="data-grid-clip">{value}</span> },
     { title: "Phương tiện", dataIndex: "vehiclePlate", width: 110 },
     { title: "Lái xe", dataIndex: "driverName", width: 150, render: (value) => <span className="data-grid-clip">{value}</span> },
     { title: "Kho nhận hàng", dataIndex: "warehouseName", width: 130, render: (value) => <span className="data-grid-clip">{value}</span> },
@@ -294,17 +313,21 @@ function StatementPreview({ row }: { row: ConsignmentStatementRow }) {
   return (
     <div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>{row.customer.name}</Typography.Text>
-      <div style={{ fontWeight: 600, margin: "8px 0 6px" }}>I. Hàng gửi theo chủng loại</div>
-      <CommonTable<ConsignmentStatementSummaryRow>
-        tableKey="consignment-statement-summary"
-        rowKey="productName"
-        columns={summaryColumns}
-        dataSource={row.summary}
-        pagination={false}
-        locale={{ emptyText: "Không có phát sinh" }}
-      />
+      {row.hasConsignment ? (
+        <>
+          <div style={{ fontWeight: 600, margin: "8px 0 6px" }}>I. Hàng gửi theo chủng loại</div>
+          <CommonTable<ConsignmentStatementSummaryRow>
+            tableKey="consignment-statement-summary"
+            rowKey="productName"
+            columns={summaryColumns}
+            dataSource={row.summary}
+            pagination={false}
+            locale={{ emptyText: "Không có phát sinh" }}
+          />
+        </>
+      ) : null}
       <div style={{ fontWeight: 600, margin: "12px 0 6px" }}>
-        II. Chi tiết xuất trả hàng ({row.deliveries.length} chuyến · {qtyText(row.deliveredQty)})
+        {row.hasConsignment ? "II" : "I"}. Chi tiết giao nhận hàng ({row.deliveries.length} chuyến · {qtyText(tripTotal(row))})
       </div>
       <CommonTable<ConsignmentStatementDeliveryRow & { key: number }>
         tableKey="consignment-statement-deliveries"
@@ -312,7 +335,7 @@ function StatementPreview({ row }: { row: ConsignmentStatementRow }) {
         columns={deliveryColumns}
         dataSource={row.deliveries.map((item, index) => ({ ...item, key: index }))}
         pagination={false}
-        locale={{ emptyText: "Không có chuyến xuất trả trong kỳ" }}
+        locale={{ emptyText: "Không có chuyến giao hàng trong kỳ" }}
       />
     </div>
   );

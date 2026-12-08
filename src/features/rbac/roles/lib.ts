@@ -39,6 +39,7 @@ const MODULE_SECTIONS: Record<string, Array<{ label: string; codes: string[] }>>
     { label: "Kho & giao hàng", codes: ["sales.delivery.confirm", "sales.delivery.return", "sales.delivery.void", "sales.reconcile"] },
     { label: "Hóa đơn & công nợ", codes: ["sales.invoice.view", "sales.invoice.issue", "sales.receivable.view", "sales.receivable.allocate", "sales.credit.manage"] },
     { label: "Báo cáo & chính sách", codes: ["sales.profitability.view", "sales.discount.manage"] },
+    { label: "Chứng từ", codes: ["sales.sign", "sales.document.track", "sales.document.confirm"] },
   ],
   purchases: [
     { label: "Đơn mua", codes: ["purchases.view", "purchases.create", "purchases.update", "purchases.cancel", "purchases.print"] },
@@ -46,7 +47,7 @@ const MODULE_SECTIONS: Record<string, Array<{ label: string; codes: string[] }>>
   ],
   operations: [
     { label: "Chung", codes: ["operations.view", "operations.warehouse.manage", "operations.road.manage", "operations.partners.manage"] },
-    { label: "Thuê tàu & giá vốn TERM", codes: ["operations.charter.manage", "operations.charter.vessel_documents.override", "operations.term_costs.post"] },
+    { label: "Thuê tàu & giá vốn TERM", codes: ["operations.charter.manage", "operations.charter.vessel_documents.override", "operations.term_costs.post", "operations.payment_requests.approve"] },
   ],
 };
 
@@ -95,7 +96,7 @@ export function workspacesUnlocked(codes: Iterable<string>) {
  */
 const WORKSPACE_ACTION_PREFIXES: Record<string, string[]> = {
   purchase: ["purchases."],
-  banking: ["banking.", "purchases.payment_requests.approve"],
+  banking: ["banking.", "purchases.payment_requests.approve", "operations.payment_requests.approve"],
   sales: ["sales."],
   operations: ["operations.charter.", "operations.road.", "operations.partners.", "operations.term_costs."],
   warehouse: ["operations.warehouse.", "sales.delivery."],

@@ -1,5 +1,4 @@
 // shared/utils/exportExcel.ts
-import * as XLSX from "xlsx";
 import dayjs from "dayjs";
 
 export type ExportColumn<T> = {
@@ -15,6 +14,7 @@ export async function exportToExcel<T>(
 ) {
   if (!rows?.length || !columns?.length) return;
 
+  const XLSX = await import("xlsx");
   const headers = columns.map((c) => c.label);
   const dataset = rows.map((r) => {
     const obj: Record<string, any> = {};

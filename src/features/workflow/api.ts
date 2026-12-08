@@ -8,8 +8,19 @@ const unwrap = <T,>(r: { data?: ApiResponse<T> | T }) => ((r.data as ApiResponse
 /** departments: chỉ xem các phòng này (theo khu vực làm việc đang chọn). */
 export type PeriodQuery = { period: PeriodKind; date: string; departments?: string };
 
+/** Việc của tôi: lọc + số dòng mỗi khối, máy chủ cắt trang. */
+export type MyTasksQuery = PeriodQuery & {
+  /** "PURCHASE:40,BANKING:20" */
+  limits?: string;
+  /** "PURCHASE,BANKING": các khối bật hiện việc đã xong. */
+  withDone?: string;
+  flow?: string;
+  focus?: "late" | "carried" | "projected";
+  q?: string;
+};
+
 export const WorkflowApi = {
-  myTasks: (query: PeriodQuery) =>
+  myTasks: (query: MyTasksQuery) =>
     apiCall<ApiResponse<MyTasksResult>>("workflow.myTasks", { query }).then(unwrap<MyTasksResult>),
   performance: (query: PeriodQuery) =>
     apiCall<ApiResponse<PerformanceResult>>("workflow.performance", { query }).then(unwrap<PerformanceResult>),

@@ -10,22 +10,33 @@ type Props = {
   section: WorkflowSection;
   period: PeriodKind;
   onOpenCase: (row: WorkflowTaskRow) => void;
+  /** Số dòng đang xin máy chủ cho khối này. */
+  limit: number;
+  onLimit: (limit: number) => void;
+  showDone: boolean;
+  onToggleDone: () => void;
+  /** Đang tải thêm dòng. */
+  loading?: boolean;
 };
 
-/** Một khối việc của một phòng. Việc đang mở trước, việc dự kiến sau, việc đã xong ẩn sau nút. */
-export function TaskSectionTable({ section, period, onOpenCase }: Props) {
+/** Mỗi khối hiện trước chừng này dòng, bấm "Hiện thêm" để xin máy chủ thêm (việc tới hạn sớm nhất đã xếp lên đầu). */
+export const TASK_PAGE = 20;
+
+/**
+ * Một khối việc của một phòng. Việc đang mở trước, việc dự kiến sau, việc đã xong ẩn sau nút.
+ * Máy chủ chỉ trả các dòng đầu; số đếm và tổng lấy từ máy chủ.
+ */
+export function TaskSectionTable({ section, period, onOpenCase, limit, onLimit, showDone, onToggleDone, loading }: Props) {
   const navigate = useNavigate();
   const updateStatus = useUpdateTaskStatus();
   const [closed, setClosed] = useState(false);
-  const [showDone, setShowDone] = useState(false);
 
   const now = Date.now();
-  const open = section.tasks.filter((t) => t.kind !== "done");
-  const done = section.tasks.filter((t) => t.kind === "done");
-  const late = open.filter((t) => t.kind === "open" && new Date(t.expectedAt).getTime() < now).length;
-  const carried = open.filter((t) => t.carried).length;
-  const projected = open.filter((t) => t.kind === "projected").length;
-  const rows = showDone ? [...open, ...done] : open;
+  const { late, carried, projected, done: doneCount, open: openCount } = section.counts;
+  const rows = section.tasks;
+  const hidden = section.total - rows.length;
+  /** Còn ẩn bớt bao nhiêu thì "Hiện tất cả" (giới hạn máy chủ 500 dòng mỗi khối). */
+  const showAll = () => onLimit(Math.min(section.total, 500));
 
   const columns: ColumnsType<WorkflowTaskRow> = [
       {
@@ -63,6 +74,14 @@ export function TaskSectionTable({ section, period, onOpenCase }: Props) {
         key: "flow",
         width: 84,
         render: (_, row) => <span className="wf-flow">{row.flowLabel}</span>,
+      },
+      {
+        // Bảng xếp việc mới nhận lên đầu; cột này cho thấy thứ tự đó.
+        title: "Nhận lúc",
+        key: "availableAt",
+        width: 96,
+        render: (_, row) =>
+          row.kind === "projected" ? <span className="sales-grid-empty">—</span> : <span>{fmtDateTime(row.availableAt)}</span>,
       },
       {
         title: "Ưu tiên",
@@ -178,12 +197,12 @@ export function TaskSectionTable({ section, period, onOpenCase }: Props) {
           <span className="wf-section-name">{section.label}</span>{" "}
           <span className="wf-section-sub">{section.own ? "· việc của phòng bạn" : "· phòng bạn đang chờ việc này"}</span>
         </span>
-        <span className="wf-section-count">{open.filter((t) => t.kind === "open").length}</span>
+        <span className="wf-section-count">{openCount}</span>
         <span className="wf-section-chips">
           {late ? <span className="wf-chip wf-chip-warn">{late} trễ dự kiến</span> : null}
           {carried ? <span className="wf-chip wf-chip-warn">{carried} từ {PREV_WORD[period]}</span> : null}
           {projected ? <span className="wf-chip">{projected} dự kiến tới lượt</span> : null}
-          <span className="wf-chip wf-chip-ok">{done.length} đã xong</span>
+          <span className="wf-chip wf-chip-ok">{doneCount} đã xong</span>
         </span>
       </button>
       <div className="wf-section-body">
@@ -200,11 +219,42 @@ export function TaskSectionTable({ section, period, onOpenCase }: Props) {
           onRow={(row) => ({ onClick: () => onOpenCase(row), style: { cursor: "pointer" } })}
           locale={{ emptyText: "Không có việc trong kỳ này" }}
         />
-        {done.length > 0 && (
+        {(hidden > 0 || limit > TASK_PAGE || doneCount > 0) && (
           <div className="wf-done-toggle">
-            <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setShowDone((v) => !v)}>
-              {showDone ? "▾ Ẩn" : "▸ Hiện"} {done.length} việc đã xong trong kỳ
-            </Button>
+            {hidden > 0 && (
+              <>
+                <span className="wf-sub">
+                  Đang hiện {rows.length}/{section.total}
+                </span>
+                <Button type="link" size="small" loading={loading} onClick={() => onLimit(limit + TASK_PAGE)}>
+                  Hiện thêm {Math.min(TASK_PAGE, hidden)}
+                </Button>
+                {hidden > TASK_PAGE && (
+                  <Button type="link" size="small" style={{ padding: 0 }} disabled={loading} onClick={showAll}>
+                    Hiện tất cả
+                  </Button>
+                )}
+              </>
+            )}
+            {hidden === 0 && limit > TASK_PAGE && section.total > TASK_PAGE && (
+              <Button type="link" size="small" style={{ padding: 0 }} onClick={() => onLimit(TASK_PAGE)}>
+                ▴ Thu gọn
+              </Button>
+            )}
+            {doneCount > 0 && (
+              <Button
+                type="link"
+                size="small"
+                style={{ padding: 0, marginLeft: "auto" }}
+                onClick={() => {
+                  // Bật việc đã xong thì xin đủ dòng để thấy ngay, không bị phần "hiện thêm" che mất.
+                  if (!showDone) onLimit(Math.max(limit, openCount + projected + TASK_PAGE));
+                  onToggleDone();
+                }}
+              >
+                {showDone ? "▾ Ẩn" : "▸ Hiện"} {doneCount} việc đã xong trong kỳ
+              </Button>
+            )}
           </div>
         )}
       </div>

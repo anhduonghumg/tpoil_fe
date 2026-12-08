@@ -1,4 +1,5 @@
 import React from "react";
+import { PaymentPlanTag, type PaymentPlanSummary } from "../../banking/ui/PaymentPlanTag";
 import { Button, Descriptions, Dropdown, Empty, Tag, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import {
@@ -248,7 +249,7 @@ export function buildAttention(data: TermPurchaseOrderDetail, facts: TermFacts):
   if (waiting) items.push({ key: "stock-wait", text: `${waiting} phiếu chờ kho nhập`, tab: "ship" });
   const held = facts.confirmed.filter((r) => r.stockPostedAt && r.issueHeld).length;
   if (held) items.push({ key: "issue-held", text: `${held} phiếu nhập kho chờ mở xuất`, tab: "ship" });
-  const returned = facts.requests.filter((r) => r.status === "BANK_RETURNED" || r.status === "DIRECTOR_REJECTED").length;
+  const returned = facts.requests.filter((r) => r.status === "BANK_RETURNED").length;
   if (returned) items.push({ key: "returned", text: "Đề nghị thanh toán bị trả lại", tab: "payment", tone: "danger" });
   if (facts.confirmed.length && !facts.bill && data.pricingMethod !== "HAI_LINH") items.push({ key: "bill", text: "Đã có giao nhận, chưa lập tạm tính lần 2", tab: "pricing" });
   if (facts.final && facts.remaining !== null && Math.abs(facts.remaining) >= 1 && !facts.adjustments.length) {
@@ -420,7 +421,7 @@ const REQUEST_STATUS: Record<string, { text: string; color: string }> = {
   DRAFT: { text: "Nháp", color: "default" },
   PENDING_BANK_PLAN: { text: "Chờ ngân hàng lập kế hoạch", color: "purple" },
   PENDING_DIRECTOR_APPROVAL: { text: "Chờ giám đốc duyệt", color: "gold" },
-  APPROVED: { text: "Đã duyệt", color: "blue" },
+  APPROVED: { text: "Chờ chi", color: "blue" },
   DIRECTOR_REJECTED: { text: "Giám đốc từ chối", color: "red" },
   SUBMITTED: { text: "Đã gửi", color: "blue" },
   BANK_VERIFIED: { text: "Ngân hàng đã kiểm", color: "cyan" },
@@ -526,6 +527,7 @@ export function PaymentRequestTable({ data }: { data: TermPurchaseOrderDetail })
                 <td className="r num">{paid ? fmt(paid) : "—"}</td>
                 <td>
                   <Tag color={status.color}>{status.text}</Tag>
+                  <PaymentPlanTag plan={request.plan} requestStatus={request.status} />
                   {(request.batchItems || []).map((item) => item.batchNo).filter(Boolean).length ? (
                     <span className="term-muted">
                       {" "}
@@ -548,6 +550,16 @@ export function ContractInfo({ data }: { data: TermPurchaseOrderDetail }) {
   const flow = data.termFlowType === "DIRECT_ORDER" ? "Đặt hàng trực tiếp" : "Có bảng tạm tính trước";
   return (
     <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} className="term-desc">
+      <Descriptions.Item label="Nguồn gốc hàng hóa">
+        {data.goodsOriginName ? (
+          <span>
+            {data.goodsOriginName}
+            <div className="term-muted">{data.goodsOriginCode}</div>
+          </span>
+        ) : (
+          "—"
+        )}
+      </Descriptions.Item>
       <Descriptions.Item label="Nhà cung cấp">
         <span>
           {data.supplierName || "—"}

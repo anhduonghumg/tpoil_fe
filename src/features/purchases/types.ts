@@ -70,11 +70,19 @@ export type PriceQuoteFail = {
 
 export type PriceQuoteResult = PriceQuoteOk | PriceQuoteFail;
 
+/** Trong ngày tra giá có đổi giá (thường 15:00): giá trước và sau giờ đổi. */
+export type PriceDayChange = {
+  changeAt: string;
+  priceBefore: string;
+  priceAfter: string;
+};
+
 export type PriceQuoteBatchResult = {
   ok: true;
   region: { code: string; name: string };
   bulletin: PriceBulletinBrief;
-  items: Array<{ productId: UUID; price: string | null }>;
+  quotedAt?: string;
+  items: Array<{ productId: UUID; price: string | null; dayChange?: PriceDayChange | null }>;
 };
 export type PurchaseOrderLine = {
   id: UUID;

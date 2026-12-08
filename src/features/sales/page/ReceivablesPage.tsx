@@ -8,8 +8,8 @@ import {
   Modal,
   Select,
   Space,
-  Table,
   Tabs,
+  Tooltip,
   Typography,
 } from "antd";
 import type { MenuProps } from "antd";
@@ -21,10 +21,12 @@ import {
   EyeOutlined,
   FileTextOutlined,
   MoreOutlined,
+  PrinterOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";
 import { notify } from "../../../shared/lib/notification";
 import {
@@ -47,6 +49,9 @@ import type {
   ReceivableOpenItem,
   ReceivableStatus,
 } from "../types";
+import { CustomerPrintModal } from "../../sales-print-templates/ui/CustomerPrintModal";
+import { useCan } from "../../../shared/authz/useCan";
+import { PERMS } from "../../../shared/authz/perms";
 import { ReceivableDrawer } from "../ui/ReceivableDrawer";
 import { formatMoney, RECEIVABLE_STATUS_LABELS, ReceivableStatusTag } from "../ui/labels";
 import { ReceivablesApi } from "../api";
@@ -152,6 +157,9 @@ export default function ReceivablesPage() {
     tab === "party",
   );
   const createCollectionPlan = useCreateCollectionPlan();
+  const { can } = useCan();
+  const canPrintDebt = can(PERMS.SALES_VIEW) && can(PERMS.SALES_RECEIVABLE_VIEW);
+  const [debtPrint, setDebtPrint] = useState<CreditManagementRow["customer"] | null>(null);
 
   const selectIndicatorPeriod = (period: IndicatorPeriod) => {
     setIndicatorPeriod(period);
@@ -447,6 +455,27 @@ export default function ReceivablesPage() {
       render: (value) =>
         value == null ? <span className="sales-grid-empty">Chưa có KH</span> : <span className="sales-grid-num">{`${value}%`}</span>,
     },
+    ...(canPrintDebt
+      ? [
+          {
+            title: "",
+            key: "print",
+            width: 40,
+            fixed: "right" as const,
+            render: (_: unknown, row: CreditManagementRow) => (
+              <Tooltip title="In biên bản đối chiếu công nợ">
+                <Button
+                  size="small"
+                  type="text"
+                  icon={<PrinterOutlined />}
+                  aria-label={`In biên bản đối chiếu công nợ ${row.customer.code ?? row.customer.name}`}
+                  onClick={() => setDebtPrint(row.customer)}
+                />
+              </Tooltip>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const annualIndicatorColumns: ColumnsType<AnnualCreditIndicatorRow> = [
@@ -788,7 +817,8 @@ export default function ReceivablesPage() {
               <strong>{formatMoney(totals?.outstandingAmount)}</strong>
             </div>
           </div>
-          <Table<ReceivableOpenItem>
+          <CommonTable<ReceivableOpenItem>
+            tableKey="sales-receivables-open-items"
             className="sales-grid"
             rowKey="id"
             size="small"
@@ -811,7 +841,8 @@ export default function ReceivablesPage() {
       ) : null}
 
       {tab === "indicators" ? (
-        <Table<CreditManagementRow>
+        <CommonTable<CreditManagementRow>
+          tableKey="sales-receivables-credit-management"
           className="sales-grid"
           rowKey={(row) => row.customer.id}
           size="small"
@@ -838,7 +869,8 @@ export default function ReceivablesPage() {
             {`Năm ${indicatorYear} chưa kết thúc — số liệu tính đến ngày ${dayjs(annualIndicatorsQuery.data.toDate).format("DD/MM/YYYY")}.`}
           </Typography.Text>
         ) : null}
-        <Table<AnnualCreditIndicatorRow>
+        <CommonTable<AnnualCreditIndicatorRow>
+          tableKey="sales-receivables-annual-indicators"
           className="sales-grid"
           rowKey={(row) => row.customer.id}
           size="small"
@@ -861,7 +893,8 @@ export default function ReceivablesPage() {
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             Cùng một đối tác có thể vừa là khách vừa là nhà cung cấp — bảng này đặt hai chiều cạnh nhau.
           </Typography.Text>
-          <Table<PartyDebtRow>
+          <CommonTable<PartyDebtRow>
+            tableKey="sales-receivables-party-debt"
             className="sales-grid"
             rowKey={(row) => row.party.id}
             size="small"
@@ -879,6 +912,15 @@ export default function ReceivablesPage() {
         </>
       ) : null}
 
+      {debtPrint && (
+        <CustomerPrintModal
+          open
+          kind="DEBT_RECONCILIATION"
+          customer={debtPrint}
+          initial={{ dateFrom: indicatorFromDate, dateTo: indicatorToDate }}
+          onClose={() => setDebtPrint(null)}
+        />
+      )}
       <ReceivableDrawer id={detailId} open={Boolean(detailId)} onClose={() => setDetailId(undefined)} />
       <Modal
         title="Thêm nhanh kế hoạch trả"

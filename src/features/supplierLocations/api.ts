@@ -13,6 +13,7 @@ import type {
   WarehouseArea,
   WarehouseLossRateRow,
   SaveWarehouseLossRateItem,
+  PartyWarehouse,
 } from "./types";
 
 export const SupplierLocationsApi = {
@@ -87,6 +88,18 @@ export const SupplierLocationsApi = {
         role: "SUPPLIER",
       },
     }).then((r) => r.data!.data ?? { items: [] }),
+
+  /** Kho đối tác đang vận hành — chiều ngược của "Đối tác vận hành kho". */
+  partyWarehouses: (partyId: string) =>
+    apiCall<ApiResponse<PartyWarehouse[]>>("supplierLocations.partyWarehouses", {
+      params: { partyId },
+    }).then((r) => r.data!.data ?? []),
+
+  setPartyWarehouses: (partyId: string, warehouseIds: string[]) =>
+    apiCall<ApiResponse<PartyWarehouse[]>>("supplierLocations.setPartyWarehouses", {
+      params: { partyId },
+      data: { warehouseIds },
+    }).then((r) => r.data!.data ?? []),
 
   /** Kho đối tác có thể do NCC vận hành khi nhập hoặc khách hàng vận hành khi bán. */
   operatorPartiesSelect: async (keyword = "") => {

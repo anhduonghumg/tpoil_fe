@@ -4,7 +4,7 @@
 
 ## Column widths
 
-Pass a stable `tableKey` per screen and data schema (invoice records and unissued sources use separate keys). Give columns stable `key` or `dataIndex` and numeric default widths. Drag a header's right edge; keyboard users can focus the separator and use Left/Right. Double-click the separator or press Home to restore one column; **Khôi phục cột** restores all defaults. Widths are clamped and stored locally per key. Invalid/unavailable browser storage never blocks rendering. Named numeric columns are resizable; narrow icon columns retain their compact default. Horizontal scroll width follows the resized columns.
+Pass a stable `tableKey` per screen and data schema (invoice records and unissued sources use separate keys). Give columns stable `key` or `dataIndex` and numeric default widths. Drag a header's right edge; keyboard users can focus the separator and use Left/Right. Double-click the separator or press Home to restore one column; the ↺ button in the right corner of the last header cell (shown only after a resize) restores all defaults; it never adds a row above the table. Widths are clamped and stored locally per key. Invalid/unavailable browser storage never blocks rendering. Named numeric columns are resizable; narrow icon columns retain their compact default. Horizontal scroll width follows the resized columns.
 
 ## Header filters
 

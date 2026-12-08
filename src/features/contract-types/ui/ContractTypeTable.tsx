@@ -1,5 +1,6 @@
 import React from "react";
-import { Table, Tag, Tooltip, Typography } from "antd";
+import { Tag, Tooltip, Typography } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useContractTypeList } from "../hooks";
@@ -115,9 +116,9 @@ export function ContractTypeTable({
   ];
 
   return (
-    <Table
+    <CommonTable<ContractType>
+      tableKey="contract-types"
       className="data-grid"
-      bordered
       size="small"
       rowKey={(r) => r.id}
       loading={isLoading}

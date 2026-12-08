@@ -1,5 +1,7 @@
+import { loadReceiptPages, lookupReceiptBatches } from "./lib/receiptBatch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BankingApi } from "./api";
+import type { IncomingOtherLink, IncomingOtherTarget } from "./types";
 import type {
   BankTransactionItem,
   BankTransactionListQuery,
@@ -135,14 +137,73 @@ export function useBankTransactions(query: BankTransactionListQuery) {
   });
 }
 
+/** Incoming receipts need the whole filtered queue for grouping and bulk selection. */
+export function useIncomingBankTransactions(query: Omit<BankTransactionListQuery, "page" | "pageSize">) {
+  return useQuery<Paged<BankTransactionItem>>({
+    queryKey: ["banking", "incoming-receipts", query],
+    queryFn: () => loadReceiptPages((page) => BankingApi.listTransactions({ ...query, page, pageSize: 300 })),
+  });
+}
+
 /** Đề xuất đối tượng cho các dòng sao kê đang hiện; khóa theo đúng danh sách id. */
 export function useRecognizeBankTransactions(ids: string[]) {
   const sorted = [...ids].sort();
   return useQuery({
     queryKey: ["banking", "recognition", sorted],
-    queryFn: () => BankingApi.recognizeTransactions(sorted),
+    queryFn: async () => (await lookupReceiptBatches(sorted, BankingApi.recognizeTransactions)).flat(),
     enabled: sorted.length > 0,
     staleTime: 30_000,
+  });
+}
+
+/** Tiền vào khác: gợi ý NCC hoàn tiền / giải ngân cho dòng chưa xử lý, nhãn khoản đã khớp cho dòng đã xử lý. */
+export function useIncomingOther(ids: string[]) {
+  const sorted = [...ids].sort();
+  return useQuery({
+    queryKey: ["banking", "incoming-other", sorted],
+    queryFn: async () => {
+      const batches = await lookupReceiptBatches(sorted, BankingApi.incomingOther);
+      return {
+        targets: [...new Map(batches.flatMap((batch) => batch.targets).map((target) => [target.key, target])).values()],
+        suggestions: Object.assign({}, ...batches.map((batch) => batch.suggestions)),
+        links: Object.assign({}, ...batches.map((batch) => batch.links)),
+      } as Awaited<ReturnType<typeof BankingApi.incomingOther>>;
+    },
+    enabled: sorted.length > 0,
+    staleTime: 30_000,
+  });
+}
+
+/** Khớp dòng tiền vào với phiếu NCC hoàn (quyết toán TERM) hoặc đợt giải ngân; dùng API sẵn có của từng loại. */
+export function useIncomingOtherMatch() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ target, transactionId }: { target: IncomingOtherTarget; transactionId: string }) =>
+      target.kind === "REFUND"
+        ? apiCall("purchaseTerm.recordSettlementRefund", { params: { orderId: target.purchaseOrderId, id: target.id }, data: { bankTransactionId: transactionId } })
+        : BankingApi.linkPlanDisbursement(target.id, transactionId),
+    onSuccess: (_result, { target }) => {
+      client.invalidateQueries({ queryKey: bankingKeys.all });
+      client.invalidateQueries({ queryKey: ["purchase-term"] });
+      notify.success(target.kind === "REFUND" ? "Đã ghi nhận NCC hoàn tiền" : "Đã gắn tiền giải ngân vào đợt chi");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không khớp được"),
+  });
+}
+
+/** Gỡ khớp tiền vào khác (ghép nhầm): phiếu hoàn / đợt giải ngân trở lại chờ tiền về. */
+export function useIncomingOtherUndo() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (link: IncomingOtherLink) =>
+      link.kind === "REFUND"
+        ? apiCall("purchaseTerm.undoSettlementRefund", { params: { orderId: link.purchaseOrderId, id: link.targetId }, data: {} })
+        : BankingApi.unlinkPlanDisbursement(link.targetId),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: bankingKeys.all });
+      notify.success("Đã gỡ khớp, giao dịch về lại hàng đợi");
+    },
+    onError: (error) => notify.error(extractApiError(error).message || "Không gỡ được"),
   });
 }
 
@@ -151,7 +212,10 @@ export function useIgnoreBankTransactions() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (payload: { ids: string[]; counterpartyType: "INTERNAL" | "OTHER"; reason?: string }) =>
-      BankingApi.ignoreTransactions(payload),
+      lookupReceiptBatches(payload.ids, (ids) => BankingApi.ignoreTransactions({ ...payload, ids })).then((batches) => ({
+        ignoredIds: batches.flatMap((batch) => batch.ignoredIds),
+        skippedIds: batches.flatMap((batch) => batch.skippedIds),
+      })),
     onSuccess: (result) => {
       client.invalidateQueries({ queryKey: bankingKeys.all });
       if (result.ignoredIds.length) notify.success(`Đã đánh dấu ${result.ignoredIds.length} giao dịch`);

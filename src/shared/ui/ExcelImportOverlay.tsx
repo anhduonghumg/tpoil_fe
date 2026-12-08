@@ -12,7 +12,6 @@ import {
 } from "antd";
 import type { UploadProps } from "antd";
 import { InboxOutlined } from "@ant-design/icons";
-import * as XLSX from "xlsx";
 import CommonModal from "./CommonModal";
 import { notify } from "../lib/notification";
 
@@ -86,6 +85,7 @@ export function ExcelImportOverlay<T>({
     setLoading(true);
     try {
       const data = await file.arrayBuffer();
+      const XLSX = await import("xlsx");
       const workbook = XLSX.read(data, { type: "array" });
       const sheetName = workbook.SheetNames[0];
       const sheet = workbook.Sheets[sheetName];

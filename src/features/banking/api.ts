@@ -1,5 +1,6 @@
 import { apiCall } from "../../shared/lib/api";
 import { ApiResponse } from "../../shared/lib/types";
+import type { IncomingOtherResponse } from "./types";
 import type {
   BankImportDetail,
   BankImportPreviewResponse,
@@ -147,6 +148,11 @@ export const BankingApi = {
       },
     );
     return (res.data as any)?.data ?? res.data!;
+  },
+
+  incomingOther: (ids: string[]) => {
+    if (!ids.length) return Promise.resolve({ targets: [], suggestions: {}, links: {} } as IncomingOtherResponse);
+    return apiCall<IncomingOtherResponse>("banking.incomingOther", { data: { transactionIds: ids } }).then((r) => unwrap(r) as IncomingOtherResponse);
   },
 
   recognizeTransactions: (ids: string[]) => {

@@ -1,4 +1,4 @@
-export type WorkflowDepartmentKey = "PURCHASE" | "BANKING" | "OPERATIONS" | "WAREHOUSE" | "ACCOUNTING" | "EXECUTIVE";
+export type WorkflowDepartmentKey = "PURCHASE" | "SALES" | "BANKING" | "OPERATIONS" | "WAREHOUSE" | "ACCOUNTING" | "LEGAL" | "EXECUTIVE";
 export type PeriodKind = "day" | "week" | "month";
 export type WorkflowTaskStatus = "OPEN" | "IN_PROGRESS" | "DONE" | "CANCELLED" | "PROJECTED";
 
@@ -32,12 +32,18 @@ export type WorkflowSection = {
   label: string;
   /** true: phòng của mình; false: phòng khác mà phòng mình đang chờ. */
   own: boolean;
+  /** Chỉ các dòng đầu (máy chủ cắt trang); tổng số dòng khớp bộ lọc ở `total`. */
   tasks: WorkflowTaskRow[];
+  total: number;
+  /** Đếm trên toàn bộ việc khớp bộ lọc của khối, không chỉ các dòng đang trả về. */
+  counts: { open: number; late: number; carried: number; projected: number; done: number };
 };
 
 export type MyTasksResult = {
   period: { kind: PeriodKind; start: string; end: string };
   departments: WorkflowDepartmentKey[];
+  /** Các luồng có việc trong kỳ (để lọc). */
+  flows: { code: string; label: string }[];
   summary: { open: number; late: number; carriedIn: number; done: number; projected: number; related: number };
   sections: WorkflowSection[];
 };
@@ -108,6 +114,8 @@ export type OverviewResult = {
     openCases: number;
     longOpenCases: number;
   };
+  /** Luồng hồ sơ của trang tổng quan: TERM (phòng nghiệp vụ) hoặc hợp đồng (Pháp chế). Không có mốc thì không nhắc hồ sơ mở lâu. */
+  caseFlow?: { code: string; label: string; longOpenDays: number | null };
   stations: { key: string; label: string; departments: WorkflowDepartmentKey[]; open: number; late: number; maxWaitDays: number; mine: boolean }[];
   cases: {
     flowCode: string;

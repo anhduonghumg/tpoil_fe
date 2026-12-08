@@ -377,7 +377,7 @@ export default function UserUpsertAllTabsOverlay({
       open={open}
       onClose={onClose}
       variant={variant}
-      size="xl"
+      size="xtra"
       loading={
         mode === "edit"
           ? detail.isLoading || mutate.isPending
@@ -411,7 +411,7 @@ export default function UserUpsertAllTabsOverlay({
         </div>
       )}
     >
-      {() => <ConfigProvider componentSize="small"><div className="employee-upsert">
+      {() => <ConfigProvider componentSize="small" popupMatchSelectWidth={false}><div className="employee-upsert">
         <nav className="employee-upsert-menu" aria-label="Các phần hồ sơ">
           {sections.map((section) => <button type="button" key={section.key} className={activeKey === section.key ? "is-active" : undefined}
             aria-current={activeKey === section.key ? "step" : undefined}

@@ -1,6 +1,5 @@
-import React, { useState } from "react";
-import { Alert, Button, DatePicker, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import React, { useMemo, useState } from "react";
+import { Alert, Button, Checkbox, DatePicker, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { CalendarOutlined, DownloadOutlined, FilterOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { Link } from "react-router-dom";
@@ -15,6 +14,7 @@ import { exportExcelWorkbook } from "../../../shared/utils/exportExcelExcelJS";
 import { useProductSelect } from "../../products/hooks";
 import { useSalesInvoiceRegister } from "../hooks";
 import type { SalesInvoiceRegisterRow, SalesInvoiceRegisterStatus } from "../types";
+import { SalesInvoiceDrawer } from "../ui/SalesInvoiceDrawer";
 import "../../../shared/ui/page-shell.css";
 
 const STATUS_OPTIONS: Array<{ value: SalesInvoiceRegisterStatus; label: string }> = [
@@ -37,8 +37,47 @@ function docLabel(row: SalesInvoiceRegisterRow) {
 }
 
 /**
- * Bảng kê hóa đơn bán ra: mỗi dòng hàng của hóa đơn một dòng, tổng cộng và tổng theo thuế suất
- * (chỉ hóa đơn còn hiệu lực), xuất Excel để kế toán đối chiếu khi kê khai.
+ * "Cộng gộp theo từng hóa đơn" như MISA: các dòng cùng hóa đơn (cùng loại dòng, cùng thuế suất —
+ * kê khai tách theo thuế suất) thành một dòng; mặt hàng nối tên, số lượng cộng các dòng có tính lượng.
+ */
+function mergeByInvoice(rows: SalesInvoiceRegisterRow[]): SalesInvoiceRegisterRow[] {
+  const merged = new Map<string, SalesInvoiceRegisterRow>();
+  for (const row of rows) {
+    const key = `${row.invoiceId}|${row.rowKind}|${row.taxLabel}`;
+    const current = merged.get(key);
+    if (!current) {
+      merged.set(key, { ...row, id: key, qty: row.countsQty ? row.qty : 0, unitPrice: 0 });
+      continue;
+    }
+    if (!current.description.split("; ").includes(row.description)) current.description = `${current.description}; ${row.description}`;
+    if (current.uom !== row.uom) current.uom = "";
+    current.qty += row.countsQty ? row.qty : 0;
+    current.netAmount += row.netAmount;
+    current.taxAmount += row.taxAmount;
+    current.lineTotal += row.lineTotal;
+  }
+  return [...merged.values()];
+}
+
+type RegisterColumn = {
+  key: string;
+  title: string;
+  width: number;
+  excelWidth: number;
+  align?: "right" | "center";
+  /** Giá trị ghi ra Excel; số giữ dạng số để kế toán cộng lại được. */
+  value: (row: SalesInvoiceRegisterRow) => string | number;
+  render?: (row: SalesInvoiceRegisterRow) => React.ReactNode;
+  /** Cột cộng ở dòng tổng. */
+  total?: "qty" | "netAmount" | "taxAmount" | "lineTotal";
+  numFmt?: string;
+  qtyPrice?: boolean;
+};
+
+/**
+ * Bảng kê hóa đơn bán ra theo mẫu MISA (Báo cáo → Thuế → Bảng kê hóa đơn, chứng từ HHDV bán ra):
+ * xem chi tiết từng dòng hàng hoặc cộng gộp theo hóa đơn, tổng theo thuế suất (chỉ hóa đơn còn
+ * hiệu lực), xuất Excel để kế toán đối chiếu khi kê khai.
  */
 export default function SalesInvoiceRegisterPage() {
   const isMobile = useIsMobile();
@@ -54,6 +93,9 @@ export default function SalesInvoiceRegisterPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [mergeInvoices, setMergeInvoices] = useState(false);
+  const [showQtyPrice, setShowQtyPrice] = useState(true);
+  const [invoiceId, setInvoiceId] = useState<string>();
   const productsQuery = useProductSelect(productKeyword);
 
   const query = useSalesInvoiceRegister({
@@ -66,7 +108,9 @@ export default function SalesInvoiceRegisterPage() {
     keyword,
   });
   const result = query.data;
-  const rows = result?.rows ?? [];
+  const rows = useMemo(() => (mergeInvoices ? mergeByInvoice(result?.rows ?? []) : result?.rows ?? []), [mergeInvoices, result]);
+  // Gộp theo hóa đơn thì đơn giá không còn nghĩa; số lượng vẫn cộng được nhưng MISA ẩn cả nhóm này.
+  const withQtyPrice = showQtyPrice && !mergeInvoices;
   const filterCount = Number(Boolean(customerPartyId)) + Number(Boolean(productId)) + Number(status !== "ISSUED") + Number(Boolean(taxRateName));
   const filtered = filterCount > 0 || Boolean(keyword);
 
@@ -155,121 +199,117 @@ export default function SalesInvoiceRegisterPage() {
     </div>
   );
 
+  const optionsBox = (
+    <Space size={10} wrap>
+      <Checkbox checked={mergeInvoices} onChange={(event) => setMergeInvoices(event.target.checked)}>Cộng gộp theo từng hóa đơn</Checkbox>
+      <Checkbox checked={withQtyPrice} disabled={mergeInvoices} onChange={(event) => setShowQtyPrice(event.target.checked)}>Lấy ĐVT, số lượng, đơn giá</Checkbox>
+    </Space>
+  );
+
+  // Thứ tự và tên cột theo bảng kê bán ra của MISA; thêm Tổng thanh toán, Trạng thái, Ghi chú để đối chiếu.
+  const allColumns: RegisterColumn[] = [
+    { key: "templateNo", title: "Ký hiệu mẫu HĐ", width: 100, excelWidth: 10, align: "center", value: (row) => row.templateNo ?? "" },
+    { key: "serial", title: "Ký hiệu HĐ", width: 90, excelWidth: 12, value: (row) => row.serial ?? "" },
+    {
+      key: "invoiceNo", title: "Số hóa đơn", width: 95, excelWidth: 11, value: (row) => row.invoiceNo,
+      render: (row) => <Button type="link" size="small" style={{ padding: 0, height: "auto" }} onClick={() => setInvoiceId(row.invoiceId)}>{row.invoiceNo}</Button>,
+    },
+    { key: "invoiceDate", title: "Ngày hóa đơn", width: 105, excelWidth: 12, value: (row) => dayjs(row.invoiceDate).format("DD/MM/YYYY"), render: (row) => <span className="data-grid-num">{dayjs(row.invoiceDate).format("DD/MM/YYYY")}</span> },
+    {
+      key: "orderNo", title: "Số chứng từ", width: 170, excelWidth: 24, value: (row) => row.orderNo,
+      render: (row) => <Link className="data-grid-clip" to={`/sales/orders/${row.salesOrderId}`}>{row.orderNo}</Link>,
+    },
+    { key: "buyerName", title: "Tên người mua", width: 230, excelWidth: 38, value: (row) => row.buyerName, render: (row) => <Tooltip title={`${row.customer.code} · ${row.buyerName}`}><span className="data-grid-clip">{row.buyerName}</span></Tooltip> },
+    { key: "buyerTaxCode", title: "Mã số thuế người mua", width: 130, excelWidth: 16, value: (row) => row.buyerTaxCode ?? "" },
+    { key: "description", title: "Mặt hàng", width: 200, excelWidth: 32, value: (row) => row.description, render: (row) => <Tooltip title={row.description}><span className="data-grid-clip">{row.description}</span></Tooltip> },
+    { key: "uom", title: "Đơn vị tính", width: 70, excelWidth: 8, align: "center", qtyPrice: true, value: (row) => row.uom },
+    { key: "qty", title: "Số lượng", width: 105, excelWidth: 13, align: "right", qtyPrice: true, total: "qty", numFmt: "#,##0.000;[Red]-#,##0.000", value: (row) => row.qty, render: (row) => num(row.qty, 3) },
+    { key: "unitPrice", title: "Đơn giá", width: 95, excelWidth: 13, align: "right", qtyPrice: true, numFmt: "#,##0.00;[Red]-#,##0.00", value: (row) => row.unitPrice, render: (row) => num(row.unitPrice, 2) },
+    { key: "netAmount", title: "Doanh số bán chưa có thuế GTGT", width: 140, excelWidth: 18, align: "right", total: "netAmount", numFmt: "#,##0;[Red]-#,##0", value: (row) => row.netAmount, render: (row) => num(row.netAmount) },
+    { key: "taxLabel", title: "Thuế suất", width: 75, excelWidth: 9, align: "center", value: (row) => row.taxLabel },
+    { key: "taxAmount", title: "Thuế GTGT", width: 120, excelWidth: 15, align: "right", total: "taxAmount", numFmt: "#,##0;[Red]-#,##0", value: (row) => row.taxAmount, render: (row) => num(row.taxAmount) },
+    { key: "lineTotal", title: "Tổng thanh toán", width: 135, excelWidth: 18, align: "right", total: "lineTotal", numFmt: "#,##0;[Red]-#,##0", value: (row) => row.lineTotal, render: (row) => <span className="data-grid-strong">{num(row.lineTotal)}</span> },
+    {
+      key: "status", title: "Trạng thái", width: 120, excelWidth: 18, value: (row) => docLabel(row).text,
+      render: (row) => { const label = docLabel(row); return <Tag color={label.color} style={{ marginInlineEnd: 0 }}>{label.text}</Tag>; },
+    },
+    { key: "related", title: "Ghi chú", width: 220, excelWidth: 40, value: (row) => row.related ?? "", render: (row) => (row.related ? <Tooltip title={row.related}><span className="data-grid-sub data-grid-clip">{row.related}</span></Tooltip> : "") },
+  ];
+  const visibleColumns = allColumns.filter((column) => withQtyPrice || !column.qtyPrice);
+  const firstTotal = visibleColumns.findIndex((column) => column.total);
+
   const exportExcel = async () => {
     if (!result) return;
     setExporting(true);
     try {
       await exportExcelWorkbook(`bang-ke-hoa-don-ban-ra_${dates[0].format("YYYYMMDD")}-${dates[1].format("YYYYMMDD")}`, (workbook) => {
-        const sheet = workbook.addWorksheet("Bảng kê hóa đơn", { views: [{ state: "frozen", ySplit: 3 }] });
-        sheet.mergeCells("A1:S1");
-        sheet.getCell("A1").value = `BẢNG KÊ HÓA ĐƠN BÁN RA (Từ ngày ${dates[0].format("DD/MM/YYYY")} đến ngày ${dates[1].format("DD/MM/YYYY")})`;
-        sheet.getCell("A1").font = { bold: true, size: 13 };
-        sheet.getCell("A1").alignment = { horizontal: "center" };
-        const headers = [
-          ["STT", 6], ["Mẫu số", 9], ["Ký hiệu", 11], ["Số HĐ", 11], ["Ngày HĐ", 12], ["Mã đơn", 26], ["Mã KH", 16], ["Tên người mua", 36], ["MST", 16],
-          ["Mặt hàng", 30], ["ĐVT", 7], ["Số lượng", 13], ["Đơn giá", 13], ["Doanh thu chưa thuế", 18], ["Thuế suất", 10], ["Tiền thuế", 15], ["Tổng thanh toán", 18], ["Trạng thái", 18], ["Liên quan", 40],
-        ] as const;
-        const headerRow = sheet.getRow(3);
-        headers.forEach(([title, width], index) => {
+        const columnCount = visibleColumns.length + 1;
+        const headerAt = 7;
+        const sheet = workbook.addWorksheet("Bảng kê hóa đơn", { views: [{ state: "frozen", ySplit: headerAt }] });
+        const line = (row: number, text: string, options: { bold?: boolean; size?: number; center?: boolean; italic?: boolean } = {}) => {
+          sheet.mergeCells(row, 1, row, columnCount);
+          const cell = sheet.getCell(row, 1);
+          cell.value = text;
+          cell.font = { bold: options.bold, italic: options.italic, size: options.size };
+          if (options.center) cell.alignment = { horizontal: "center" };
+        };
+        line(1, `Người nộp thuế: ${result.company.name}`, { bold: true });
+        line(2, `Mã số thuế: ${result.company.taxCode}`);
+        line(3, `Địa chỉ: ${result.company.address}`);
+        line(4, "BẢNG KÊ HÓA ĐƠN, CHỨNG TỪ HÀNG HÓA, DỊCH VỤ BÁN RA", { bold: true, size: 14, center: true });
+        line(5, `Từ ngày ${dates[0].format("DD/MM/YYYY")} đến ngày ${dates[1].format("DD/MM/YYYY")}${mergeInvoices ? " · Cộng gộp theo từng hóa đơn" : ""}`, { italic: true, center: true });
+        const headerRow = sheet.getRow(headerAt);
+        [["STT", 6] as const, ...visibleColumns.map((column) => [column.title, column.excelWidth] as const)].forEach(([title, width], index) => {
           headerRow.getCell(index + 1).value = title;
           sheet.getColumn(index + 1).width = width;
         });
-        headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-        headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF21418F" } };
+        headerRow.font = { bold: true };
         headerRow.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-        headerRow.height = 30;
-        rows.forEach((row, index) => {
-          sheet.addRow([
-            index + 1, row.templateNo ?? "", row.serial ?? "", row.invoiceNo, dayjs(row.invoiceDate).format("DD/MM/YYYY"), row.orderNo, row.customer.code, row.buyerName, row.buyerTaxCode ?? "",
-            row.description, row.uom, row.qty, row.unitPrice, row.netAmount, row.taxLabel, row.taxAmount, row.lineTotal, docLabel(row).text, row.related ?? "",
-          ]);
+        headerRow.height = 32;
+        const border = { style: "thin" as const, color: { argb: "FF9CA3AF" } };
+        headerRow.eachCell((cell) => {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE5E7EB" } };
+          cell.border = { top: border, bottom: border, left: border, right: border };
         });
-        const totalRow = sheet.addRow(["", "", "", "", "", "", "", "TỔNG CỘNG (không gồm hóa đơn hủy)", "", "", "", result.totals.qty, "", result.totals.netAmount, "", result.totals.taxAmount, result.totals.lineTotal, "", ""]);
+        rows.forEach((row, index) => {
+          const added = sheet.addRow([index + 1, ...visibleColumns.map((column) => column.value(row))]);
+          added.eachCell({ includeEmpty: true }, (cell) => (cell.border = { top: border, bottom: border, left: border, right: border }));
+        });
+        const totalCells = (label: string, values: Partial<Record<NonNullable<RegisterColumn["total"]>, number>>, taxLabel?: string) => [
+          "", ...visibleColumns.map((column, index) => (index === 0 ? label : column.total ? values[column.total] ?? "" : column.key === "taxLabel" && taxLabel ? taxLabel : "")),
+        ];
+        const totalRow = sheet.addRow(totalCells("Tổng cộng (không gồm hóa đơn hủy)", result.totals));
         totalRow.font = { bold: true };
-        for (const tax of result.byTaxRate) {
-          const row = sheet.addRow(["", "", "", "", "", "", "", `Thuế suất ${tax.taxLabel}`, "", "", "", "", "", tax.netAmount, tax.taxLabel, tax.taxAmount, tax.lineTotal, "", ""]);
-          row.font = { italic: true };
-        }
-        [12, 13, 14, 16, 17].forEach((column) => (sheet.getColumn(column).numFmt = "#,##0;[Red]-#,##0"));
-        sheet.autoFilter = { from: "A3", to: "S3" };
+        for (const tax of result.byTaxRate) sheet.addRow(totalCells(`Thuế suất ${tax.taxLabel}`, tax, tax.taxLabel)).font = { italic: true };
+        visibleColumns.forEach((column, index) => {
+          if (column.numFmt) sheet.getColumn(index + 2).numFmt = column.numFmt;
+        });
+        sheet.autoFilter = { from: { row: headerAt, column: 1 }, to: { row: headerAt, column: columnCount } };
+        // Chỗ ký như mẫu MISA.
+        const signAt = (sheet.lastRow?.number ?? headerAt) + 2;
+        const third = Math.max(1, Math.floor(columnCount / 3));
+        sheet.mergeCells(signAt, columnCount - third + 1, signAt, columnCount);
+        sheet.getCell(signAt, columnCount - third + 1).value = `Ngày ${dayjs().format("DD")} tháng ${dayjs().format("MM")} năm ${dayjs().format("YYYY")}`;
+        sheet.getCell(signAt, columnCount - third + 1).alignment = { horizontal: "center" };
+        [["Người lập biểu", 1], ["Kế toán trưởng", third + 1], ["Giám đốc", columnCount - third + 1]].forEach(([title, start]) => {
+          const from = Number(start);
+          const to = Math.min(columnCount, from + third - 1);
+          sheet.mergeCells(signAt + 1, from, signAt + 1, to);
+          sheet.mergeCells(signAt + 2, from, signAt + 2, to);
+          const titleCell = sheet.getCell(signAt + 1, from);
+          titleCell.value = String(title);
+          titleCell.font = { bold: true };
+          titleCell.alignment = { horizontal: "center" };
+          const hint = sheet.getCell(signAt + 2, from);
+          hint.value = "(Ký, họ tên)";
+          hint.font = { italic: true };
+          hint.alignment = { horizontal: "center" };
+        });
       });
     } finally {
       setExporting(false);
     }
   };
-
-  const columns: ColumnsType<SalesInvoiceRegisterRow> = [
-    {
-      title: "Số HĐ",
-      key: "invoice",
-      width: 140,
-      fixed: "left",
-      render: (_, row) => (
-        <div className="data-grid-stack">
-          <span className="data-grid-strong data-grid-clip">{row.invoiceNo}</span>
-          <span className="data-grid-sub data-grid-clip">{[row.templateNo, row.serial].filter(Boolean).join(" · ") || "—"}</span>
-        </div>
-      ),
-    },
-    { title: "Ngày HĐ", dataIndex: "invoiceDate", width: 95, render: (value) => <span className="data-grid-num">{dayjs(value).format("DD/MM/YYYY")}</span> },
-    {
-      title: "Mã đơn",
-      dataIndex: "orderNo",
-      width: 190,
-      render: (value, row) => <Link className="data-grid-clip" to={`/sales/orders/${row.salesOrderId}`}>{value}</Link>,
-    },
-    {
-      title: "Người mua",
-      key: "buyer",
-      width: 220,
-      render: (_, row) => (
-        <Tooltip title={row.buyerName}>
-          <div className="data-grid-stack">
-            <span className="data-grid-strong data-grid-clip">{row.customer.code}</span>
-            <span className="data-grid-sub data-grid-clip">MST {row.buyerTaxCode || "—"}</span>
-          </div>
-        </Tooltip>
-      ),
-    },
-    {
-      title: "Mặt hàng",
-      key: "product",
-      width: 130,
-      render: (_, row) => (
-        <Tooltip title={row.description}>
-          <span className="data-grid-clip">{row.productCode}</span>
-        </Tooltip>
-      ),
-    },
-    { title: "Số lượng", dataIndex: "qty", width: 110, align: "right", render: (value) => num(value, 3) },
-    { title: "Đơn giá", dataIndex: "unitPrice", width: 100, align: "right", render: (value) => num(value, 2) },
-    { title: "Chưa thuế (đ)", dataIndex: "netAmount", width: 140, align: "right", render: (value) => num(value) },
-    { title: "Thuế suất", dataIndex: "taxLabel", width: 80, align: "center" },
-    { title: "Tiền thuế (đ)", dataIndex: "taxAmount", width: 120, align: "right", render: (value) => num(value) },
-    { title: "Tổng TT (đ)", dataIndex: "lineTotal", width: 140, align: "right", render: (value) => <span className="data-grid-strong">{num(value)}</span> },
-    {
-      title: "Trạng thái",
-      key: "status",
-      width: 120,
-      render: (_, row) => {
-        const label = docLabel(row);
-        return <Tag color={label.color} style={{ marginInlineEnd: 0 }}>{label.text}</Tag>;
-      },
-    },
-    {
-      title: "Liên quan",
-      key: "related",
-      width: 240,
-      render: (_, row) =>
-        row.related ? (
-          <Tooltip title={row.related}>
-            <span className="data-grid-sub data-grid-clip">{row.related}</span>
-          </Tooltip>
-        ) : (
-          "—"
-        ),
-    },
-  ];
 
   const summaryLine = result ? (
     <div style={{ fontSize: 12, color: "#475569", margin: "4px 0 8px", display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -304,7 +344,10 @@ export default function SalesInvoiceRegisterPage() {
       {result?.truncated ? (
         <Alert type="warning" showIcon style={{ marginBottom: 8 }} message="Khoảng ngày quá rộng, chỉ hiển thị 10.000 dòng đầu. Hãy thu hẹp khoảng ngày." />
       ) : null}
-      {summaryLine}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        {summaryLine}
+        {optionsBox}
+      </div>
 
       {isMobile ? (
         <>
@@ -358,43 +401,50 @@ export default function SalesInvoiceRegisterPage() {
         </>
       ) : (
         <CommonTable<SalesInvoiceRegisterRow>
-          tableKey="sales-invoice-register"
+          tableKey="sales-invoice-register-v2"
           rowKey="id"
           loading={query.isPending}
-          columns={columns}
+          columns={visibleColumns.map((column, index) => ({
+            key: column.key,
+            title: column.title,
+            width: column.width,
+            align: column.align,
+            fixed: index < 3 ? ("left" as const) : undefined,
+            render: (_: unknown, row: SalesInvoiceRegisterRow) => (column.render ? column.render(row) : column.value(row) || "—"),
+          }))}
           dataSource={rows}
           pagination={rows.length > 100 ? { pageSize: 100, size: "small", showSizeChanger: false } : false}
           locale={{ emptyText: "Không có hóa đơn trong khoảng ngày này" }}
-          summary={() =>
-            result && rows.length ? (
+          summary={() => {
+            if (!result || !rows.length) return null;
+            const cells = (values: Partial<Record<NonNullable<RegisterColumn["total"]>, number>>, strong: boolean, taxLabel?: string) =>
+              visibleColumns.slice(firstTotal).map((column, offset) => {
+                const index = firstTotal + offset;
+                const value = column.total ? values[column.total] : undefined;
+                return (
+                  <Table.Summary.Cell key={column.key} index={index} align={column.align}>
+                    {value !== undefined ? (strong ? <b>{num(value, column.total === "qty" ? 3 : 0)}</b> : num(value)) : column.key === "taxLabel" ? taxLabel : null}
+                  </Table.Summary.Cell>
+                );
+              });
+            return (
               <>
                 <Table.Summary.Row>
-                  <Table.Summary.Cell index={0} colSpan={5}><b>Tổng cộng</b> <span className="data-grid-sub-inline">(không gồm hóa đơn hủy)</span></Table.Summary.Cell>
-                  <Table.Summary.Cell index={5} align="right"><b>{num(result.totals.qty, 3)}</b></Table.Summary.Cell>
-                  <Table.Summary.Cell index={6} />
-                  <Table.Summary.Cell index={7} align="right"><b>{num(result.totals.netAmount)}</b></Table.Summary.Cell>
-                  <Table.Summary.Cell index={8} />
-                  <Table.Summary.Cell index={9} align="right"><b>{num(result.totals.taxAmount)}</b></Table.Summary.Cell>
-                  <Table.Summary.Cell index={10} align="right"><b>{num(result.totals.lineTotal)}</b></Table.Summary.Cell>
-                  <Table.Summary.Cell index={11} />
+                  <Table.Summary.Cell index={0} colSpan={firstTotal}><b>Tổng cộng</b> <span className="data-grid-sub-inline">(không gồm hóa đơn hủy)</span></Table.Summary.Cell>
+                  {cells(result.totals, true)}
                 </Table.Summary.Row>
                 {result.byTaxRate.map((tax) => (
                   <Table.Summary.Row key={tax.taxLabel}>
-                    <Table.Summary.Cell index={0} colSpan={5}><span className="data-grid-sub-inline">Thuế suất {tax.taxLabel}</span></Table.Summary.Cell>
-                    <Table.Summary.Cell index={5} />
-                    <Table.Summary.Cell index={6} />
-                    <Table.Summary.Cell index={7} align="right">{num(tax.netAmount)}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={8} align="center">{tax.taxLabel}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={9} align="right">{num(tax.taxAmount)}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={10} align="right">{num(tax.lineTotal)}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={11} />
+                    <Table.Summary.Cell index={0} colSpan={firstTotal}><span className="data-grid-sub-inline">Thuế suất {tax.taxLabel}</span></Table.Summary.Cell>
+                    {cells(tax, false, tax.taxLabel)}
                   </Table.Summary.Row>
                 ))}
               </>
-            ) : null
-          }
+            );
+          }}
         />
       )}
+      <SalesInvoiceDrawer id={invoiceId} open={Boolean(invoiceId)} onClose={() => setInvoiceId(undefined)} />
     </div>
   );
 }

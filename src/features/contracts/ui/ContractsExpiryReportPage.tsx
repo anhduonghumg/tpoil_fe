@@ -1,18 +1,17 @@
 // features/contracts/ui/ContractsExpiryReportPage.tsx
 import { useMemo, useState } from "react";
-import "../../../shared/ui/data-grid.css";
 import {
   Card,
   DatePicker,
   Segmented,
   Space,
-  Table,
   Typography,
   Button,
   Modal,
   Input,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import dayjs, { Dayjs } from "dayjs";
 import { ContractExpiryListItem, ContractExpiryReportQuery } from "../types";
 import { useContractsExpiryReport } from "../hooks";
@@ -247,9 +246,9 @@ export const ContractsExpiryReportPage = () => {
       </Space>
 
       {summaryText && <Text type="secondary">{summaryText}</Text>}
-      <Table<ContractExpiryListItem>
+      <CommonTable<ContractExpiryListItem>
+        tableKey="contracts-expiry-report"
         className="data-grid"
-        bordered
         rowKey="contractId"
         loading={isLoading}
         columns={columns}

@@ -35,6 +35,8 @@ const CODE_MESSAGES: Record<string, string> = {
   DB_DUPLICATE: "Dữ liệu bị trùng với bản ghi đã có.",
   DB_FOREIGN_KEY: "Dữ liệu đang được dùng ở nơi khác hoặc tham chiếu tới dữ liệu không tồn tại.",
   DB_NOT_FOUND: "Không tìm thấy dữ liệu, có thể đã bị xóa.",
+  GOODS_ORIGIN_CODE_EXISTS: "Mã nguồn đã tồn tại.",
+  GOODS_ORIGIN_IN_USE: "Nguồn này đã được chọn trong đơn TERM, không xóa được.",
 };
 
 /** Câu tiếng Anh mặc định từ framework/Prisma: coi như không có thông điệp, dùng câu theo mã. */

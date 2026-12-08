@@ -76,6 +76,7 @@ import type {
   InvoiceBatchRun,
   InvoiceChangeReview,
   InvoiceEnvironment,
+  MisaConnectionResult,
   MisaSettings,
   UpdateMisaSettingsPayload,
   SalesInvoiceStatus,
@@ -88,6 +89,7 @@ import type {
   SendDiscountBoardResult,
   SubmitSalesOrderResult,
   SubmitSalesOrdersBatchResult,
+  ApplyAnnouncedDiscountsResult,
   UnmatchedAlias,
   UpsertDiscountBoardPayload,
   UpdateCustomerCreditPayload,
@@ -96,6 +98,8 @@ import type {
   DepositInterestRate,
   DepositInterestRatePayload,
   ReceivableInterestReport,
+  SalesPaymentPlansQuery,
+  SalesPaymentPlansResult,
 } from "./types";
 
 const unwrap = <T,>(response: any) => (response.data?.data ?? response.data) as T;
@@ -268,6 +272,22 @@ export const InternalSalesApi = {
     apiCall<ApiResponse<SubmitSalesOrdersBatchResult>>("salesOrders.submitBatch", {
       data: { ids },
     }).then(unwrap<SubmitSalesOrdersBatchResult>),
+
+  /** Sửa CK gốc / CK điều chỉnh của một dòng đơn nháp. Gửi trường nào đổi trường đó. */
+  adjustDraftLineDiscount: (
+    lineId: string,
+    data: { discountBaseAmount?: number; discountAdjustmentAmount?: number },
+  ) =>
+    apiCall<ApiResponse<SalesOrder>>("salesOrders.adjustDraftLineDiscount", {
+      params: { lineId },
+      data,
+    }).then(unwrap<SalesOrder>),
+
+  /** Áp CK công bố theo ngày đơn cho các đơn nháp; CK điều chỉnh giữ nguyên. */
+  applyAnnouncedDiscounts: (ids: string[]) =>
+    apiCall<ApiResponse<ApplyAnnouncedDiscountsResult>>("salesOrders.applyAnnouncedDiscounts", {
+      data: { ids },
+    }).then(unwrap<ApplyAnnouncedDiscountsResult>),
 };
 
 export const SalesOrderPrintApi = {
@@ -280,6 +300,8 @@ export const SalesOrderPrintApi = {
     dateFrom?: string;
     dateTo?: string;
     kind?: SalesOrderKind;
+    reason?: string;
+    note?: string;
   }) =>
     http
       .request<Blob>({
@@ -712,8 +734,34 @@ export const SalesInvoicesApi = {
       params: { id },
     }).then(unwrap<{ url: string; invoiceNo: string | null }>),
 
+  /** File gốc từ MISA: PDF có chữ ký số hoặc XML. */
+  documentFile: (id: string, type: "pdf" | "xml") =>
+    http
+      .request<Blob>({
+        method: "GET",
+        url: `/sales-invoices/${id}/document/file`,
+        params: { type },
+        responseType: "blob",
+      })
+      .then((response) => {
+        const disposition = String(response.headers["content-disposition"] ?? "");
+        const match = /filename="?([^";]+)"?/i.exec(disposition);
+        return { blob: response.data, fileName: match ? decodeURIComponent(match[1]) : `hoa-don.${type}` };
+      }),
+
   settings: () =>
     apiCall<ApiResponse<MisaSettings>>("salesInvoices.settings").then(unwrap<MisaSettings>),
+
+  /** Đăng nhập thử + lấy ký hiệu. Không phát hành gì. */
+  testConnection: (environment: InvoiceEnvironment) =>
+    apiCall<ApiResponse<MisaConnectionResult>>("salesInvoices.testConnection", {
+      data: { environment },
+    }).then(unwrap<MisaConnectionResult>),
+
+  verifyOtp: (payload: { environment: InvoiceEnvironment; userId: string; code: string }) =>
+    apiCall<ApiResponse<MisaConnectionResult>>("salesInvoices.verifyOtp", { data: payload }).then(
+      unwrap<MisaConnectionResult>,
+    ),
 
   cancel: (id: string, reason: string) =>
     apiCall<ApiResponse<SalesInvoice>>("salesInvoices.cancel", {
@@ -1026,5 +1074,13 @@ export const ReceivableInterestApi = {
   deleteRate: (id: string) =>
     apiCall<ApiResponse<{ id: string }>>("receivableInterest.deleteRate", { params: { id } }).then(
       unwrap<{ id: string }>,
+    ),
+};
+
+/** Lịch thanh toán của các đơn lô đã duyệt. */
+export const SalesPaymentPlansApi = {
+  list: (query: SalesPaymentPlansQuery) =>
+    apiCall<ApiResponse<SalesPaymentPlansResult>>("salesPaymentPlans.list", { query }).then(
+      unwrap<SalesPaymentPlansResult>,
     ),
 };

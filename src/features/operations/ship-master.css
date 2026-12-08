@@ -1,10 +1,18 @@
-.ship-master-page {
-  min-height: 100%;
-  padding: 14px;
-  background: #f5f6f8;
+/* ===================================================================
+   Nhóm màn "Chủ tàu / Danh mục tàu / Hồ sơ con tàu".
+   Desktop đi theo khung page-shell + data-grid chung (xem ship-charter-workflow.css);
+   màn điện thoại giữ nguyên như cũ.
+   =================================================================== */
+
+@media (min-width: 768px) {
+  .ship-master-page {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
 }
 
-.ship-master-header,
 .ship-master-toolbar,
 .ship-master-filter-tags {
   display: flex;
@@ -12,50 +20,27 @@
   gap: 8px;
 }
 
-.ship-master-header {
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.ship-master-header h2 {
-  margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  letter-spacing: 0;
-}
-
 .ship-master-toolbar {
   justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid #e5e7eb;
-  border-bottom: 0;
-  background: #fff;
 }
 
 .ship-master-filter-tags {
-  min-height: 34px;
   flex-wrap: wrap;
-  padding: 5px 12px;
-  border: 1px solid #e5e7eb;
-  border-bottom: 0;
-  background: #fafafa;
+  gap: 5px;
 }
 
 .ship-master-filter-tags:empty {
   display: none;
 }
 
-.ship-master-data {
-  overflow: hidden;
-  border: 1px solid #e5e7eb;
-  background: #fff;
+.ship-master-filter-tags .ant-tag {
+  margin: 0;
+  font-size: 11px;
 }
 
-.ship-master-data .ant-table-thead > tr > th {
-  background: #f7f8fa;
-  font-weight: 600;
+.ship-master-data .ant-table-tbody > tr {
+  cursor: pointer;
 }
-
 .ship-master-filter-panel {
   width: 280px;
 }
@@ -162,9 +147,11 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .ship-master-page {
+    min-height: 100%;
     padding: 8px;
+    background: #f5f6f8;
   }
 
   .ship-master-header,

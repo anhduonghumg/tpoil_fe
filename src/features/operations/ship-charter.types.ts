@@ -118,7 +118,10 @@ export interface CharterInsurance {
   policyNo?: string | null;
   policyDate?: string | null;
   insuredValue?: number | string | null;
+  /** Phí bảo hiểm chưa thuế GTGT. */
   premiumAmount: number | string;
+  vatRate?: number | string | null;
+  vatAmount?: number | string | null;
   effectiveFrom?: string | null;
   effectiveTo?: string | null;
   fileUrl?: string | null;

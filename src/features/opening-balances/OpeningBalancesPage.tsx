@@ -3,6 +3,7 @@ import { Alert, Button, Card, Col, DatePicker, Descriptions, Drawer, Form, Input
 import { CheckCircleOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined, PlusOutlined, RollbackOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
 import { http } from "../../shared/lib/http";
+import { CommonTable } from "../../shared/ui/CommonTable";
 
 type Status = "DRAFT" | "VALIDATED" | "POSTED" | "REVERSED";
 type Section = "INVENTORY" | "RECEIVABLE" | "PAYABLE" | "BANK";
@@ -200,7 +201,7 @@ export default function OpeningBalancesPage() {
   return <div style={{ padding: 16 }}>
     <Row justify="space-between" align="middle" style={{ marginBottom: 12 }}><Col><Typography.Title level={3} style={{ margin: 0 }}>Số dư đầu kỳ</Typography.Title><Typography.Text type="secondary">Nhập tồn kho, công nợ và tiền ngân hàng khi chuyển từ hệ thống cũ</Typography.Text></Col><Col><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>Tạo đợt nhập</Button></Col></Row>
     <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Tạo đợt → nhập trực tiếp từng phần → kiểm tra đối chiếu → ghi sổ. Excel chỉ dùng khi cần nhập nhanh nhiều dòng." />
-    <Card styles={{ body: { padding: 0 } }}><Table rowKey="id" size="small" loading={loading} dataSource={rows} pagination={{ pageSize: 20 }} onRow={(r) => ({ onClick: () => openDetail(r.id), style: { cursor: "pointer" } })} columns={[
+    <Card styles={{ body: { padding: 0 } }}><CommonTable<Batch> tableKey="opening-balances" rowKey="id" size="small" loading={loading} dataSource={rows} pagination={{ pageSize: 20 }} onRow={(r) => ({ onClick: () => openDetail(r.id), style: { cursor: "pointer" } })} columns={[
       { title: "Mã đợt", dataIndex: "batchNo", width: 130, render: (v) => <Typography.Link strong>{v}</Typography.Link> }, { title: "Ngày chốt", dataIndex: "cutoverDate", width: 110, render: (v) => dayjs(v).format("DD/MM/YYYY") },
       { title: "Pháp nhân", width: 160, render: (_, r) => r.legalEntity?.party?.code || r.legalEntity?.code || r.legalEntityId }, { title: "Nguồn dữ liệu", dataIndex: "sourceSystem", ellipsis: true }, { title: "File gần nhất", dataIndex: "sourceFileName", ellipsis: true },
       { title: "Tồn", width: 70, align: "right", render: (_, r) => r._count?.inventoryLines || 0 }, { title: "Công nợ", width: 80, align: "right", render: (_, r) => r._count?.debtLines || 0 }, { title: "TK ngân hàng", width: 110, align: "right", render: (_, r) => r._count?.bankLines || 0 }, { title: "Trạng thái", dataIndex: "status", width: 115, render: (v: Status) => <Tag color={statusMap[v].color}>{statusMap[v].label}</Tag> },

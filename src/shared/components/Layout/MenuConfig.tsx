@@ -9,6 +9,7 @@ import {
   SolutionOutlined,
   UnorderedListOutlined,
   DeploymentUnitOutlined,
+  SafetyCertificateOutlined,
 } from "@ant-design/icons";
 import { PERMS } from "../../authz/perms";
 
@@ -34,19 +35,25 @@ export const NAV_ITEMS: NavItem[] = [
       { key: "/operations", label: "Dashboard vận hành" },
       {
         key: "/operations/charter-orders",
-        label: "Thuê tàu + Bảo hiểm",
+        label: "Thuê tàu",
         children: [
           { key: "/operations/ship-charters/dashboard", label: "Dashboard thuê tàu" },
           { key: "/operations/charter-orders", label: "Đơn thuê tàu" },
+          { key: "/operations/shipping-agent-registrations", label: "Đăng ký đại lý tàu" },
           { key: "/operations/ship-owners", label: "Chủ tàu / Đơn vị vận tải biển" },
           { key: "/operations/vessels", label: "Danh mục tàu" },
           { key: "/operations/vessel-documents", label: "Hồ sơ con tàu" },
           { key: "/operations/charter-contracts", label: "Hợp đồng thuê tàu" },
           { key: "/operations/charter-appendices", label: "Phụ lục hợp đồng thuê tàu" },
           { key: "/operations/freight-rates", label: "Bảng giá thuê tàu" },
+        ],
+      },
+      {
+        key: "/operations/charter-insurances",
+        label: "Bảo hiểm & giám định",
+        children: [
           { key: "/operations/charter-insurances", label: "Bảo hiểm hàng hóa" },
-          { key: "/operations/charter-inspections", label: "Đăng ký giám định" },
-          { key: "/operations/shipping-agent-registrations", label: "Đăng ký đại lý tàu" },
+          { key: "/operations/charter-inspections", label: "Giám định hàng hóa" },
         ],
       },
       {
@@ -119,6 +126,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <TeamOutlined />,
   },
   { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined /> },
+  { key: "/purchase/payables", label: "Công nợ phải trả NCC", icon: <DatabaseOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.BANKING_VIEW] },
   {
     key: "/contracts",
     label: "Hợp đồng",
@@ -136,10 +144,28 @@ export const NAV_ITEMS: NavItem[] = [
     need: PERMS.SYSTEM_RBAC_ADMIN,
   },
   {
+    key: "/settings/backups",
+    label: "Sao lưu dữ liệu",
+    icon: <DatabaseOutlined />,
+    need: PERMS.SYSTEM_RBAC_ADMIN,
+  },
+  {
     key: "/settings/roles",
     label: "Phân quyền",
     icon: <UnorderedListOutlined />,
     need: PERMS.SYSTEM_RBAC_ADMIN,
+  },
+  {
+    key: "/settings/audit-logs",
+    label: "Nhật ký hệ thống",
+    icon: <UnorderedListOutlined />,
+    need: PERMS.SYSTEM_AUDIT_VIEW,
+  },
+  {
+    key: "/settings/signing",
+    label: "Ký số HSM",
+    icon: <SafetyCertificateOutlined />,
+    need: PERMS.SYSTEM_SIGNING_CONFIGURE,
   },
   {
     key: "/settings/opening-balances",

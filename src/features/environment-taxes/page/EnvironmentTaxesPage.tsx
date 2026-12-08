@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import "../../../shared/ui/data-grid.css";
 import {
   Button,
   DatePicker,
@@ -10,13 +9,13 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import dayjs from "dayjs";
 import { useProductSelect } from "../../products/hooks";
 import {
@@ -325,7 +324,8 @@ export default function EnvironmentTaxesPage() {
         </Button>
       </div>
 
-      <Table
+      <CommonTable<EnvironmentTaxRate>
+        tableKey="environment-taxes"
         className="data-grid"
         bordered
         rowKey="id"

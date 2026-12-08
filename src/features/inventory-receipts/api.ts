@@ -32,4 +32,8 @@ export const InventoryReceiptsApi = {
     apiCall("goodsReceipts.void", { params: { id }, data: {} }).then(
       unwrap<{ receipt: InventoryReceipt }>,
     ),
+  confirmWithdrawal: (purchaseOrderId: string, withdrawalId: string) =>
+    apiCall("commercialLots.confirmWithdrawal", { params: { id: purchaseOrderId, withdrawalId }, data: {} }).then(unwrap<unknown>),
+  cancelWithdrawal: (purchaseOrderId: string, withdrawalId: string) =>
+    apiCall("commercialLots.cancelWithdrawal", { params: { id: purchaseOrderId, withdrawalId }, data: {} }).then(unwrap<unknown>),
 };

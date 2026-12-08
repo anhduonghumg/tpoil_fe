@@ -95,7 +95,7 @@ export function HoldSourceCell({
     button = (
       <Tooltip title={`${shortageText} ${status === "APPROVED" ? "Quản lý Sale đã cho phép bán vượt. " : ""}Bấm để chọn mượn hàng khách gửi (đơn lô chưa rút).`}>
         <Button size="small" block type="dashed" danger style={{ paddingInline: 4 }} onClick={() => setPickOpen(true)}>
-          Thiếu {formatQty(shortageQty)} · Chọn hàng mượn
+          Thiếu {formatQty(shortageQty)} · Mượn
         </Button>
       </Tooltip>
     );

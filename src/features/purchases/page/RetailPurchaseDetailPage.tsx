@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { PaymentPlanTag } from "../../banking/ui/PaymentPlanTag";
 import { Alert, Button, Dropdown, Empty, Form, Input, InputNumber, Modal, Space, Spin, Steps, Tabs, Tag, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -6,6 +7,7 @@ import { ArrowLeftOutlined, CheckOutlined, EllipsisOutlined, FileAddOutlined, In
 import dayjs from "dayjs";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CommonTable } from "../../../shared/ui/CommonTable";
+import { PartyBankAccountFields } from "../../../shared/ui/PartyBankAccountFields";
 import "../../../shared/ui/page-shell.css";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import { useApprovePurchaseOrder, useCancelPurchaseOrder, useRetailPurchaseDetail } from "../hooks";
@@ -21,6 +23,7 @@ import { purchaseOrderPath } from "../orderPath";
 import { PurchasesApi } from "../api";
 import { useQuery } from "@tanstack/react-query";
 import { notifyApiError } from "../../../shared/lib/notification";
+import { PurchaseOrderPrintModal } from "../../purchase-order-templates/ui/PurchaseOrderPrintModal";
 
 type Line = RetailPurchaseDetail["lines"][number];
 type PaymentRequest = RetailPurchaseDetail["termPaymentRequests"][number];
@@ -36,7 +39,7 @@ const RECEIPT_STATUS: Record<string, { label: string; color: string }> = {
 const PAYMENT_REQUEST_STATUS: Record<string, { label: string; color: string }> = {
   PENDING_BANK_PLAN: { label: "Chờ NH lập kế hoạch", color: "purple" },
   PENDING_DIRECTOR_APPROVAL: { label: "Chờ GĐ duyệt", color: "gold" },
-  APPROVED: { label: "Đã duyệt · chờ chi", color: "cyan" },
+  APPROVED: { label: "Chờ chi", color: "cyan" },
   DIRECTOR_REJECTED: { label: "GĐ trả lại", color: "red" },
   SUBMITTED: { label: "Chờ NH kiểm tra", color: "blue" },
   BANK_VERIFIED: { label: "Chờ chi", color: "cyan" },
@@ -90,6 +93,8 @@ export default function RetailPurchaseDetailPage() {
   const cancelMutation = useCancelPurchaseOrder();
   const createPaymentRequest = useCreateCommercialLotPaymentRequest(id);
   const resubmitPaymentRequest = useResubmitCommercialLotPaymentRequest(id);
+  // In đơn đặt hàng theo mẫu của NCC (chọn mẫu, sửa câu chữ rồi mở PDF).
+  const [printOpen, setPrintOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [paymentRequestEditor, setPaymentRequestEditor] = useState<{ request?: PaymentRequest } | null>(null);
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") ?? "lines");
@@ -127,6 +132,7 @@ export default function RetailPurchaseDetailPage() {
 
   const openPaymentRequestEditor = (request?: PaymentRequest) => {
     if (!order) return;
+    paymentRequestForm.resetFields();
     paymentRequestForm.setFieldsValue({
       amountVnd: order.payment.unrequestedAmount,
       beneficiaryAccountNo: request?.beneficiaryAccountNo ?? order.supplier.bankAccountNo ?? "",
@@ -173,13 +179,13 @@ export default function RetailPurchaseDetailPage() {
   const approved = order.status !== "DRAFT";
   const cancelled = order.lifecycle === "CANCELLED";
 
-  const submitPaymentRequest = async (values: { amountVnd?: number; beneficiaryAccountNo?: string; note?: string }) => {
-    const { amountVnd, ...rest } = values;
+  const submitPaymentRequest = async (values: { amountVnd?: number; beneficiaryBankAccountId?: string; beneficiaryAccountNo?: string; note?: string }) => {
+    const { amountVnd, beneficiaryBankAccountId, ...rest } = values;
     if (paymentRequestEditor?.request) {
       await resubmitPaymentRequest.mutateAsync({ requestId: paymentRequestEditor.request.id, data: rest });
     } else {
       // Đơn TM đề nghị thanh toán theo đơn, không cần chờ hóa đơn NCC.
-      await createPaymentRequest.mutateAsync({ amountVnd, ...rest });
+      await createPaymentRequest.mutateAsync({ amountVnd, beneficiaryBankAccountId, ...rest });
     }
     setPaymentRequestEditor(null);
   };
@@ -204,7 +210,7 @@ export default function RetailPurchaseDetailPage() {
   const onMenu: MenuProps["onClick"] = ({ key }) => {
     const action = secondary.find((item) => item.key === key);
     if (action) return action.run();
-    if (key === "print") window.open(`/api/purchase-orders/${order.id}/print`, "_blank");
+    if (key === "print") setPrintOpen(true);
     if (key === "edit") navigate(`/commercial-purchases/retail/${order.id}/edit`);
     if (key === "cancel")
       Modal.confirm({
@@ -327,6 +333,13 @@ export default function RetailPurchaseDetailPage() {
       },
     },
     {
+      /* Kế hoạch chi của ngân hàng: để biết ngân hàng định chi thế nào; không chặn chi. */
+      title: "Kế hoạch chi",
+      key: "plan",
+      width: 150,
+      render: (_, request) => <PaymentPlanTag plan={(request as any).plan} requestStatus={request.status} />,
+    },
+    {
       title: "",
       key: "actions",
       width: 140,
@@ -335,10 +348,11 @@ export default function RetailPurchaseDetailPage() {
           <Tooltip title="In đề nghị thanh toán">
             <Button size="small" type="text" icon={<PrinterOutlined />} onClick={() => window.open(`/api/purchase-orders/payment-requests/${request.id}/print`, "_blank")} />
           </Tooltip>
-          {request.status === "PENDING_DIRECTOR_APPROVAL" ? (
-            <Button size="small" type="link" onClick={() => navigate("/banking/approvals")}>Xem và duyệt</Button>
+          {/* Giám đốc duyệt KẾ HOẠCH chi của ngân hàng ở màn Duyệt chi; đề nghị vẫn chờ chi. */}
+          {(request as any).plan?.status === "PENDING_APPROVAL" ? (
+            <Button size="small" type="link" onClick={() => navigate("/banking/approvals")}>Xem kế hoạch</Button>
           ) : null}
-          {request.status === "DIRECTOR_REJECTED" || request.status === "BANK_RETURNED" ? (
+          {request.status === "BANK_RETURNED" || request.status === "DIRECTOR_REJECTED" ? (
             <Button size="small" type="link" onClick={() => openPaymentRequestEditor(request)}>Gửi lại</Button>
           ) : null}
         </Space>
@@ -661,14 +675,13 @@ export default function RetailPurchaseDetailPage() {
               />
             </Form.Item>
           )}
-          <Form.Item name="beneficiaryAccountNo" label="Tài khoản nhận của nhà cung cấp" rules={[{ required: true, message: "Nhập tài khoản nhận thanh toán" }]}>
-            <Input placeholder="Tự lấy từ danh mục nhà cung cấp" />
-          </Form.Item>
+          <PartyBankAccountFields partyId={order.supplier.id} selectAccount={!paymentRequestEditor?.request} />
           <Form.Item name="note" label="Ghi chú">
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 3 }} />
           </Form.Item>
         </Form>
       </Modal>
+      <PurchaseOrderPrintModal open={printOpen} orderId={order.id} onClose={() => setPrintOpen(false)} />
     </div>
   );
 }

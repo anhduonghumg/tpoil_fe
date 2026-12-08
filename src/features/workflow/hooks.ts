@@ -1,17 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifyApiError } from "../../shared/lib/notification";
-import { WorkflowApi, type PeriodQuery } from "./api";
+import { WorkflowApi, type MyTasksQuery, type PeriodQuery } from "./api";
 
 export const workflowKeys = {
   all: ["workflow"] as const,
-  myTasks: (q: PeriodQuery) => ["workflow", "my-tasks", q] as const,
+  myTasks: (q: MyTasksQuery) => ["workflow", "my-tasks", q] as const,
   performance: (q: PeriodQuery) => ["workflow", "performance", q] as const,
   badges: ["workflow", "badges"] as const,
   overview: (department?: string) => ["workflow", "overview", department ?? ""] as const,
   caseDetail: (flowCode: string, caseId: string) => ["workflow", "case", flowCode, caseId] as const,
 };
 
-export function useMyTasks(q: PeriodQuery) {
+export function useMyTasks(q: MyTasksQuery) {
   return useQuery({
     queryKey: workflowKeys.myTasks(q),
     queryFn: () => WorkflowApi.myTasks(q),

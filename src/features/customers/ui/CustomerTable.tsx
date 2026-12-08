@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { Button, Empty, Select, Space, Spin, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, EnvironmentOutlined, EyeOutlined, SettingOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, EnvironmentOutlined, EyeOutlined, HistoryOutlined, SettingOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import { CommonTable, TextColumnFilter, type CommonColumnTool } from "../../../shared/ui/CommonTable";
 import { CommonActionMenu, type ActionItem, type ActionKey } from "../../../shared/ui/CommonActionMenu";
@@ -25,6 +25,8 @@ export interface CustomerTableProps {
   onEdit?: (customerId: string) => void;
   onDelete?: (customerId: string, customer: Customer) => void;
   onOpenAddressHistory?: (customerId: string, customerName: string) => void;
+  /** Lịch sử người phụ trách (kinh doanh, kế toán, chứng từ, pháp chế). */
+  onOpenOwnerHistory?: (customerId: string, customerCode: string) => void;
   onSelectPurchaseDefaults?: (customerId: string, customerName: string) => void;
 }
 
@@ -35,13 +37,14 @@ function statusTag(status: Customer["status"]) {
 }
 
 const CustomerTableBase: React.FC<CustomerTableProps> = ({ data, loading, error, partyKind = "CUSTOMER", filters = {}, onFilterChange,
-  page, pageSize, total, selectedCustomerId, onPageChange, onSelect, onView, onEdit, onDelete, onOpenAddressHistory, onSelectPurchaseDefaults }) => {
+  page, pageSize, total, selectedCustomerId, onPageChange, onSelect, onView, onEdit, onDelete, onOpenAddressHistory, onOpenOwnerHistory, onSelectPurchaseDefaults }) => {
   const mobile = useIsMobile();
   const noun = partyKind === "SUPPLIER" ? "nhà cung cấp" : "khách hàng";
   const actionItems = (): ActionItem[] => [
     ...((onView || onSelect) ? [{ key: "view" as const, label: "Xem thông tin", icon: <EyeOutlined /> }] : []),
     ...(onEdit ? [{ key: "edit" as const, label: "Sửa thông tin", icon: <EditOutlined />, need: "customers.update" as const }] : []),
     ...(onOpenAddressHistory ? [{ key: "addressHistory" as const, label: "Lịch sử địa chỉ", icon: <EnvironmentOutlined /> }] : []),
+    ...(onOpenOwnerHistory ? [{ key: "ownerHistory" as const, label: "Lịch sử người phụ trách", icon: <HistoryOutlined /> }] : []),
     ...(onSelectPurchaseDefaults ? [{ key: "purchaseDefaults" as const, label: "Cấu hình đơn mua hàng", icon: <SettingOutlined /> }] : []),
     ...(onDelete ? [{ key: "delete" as const, label: `Xóa ${noun}`, icon: <DeleteOutlined />, danger: true, need: "customers.delete" as const }] : []),
   ];
@@ -50,6 +53,7 @@ const CustomerTableBase: React.FC<CustomerTableProps> = ({ data, loading, error,
     if (key === "edit") onEdit?.(row.id);
     if (key === "delete") onDelete?.(row.id, row);
     if (key === "addressHistory") onOpenAddressHistory?.(row.id, row.name);
+    if (key === "ownerHistory") onOpenOwnerHistory?.(row.id, row.code);
     if (key === "purchaseDefaults") onSelectPurchaseDefaults?.(row.id, row.name);
   };
   const items = actionItems();
@@ -61,8 +65,9 @@ const CustomerTableBase: React.FC<CustomerTableProps> = ({ data, loading, error,
     { title: "Địa chỉ xuất hóa đơn", key: "address", width: 275, ellipsis: true, render: (_, row) => row.billingAddress || "—" },
     { title: "Phụ trách", key: "owners", width: 185, render: (_, row) => <div className="customer-table-secondary"><div>KD: {row.salesOwnerName || "—"}</div><div>KT: {row.accountingOwnerName || "—"}</div></div> },
     { title: "Trạng thái", key: "status", dataIndex: "status", width: 155, render: statusTag },
-    { title: "Thao tác", key: "actions", width: 140, fixed: "right", render: (_, row) => <div className="customer-row-actions" onClick={event => event.stopPropagation()}>
-      <CommonActionMenu items={items} onAction={key => handleAction(key, row)} ariaLabel={`Chức năng của ${row.code}`} />
+    // Đổi key: độ rộng cột "actions" cũ (140) có thể còn nhớ trong trình duyệt.
+    { title: "", key: "rowActions", width: 44, align: "center", fixed: "right", render: (_, row) => <div className="customer-row-actions" onClick={event => event.stopPropagation()}>
+      <CommonActionMenu compact items={items} onAction={key => handleAction(key, row)} ariaLabel={`Chức năng của ${row.code}`} />
     </div> },
   ];
   const textFilter = (field: "code" | "name" | "taxCode" | "billingAddress", label: string, close: () => void) => <TextColumnFilter value={filters[field]} label={label} close={close} onApply={value => onFilterChange?.({ [field]: value })} />;

@@ -22,10 +22,12 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  CheckCircleFilled,
   ClearOutlined,
   DeleteOutlined,
   DownOutlined,
   EditOutlined,
+  ExclamationCircleFilled,
   InfoCircleOutlined,
   UpOutlined,
   FileTextOutlined,
@@ -38,6 +40,8 @@ import { PartySelect } from "../../../shared/ui/PartySelect";
 import { useProductSelect } from "../../products/hooks";
 import { useWarehouseSelect, usePriceRegionsSelect } from "../../purchases/hooks";
 import { SupplierLocationsApi } from "../../supplierLocations/api";
+import type { PriceDayChange } from "../../purchases/types";
+import { PriceDayChangeHint } from "../../price-bulletins/ui/PriceDayChangeHint";
 import {
   decodeWarehouseSource,
   WarehouseSourceSelect,
@@ -61,6 +65,7 @@ import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import { RetailMobileEntry } from "./RetailMobileEntry";
 import "../sales.css";
+import "./quick-entry.css";
 
 /** Sale asked for Vùng I prices by default; the point is not stopping to pick one. */
 const DEFAULT_REGION = "VUNG_I";
@@ -104,6 +109,10 @@ export type DraftLine = {
   supplySource: "TP" | "NCC";
   quantity?: number;
   unitPrice?: number;
+  /** Sale đã gõ giá tay — đổi ngày đơn không tự tra lại giá dòng này. */
+  priceManual?: boolean;
+  /** Ngày đơn có đổi giá: giá trước/sau giờ đổi để Sale chọn. */
+  priceDayChange?: PriceDayChange | null;
   discountBaseAmount?: number;
   discountAdjustmentAmount?: number;
   transportFeeUnitPrice?: number;
@@ -168,7 +177,7 @@ export type DraftOrder = {
   save: SaveState;
 };
 export type QuickEntryDraftCache = Partial<Record<QuickEntryMode, {
-  orders: DraftOrder[]; staged: DraftOrder[]; text: string; regionCode: string;
+  orders: DraftOrder[]; text: string; regionCode: string;
   lotInvoiceMode: SalesLotInvoiceMode; paymentTermType: "SAME_DAY" | "NET_DAYS"; paymentPlans: PaymentPlanRow[];
 }>>;
 
@@ -372,9 +381,12 @@ export function QuickEntryPanel({
   onSaved,
   draftCache,
   onDraftChange,
+  onOpenDrafts,
 }: {
   mode: QuickEntryMode;
   onSaved?: () => void;
+  /** Mở tab Nháp — nơi đơn vừa lưu nằm chờ gán CK, tách/gộp và gửi duyệt. */
+  onOpenDrafts?: () => void;
   draftCache?: MutableRefObject<QuickEntryDraftCache>;
   onDraftChange?: (mode: QuickEntryMode, dirty: boolean, busy: boolean) => void;
 }) {
@@ -385,9 +397,6 @@ export function QuickEntryPanel({
   const [regionCode, setRegionCode] = useState(restored?.regionCode ?? DEFAULT_REGION);
   const [regionKeyword, setRegionKeyword] = useState("");
   const [orders, setOrders] = useState<DraftOrder[]>(restored?.orders ?? []);
-  /** Đơn tạm chỉ dùng khi Sale chủ động sửa lại; Enter sẽ đẩy thẳng xuống bảng. */
-  const [staged, setStaged] = useState<DraftOrder[]>(restored?.staged ?? []);
-  const [draftOpen, setDraftOpen] = useState(true);
   /**
    * Màn đơn lô chủ yếu được nhập tay, ô dán tin nhắn chỉ thỉnh thoảng mới dùng — nên ở
    * chế độ LOT nó thu lại thành một nút, nhường chiều cao cho bảng nhập.
@@ -436,9 +445,9 @@ export function QuickEntryPanel({
   const confirmMutation = useConfirmQuickEntry();
   const busy = workflowBusy || parsing;
   useEffect(() => {
-    if (draftCache) draftCache.current[mode] = { orders, staged, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans };
+    if (draftCache) draftCache.current[mode] = { orders, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans };
     onDraftChange?.(mode, Boolean(text.trim() || orders.some((order) => order.save.kind !== "SAVED")), busy);
-  }, [orders, staged, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans, mode, draftCache, onDraftChange, busy]);
+  }, [orders, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans, mode, draftCache, onDraftChange, busy]);
   const discountBoard = useCurrentDiscountBoard();
   const announcedDiscounts = useMemo(
     () =>
@@ -471,11 +480,6 @@ export function QuickEntryPanel({
   useEffect(() => {
     setComposerOpen(mode !== "LOT");
   }, [mode]);
-
-  // Có đơn tạm mà ô dán đang thu thì Sale không thấy đơn vừa đọc được — luôn mở lại.
-  useEffect(() => {
-    if (staged.length) setComposerOpen(true);
-  }, [staged.length]);
 
   /**
    * Tự điền chiết khấu đang công bố sau khi đủ kho + hàng. Nếu Sale đã sửa tay con số
@@ -575,15 +579,20 @@ export function QuickEntryPanel({
         regionCode,
         onDate,
       });
-      const price = (result.items ?? []).find((item: any) => item.productId === productId)?.price;
-      return price == null ? undefined : Number(price);
+      const item = (result.items ?? []).find((row: any) => row.productId === productId);
+      const price = item?.price == null ? undefined : Number(item.price);
+      return { price, dayChange: (item?.dayChange ?? null) as PriceDayChange | null };
     } catch {
       // No published bulletin for that day: leave it blank for Sale to fill.
-      return undefined;
+      return { price: undefined, dayChange: null };
     }
   };
 
-  const applyPrices = async (draft: DraftOrder): Promise<DraftOrder> => {
+  /**
+   * Điền giá theo ngày đơn cho các dòng chưa sửa tay. `clearMissing`: dùng khi đổi ngày —
+   * ngày mới không có giá thì xoá giá cũ đi, không để giá của ngày khác nằm lại trên đơn.
+   */
+  const applyPrices = async (draft: DraftOrder, clearMissing = false): Promise<DraftOrder> => {
     const productIds = [...new Set(draft.lines.map((line) => line.productId).filter(Boolean))];
     if (!productIds.length) return draft;
     try {
@@ -592,22 +601,48 @@ export function QuickEntryPanel({
         regionCode,
         onDate: draft.orderDate.format("YYYY-MM-DD"),
       });
-      const priceByProduct = new Map<string, number | null>(
+      const quoteByProduct = new Map<string, { price: number | null; dayChange: PriceDayChange | null }>(
         (result.items ?? []).map((item: any) => [
           item.productId,
-          item.price == null ? null : Number(item.price),
+          { price: item.price == null ? null : Number(item.price), dayChange: item.dayChange ?? null },
         ]),
       );
       return {
         ...draft,
         lines: draft.lines.map((line) => {
-          const price = line.productId ? priceByProduct.get(line.productId) : null;
-          return price == null || !Number.isFinite(price) ? line : { ...line, unitPrice: price };
+          if (!line.productId || line.priceManual) return line;
+          const quote = quoteByProduct.get(line.productId);
+          const price = quote?.price;
+          if (price == null || !Number.isFinite(price)) {
+            return clearMissing ? { ...line, unitPrice: undefined, priceDayChange: null } : line;
+          }
+          return { ...line, unitPrice: price, priceDayChange: quote?.dayChange ?? null };
         }),
       };
     } catch {
       return draft;
     }
+  };
+
+  /** Đổi ngày đơn thì tra lại giá theo ngày mới (trừ dòng Sale đã gõ giá tay). */
+  const changeOrderDate = async (order: DraftOrder, date: dayjs.Dayjs) => {
+    patchOrder(order.key, { orderDate: date });
+    const priced = await applyPrices({ ...order, orderDate: date }, true);
+    setOrders((current) =>
+      current.map((item) => {
+        // Bỏ qua kết quả cũ nếu trong lúc chờ Sale đã đổi ngày lần nữa hoặc đã lưu đơn.
+        if (item.key !== order.key || !item.orderDate.isSame(date, "day")) return item;
+        if (item.save.kind === "SAVED" || item.save.kind === "SAVING") return item;
+        return {
+          ...item,
+          lines: item.lines.map((line) => {
+            const next = priced.lines.find((row) => row.key === line.key);
+            if (!next || line.priceManual || line.productId !== next.productId) return line;
+            return { ...line, unitPrice: next.unitPrice, priceDayChange: next.priceDayChange ?? null };
+          }),
+        };
+      }),
+    );
   };
 
   const parseOne = async (chunk: string, customerOrderRef: string | null) => {
@@ -651,7 +686,6 @@ export function QuickEntryPanel({
 
     const priced = await Promise.all(drafts.map((draft) => applyPrices(draft)));
     setOrders((current) => [...current, ...priced]);
-    setStaged(priced);
     setText("");
     if (chunks.length > 1) notify.success(`Đã tách ${chunks.length} đơn từ tin nhắn`);
     } catch (error: any) {
@@ -659,10 +693,13 @@ export function QuickEntryPanel({
     } finally { parseLock.current = false; setParsing(false); }
   };
 
-  /** Trả một đơn tạm về ô nhập để sửa lại nguyên văn. */
-  const editStaged = (draft: DraftOrder) => {
-    setText(draft.rawText);
-    setStaged((current) => current.filter((item) => item.key !== draft.key));
+  /**
+   * Đọc sai nhiều chỗ thì sửa tin nhắn nhanh hơn sửa từng ô: trả nguyên văn đoạn tin của
+   * đơn này về ô dán và bỏ đơn khỏi bảng, Sale sửa rồi Enter đọc lại.
+   */
+  const reEditFromMessage = (draft: DraftOrder) => {
+    setText((current) => (current.trim() ? `${current}\n\n${draft.rawText}` : draft.rawText));
+    setComposerOpen(true);
     setOrders((current) => current.filter((item) => item.key !== draft.key));
   };
 
@@ -868,38 +905,34 @@ export function QuickEntryPanel({
     } finally { workflowLock.current = false; setWorkflowBusy(false); }
   };
 
-  /** Chỉ một chấm màu cho đỡ chật; nội dung đầy đủ nằm ở tooltip. */
-  const renderSaveState = (order: DraftOrder) => {
-    const dot = (color: string, title: string) => (
-      <Tooltip title={title}>
-        <span
-          style={{
-            display: "inline-block",
-            width: 10,
-            height: 10,
-            borderRadius: "50%",
-            background: color,
-          }}
-        />
+  /**
+   * Không dành riêng một cột cho trạng thái — bảng đã nhiều cột. Đơn chưa lưu thì nút Lưu
+   * tự nói: mờ kèm tooltip "còn thiếu…", đỏ khi lần lưu trước lỗi. Đơn đã lưu thì nút Lưu
+   * nhường chỗ cho một dấu tick, rê vào xem đã vào nháp số mấy và có vướng gì không.
+   */
+  const saveHint = (order: DraftOrder) => {
+    const problems = blockingOf(order);
+    if (problems.length) return `Còn thiếu: ${problems.join(", ")}`;
+    if (order.save.kind === "FAILED") return `Lưu lỗi: ${order.save.message} — bấm để thử lại`;
+    if (order.usedAi) return "Lưu đơn này · AI đã hỗ trợ đọc tin nhắn, kiểm lại các ô trước khi lưu";
+    return "Lưu đơn này vào Nháp";
+  };
+
+  const savedMark = (order: DraftOrder) => {
+    if (order.save.kind !== "SAVED") return null;
+    const { violations, warnings, orderNo, mergedIntoDraft, separateReason } = order.save;
+    // Đơn lẻ tự nối vào nháp của khách trong ngày; cần hóa đơn riêng thì tách ở tab Nháp.
+    const where = mergedIntoDraft
+      ? `Đã nối vào nháp ${orderNo} của khách`
+      : [`Đã lưu vào Nháp ${orderNo}`, separateReason].filter(Boolean).join(" · ");
+    const detail = [where, ...violations, ...warnings].join(" · ");
+    const color = violations.length ? "#cf1322" : warnings.length ? "#d46b08" : "#389e0d";
+    const Icon = violations.length || warnings.length ? ExclamationCircleFilled : CheckCircleFilled;
+    return (
+      <Tooltip title={violations.length ? `${detail} — cần duyệt thêm` : detail}>
+        <Icon className="quick-entry-saved-mark" style={{ color }} aria-label={where} />
       </Tooltip>
     );
-    if (order.save.kind === "SAVING") return dot("#1677ff", "Đang lưu...");
-    if (order.save.kind === "FAILED") return dot("#cf1322", order.save.message);
-    if (order.save.kind === "SAVED") {
-      const { violations, warnings, orderNo, mergedIntoDraft, separateReason } = order.save;
-      // Đơn lẻ tự nối vào nháp của khách trong ngày; cần hóa đơn riêng thì tách ở tab Nháp.
-      const where = mergedIntoDraft
-        ? `Đã nối vào nháp ${orderNo} của khách`
-        : [`${orderNo} · đã lưu vào Nháp`, separateReason].filter(Boolean).join(" · ");
-      if (violations.length) return dot("#cf1322", `${where}: ${violations.join(" · ")}`);
-      if (warnings.length) return dot("#d46b08", `${where}: ${warnings.join(" · ")}`);
-      if (order.orderKind === "SINGLE" || order.orderKind === "DAY_TRADE")
-        return dot("#389e0d", `${where} — tách/gửi duyệt ở tab Nháp`);
-      return dot("#389e0d", `${orderNo} · đã lưu, không vướng gì`);
-    }
-    const problems = blockingOf(order);
-    if (problems.length) return dot("#d4b106", `Còn thiếu: ${problems.join(", ")}`);
-    return dot("#8c8c8c", "Sẵn sàng lưu");
   };
 
 
@@ -968,7 +1001,7 @@ export function QuickEntryPanel({
           style={{ width: "100%" }}
           value={row.order.orderDate}
           disabled={locked(row)}
-          onChange={(value) => patchOrder(row.order.key, { orderDate: value ?? dayjs() })}
+          onChange={(value) => void changeOrderDate(row.order, value ?? dayjs())}
         />
       ),
     },
@@ -1081,12 +1114,14 @@ export function QuickEntryPanel({
                 productCode: product?.code ?? null,
                 productUom: product?.uom,
                 unitPrice: undefined,
+                priceManual: false,
+                priceDayChange: null,
                 productAliasKnown: false,
               });
               // A line added by hand has no price yet; fetch it the moment we know the product.
-              const price = await fetchPrice(value, row.order.orderDate.format("YYYY-MM-DD"));
+              const { price, dayChange } = await fetchPrice(value, row.order.orderDate.format("YYYY-MM-DD"));
               if (price != null) setOrders((current) => current.map((order) => order.key !== row.order.key || !order.orderDate.isSame(row.order.orderDate, "day") || order.save.kind === "SAVED" || order.save.kind === "SAVING" ? order : {
-                ...order, lines: order.lines.map((line) => line.key === row.line!.key && line.productId === value && line.unitPrice == null ? { ...line, unitPrice: price } : line),
+                ...order, lines: order.lines.map((line) => line.key === row.line!.key && line.productId === value && line.unitPrice == null ? { ...line, unitPrice: price, priceDayChange: dayChange } : line),
               }));
             }}
             options={[...(row.line.productId && !(productsQuery.data ?? []).some((product) => product.id === row.line!.productId) ? [{ value: row.line.productId, label: row.line.productCode ?? row.line.productRawText ?? "Mặt hàng đã chọn" }] : []), ...(productsQuery.data ?? []).map((product) => ({
@@ -1152,6 +1187,10 @@ export function QuickEntryPanel({
             inputMode="decimal"
             addonAfter={mobileRetail ? row.line.productUom ?? productsQuery.data?.find((item) => item.id === row.line!.productId)?.uom : undefined}
             precision={3}
+            // Bỏ số 0 thừa (26565.000 → 26565); số lẻ thật vẫn hiện.
+            formatter={(value, { userTyping, input }) =>
+              userTyping ? input : value == null || String(value) === "" ? "" : String(Number(value))
+            }
             controls={false}
             style={{ width: "100%" }}
             status={row.line.quantity ? undefined : "error"}
@@ -1170,18 +1209,34 @@ export function QuickEntryPanel({
       align: "right",
       render: (_, row) =>
         row.line ? (
-          <InputNumber
-            size="small"
-            min={0}
-            controls={false}
-            style={{ width: "100%" }}
-            value={row.line.unitPrice}
-            disabled={locked(row)}
-            placeholder="Chưa có giá"
-            onChange={(value) =>
-              patchLine(row.order.key, row.line!.key, { unitPrice: value ?? undefined })
-            }
-          />
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+            <InputNumber
+              size="small"
+              min={0}
+              controls={false}
+              style={{ width: "100%" }}
+              value={row.line.unitPrice}
+              disabled={locked(row)}
+              placeholder="Chưa có giá"
+              onChange={(value) =>
+                patchLine(row.order.key, row.line!.key, {
+                  unitPrice: value ?? undefined,
+                  // Xoá trắng ô giá thì lần đổi ngày sau lại được tự điền.
+                  priceManual: value != null,
+                })
+              }
+            />
+            {row.line.priceDayChange ? (
+              <PriceDayChangeHint
+                change={row.line.priceDayChange}
+                value={row.line.unitPrice}
+                disabled={locked(row)}
+                onPick={(price) =>
+                  patchLine(row.order.key, row.line!.key, { unitPrice: price, priceManual: false })
+                }
+              />
+            ) : null}
+          </div>
         ) : null,
     },
     {
@@ -1256,23 +1311,9 @@ export function QuickEntryPanel({
         ) : null,
     },
     {
-      title:
-        mode === "LOT" ? (
-          <div className="quick-entry-action-title">
-            <Tooltip title="Thêm một đơn trống để tự nhập">
-              <Button
-                size="small"
-                type="dashed"
-                icon={<PlusOutlined />}
-                onClick={addBlankOrder}
-              />
-            </Tooltip>
-          </div>
-        ) : (
-          ""
-        ),
+      title: "",
       key: "action",
-      width: 95,
+      width: 118,
       fixed: "right",
       render: (_, row) => (
         <Space size={2}>
@@ -1297,10 +1338,21 @@ export function QuickEntryPanel({
                   onClick={() => addLine(row.order.key)}
                 />
               </Tooltip>
-              <Tooltip title="Lưu đơn này">
+              {row.order.rawText.trim() ? (
+                <Tooltip title="Đọc sai? Trả tin nhắn của đơn này về ô dán để sửa rồi đọc lại">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<EditOutlined />}
+                    onClick={() => reEditFromMessage(row.order)}
+                  />
+                </Tooltip>
+              ) : null}
+              <Tooltip title={saveHint(row.order)}>
                 <Button
                   size="small"
                   type="primary"
+                  danger={row.order.save.kind === "FAILED"}
                   icon={<SaveOutlined />}
                   disabled={blockingOf(row.order).length > 0}
                   loading={row.order.save.kind === "SAVING"}
@@ -1309,6 +1361,7 @@ export function QuickEntryPanel({
               </Tooltip>
             </>
           ) : null}
+          {row.rowSpan > 0 ? savedMark(row.order) : null}
           {row.rowSpan > 0 && locked(row) ? (
             <Tooltip title="Bỏ khỏi bảng">
               <Button
@@ -1348,9 +1401,9 @@ export function QuickEntryPanel({
       current.map((plan) => (plan.key === key ? { ...plan, ...patch } : plan)),
     );
 
-  const paymentBaseDate = [...orders, ...staged].reduce(
+  const paymentBaseDate = orders.reduce(
     (latest, order) => (order.orderDate.isAfter(latest, "day") ? order.orderDate : latest),
-    orders[0]?.orderDate ?? staged[0]?.orderDate ?? dayjs(),
+    orders[0]?.orderDate ?? dayjs(),
   );
 
   const applyPreset = (preset: "FULL" | "HALF") => {
@@ -1403,6 +1456,28 @@ export function QuickEntryPanel({
 
   const savedCount = orders.filter((order) => order.save.kind === "SAVED").length;
   const unsavedCount = orders.length - savedCount;
+  const missingCount = orders.filter(
+    (order) => order.save.kind !== "SAVED" && blockingOf(order).length > 0,
+  ).length;
+  const readyCount = unsavedCount - missingCount;
+
+  const regionSelect = (
+    <Select
+      size="small"
+      showSearch
+      filterOption={false}
+      aria-label="Vùng giá"
+      className="quick-entry-region-select"
+      value={regionCode}
+      loading={regionsQuery.isFetching}
+      onSearch={setRegionKeyword}
+      onChange={setRegionCode}
+      options={(regionsQuery.data ?? []).map((region) => ({
+        value: region.code,
+        label: `${region.name} (${region.code})`,
+      }))}
+    />
+  );
 
   return (
     <div className={mobileRetail ? "retail-mobile-panel" : "quick-entry"}>
@@ -1421,60 +1496,22 @@ export function QuickEntryPanel({
           okText: "Xóa", cancelText: "Giữ lại", okButtonProps: { danger: true, size: "small" }, cancelButtonProps: { size: "small" }, onOk: () => removeLine(orderKey, lineKey) })}
         onRemove={(key) => Modal.confirm({ title: "Bỏ đơn khỏi lượt nhập?", content: "Đơn chưa lưu sẽ mất nội dung. Đơn đã lưu vẫn còn trong danh sách theo dõi.",
           okText: "Bỏ đơn", cancelText: "Giữ lại", okButtonProps: { danger: true, size: "small" }, cancelButtonProps: { size: "small" },
-          onOk: () => { setOrders((current) => current.filter((order) => order.key !== key)); setStaged((current) => current.filter((order) => order.key !== key)); } })}
+          onOk: () => setOrders((current) => current.filter((order) => order.key !== key)) })}
         onSave={(order) => { void saveOne(order); }}
       /> : <>
-      {/* Thanh gọn thay cho ô dán khi đang thu: vẫn giữ vùng giá (nó quyết định giá tự
-          điền cho cả dòng nhập tay) và đưa "Thêm đơn" lên làm việc chính. */}
-      {composerOpen ? null : (
-        <div className="quick-entry-compact-bar">
-          <span className="quick-entry-control-label">Vùng giá:</span>
-          <Select
-            size="small"
-            showSearch
-            filterOption={false}
-            className="quick-entry-region-select"
-            value={regionCode}
-            loading={regionsQuery.isFetching}
-            onSearch={setRegionKeyword}
-            onChange={setRegionCode}
-            options={(regionsQuery.data ?? []).map((region) => ({
-              value: region.code,
-              label: `${region.name} (${region.code})`,
-            }))}
-          />
-          <span className="quick-entry-compact-spacer" />
-          <Button
-            size="small"
-            icon={<ThunderboltOutlined />}
-            onClick={() => setComposerOpen(true)}
-          >
-            Dán tin nhắn
-          </Button>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={addBlankOrder}>
-            Thêm đơn
-          </Button>
-        </div>
-      )}
-
-      <div
-        className={`quick-entry-composer${composerOpen ? "" : " is-hidden"}`}
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) 300px",
-          gap: 16,
-          marginBottom: 12,
-        }}
-      >
-        <div className="quick-entry-message">
-          <div className="quick-entry-hotkey">Ctrl + Enter</div>
+      {/* Ô dán tin nhắn chiếm hết chiều ngang, điều khiển nằm một hàng ngay dưới. Đơn lô
+          chủ yếu nhập tay nên ô này thu lại, chỉ mở khi cần. Vùng giá luôn hiện vì nó quyết
+          định giá tự điền cho cả dòng nhập tay. */}
+      {composerOpen ? (
+        <div className="quick-entry-composer">
           <Input.TextArea
             size="small"
-            autoSize={{ minRows: 2, maxRows: 5 }}
+            className="quick-entry-textarea"
+            autoSize={{ minRows: 3, maxRows: 8 }}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
-              // Enter sends; Ctrl/Shift+Enter is how you get a new line.
+              // Enter đọc tin; Ctrl/Shift+Enter để xuống dòng.
               if (event.key !== "Enter") return;
               if (event.ctrlKey || event.shiftKey || event.metaKey) return;
               event.preventDefault();
@@ -1482,34 +1519,29 @@ export function QuickEntryPanel({
             }}
             placeholder={
               mode === "LOT"
-                ? "Dán đơn đặt lô rồi bấm Enter. Ctrl+Enter để xuống dòng.\n\n" +
-                  "18/8\nKhách hàng: HFC\nE10: 300.000 L - Kho Hoàng Huy"
-                : "Dán tin nhắn khách rồi bấm Enter. Ctrl+Enter để xuống dòng.\n\n" +
-                  "14/7\nKhách hàng: Chí Linh HD\nXe: 34C-118.23\nLái xe: Nguyễn Đình Cường\n" +
-                  "DO 05: 9.593 L - Kho HLHP"
+                ? "Dán đơn đặt lô của khách vào đây rồi nhấn Enter.\n" +
+                  "Ví dụ:  18/8 · Khách hàng: HFC · E10: 300.000 L - Kho Hoàng Huy"
+                : "Dán tin nhắn của khách vào đây rồi nhấn Enter — đơn đọc được sẽ vào bảng bên dưới.\n" +
+                  "Ví dụ:  14/7 · Khách hàng: Chí Linh HD · Xe: 34C-118.23 · Lái xe: Nguyễn Đình Cường · DO 05: 9.593 L - Kho HLHP"
             }
           />
-          <div className="quick-entry-controls" >
-            <span className="quick-entry-control-label">Vùng giá:</span>
-            <Select
-              size="small"
-              showSearch
-              filterOption={false}
-              className="quick-entry-region-select"
-              value={regionCode}
-              loading={regionsQuery.isFetching}
-              onSearch={setRegionKeyword}
-              onChange={setRegionCode}
-              options={(regionsQuery.data ?? []).map((region) => ({
-                value: region.code,
-                label: `${region.name} (${region.code})`,
-              }))}
-            />
-            <Switch size="small" checked={useAi} onChange={setUseAi} />
-            <span className="quick-entry-ai-label">Gọi AI khi đọc theo mẫu bị thiếu</span>
-            <Tooltip title="Đọc theo mẫu trước; chỉ khi thiếu khách, mặt hàng hay số lượng mới gọi AI.">
-              <InfoCircleOutlined className="quick-entry-ai-hint" />
-            </Tooltip>
+          <div className="quick-entry-controls">
+            <span className="quick-entry-control-label">Vùng giá</span>
+            {regionSelect}
+            <span className="quick-entry-ai">
+              <Switch size="small" checked={useAi} onChange={setUseAi} />
+              <span>Gọi AI khi đọc theo mẫu bị thiếu</span>
+              <Tooltip title="Đọc theo mẫu trước; chỉ khi thiếu khách, mặt hàng hay số lượng mới gọi AI.">
+                <InfoCircleOutlined className="quick-entry-ai-hint" />
+              </Tooltip>
+            </span>
+            <span className="quick-entry-spacer" />
+            <span className="quick-entry-hotkey">Enter đọc tin · Ctrl+Enter xuống dòng</span>
+            {mode === "LOT" ? (
+              <Button size="small" type="text" icon={<UpOutlined />} onClick={() => setComposerOpen(false)}>
+                Thu gọn
+              </Button>
+            ) : null}
             <Button
               size="small"
               type="primary"
@@ -1518,121 +1550,54 @@ export function QuickEntryPanel({
               disabled={!text.trim()}
               onClick={submitText}
             >
-              Thêm vào bảng (Enter)
+              Đọc tin nhắn
             </Button>
-            {mode === "LOT" ? (
-              <Button
-                size="small"
-                type="text"
-                icon={<UpOutlined />}
-                disabled={staged.length > 0}
-                onClick={() => setComposerOpen(false)}
-              >
-                {staged.length ? "Còn đơn tạm chờ xử lý" : "Thu gọn ô dán"}
-              </Button>
-            ) : null}
           </div>
         </div>
+      ) : (
+        <div className="quick-entry-composer is-collapsed">
+          <span className="quick-entry-control-label">Vùng giá</span>
+          {regionSelect}
+          <span className="quick-entry-spacer" />
+          <Button size="small" icon={<ThunderboltOutlined />} onClick={() => setComposerOpen(true)}>
+            Dán tin nhắn
+          </Button>
+        </div>
+      )}
 
-        <div className="quick-entry-draft-card">
-          <div className="quick-entry-draft-heading">
-            <Space size={8}>
-              <Typography.Text strong>Đơn tạm ({staged.length})</Typography.Text>
-              {staged.some((draft) => draft.usedAi) ? <Tag color="blue">AI đã hỗ trợ đọc</Tag> : null}
-            </Space>
-            <Space size={2}>
-              {staged.length ? (
-                <Button size="small" type="text" danger onClick={() => setStaged([])}>
-                  Bỏ hết
-                </Button>
-              ) : null}
-              <Tooltip title={draftOpen ? "Thu gọn" : "Mở ra"}>
-                <Button
-                  size="small"
-                  type="text"
-                  icon={draftOpen ? <UpOutlined /> : <DownOutlined />}
-                  onClick={() => setDraftOpen((open) => !open)}
-                />
-              </Tooltip>
-            </Space>
-          </div>
-
-          {!draftOpen ? null : staged.length ? (
+      {/* Một hàng tóm tắt lượt nhập: bao nhiêu đơn, còn thiếu gì, đã lưu đi đâu. */}
+      <div className="quick-entry-table-toolbar">
+        <div className="quick-entry-summary">
+          {orders.length ? (
             <>
-              {staged.map((draft) => {
-                const products = draft.lines
-                  .map((line) => line.productCode ?? line.productRawText)
-                  .filter(Boolean)
-                  .join(", ");
-                return (
-                  <div key={draft.key} className="quick-entry-draft-summary">
-                    <div className="quick-entry-draft-date">{draft.orderDate.format("DD/MM")}</div>
-                    <div className="quick-entry-draft-fields">
-                      <div>
-                        <span>Khách hàng</span>
-                        <strong>{draft.customerCode ?? draft.customerRawText ?? "Chưa rõ"}</strong>
-                      </div>
-                      {mode !== "LOT" ? (
-                        <>
-                          <div>
-                            <span>BKS</span>
-                            <strong>{draft.plate || "-"}</strong>
-                          </div>
-                          <div>
-                            <span>Lái xe</span>
-                            <strong>{draft.driver || "-"}</strong>
-                          </div>
-                        </>
-                      ) : null}
-                      <div>
-                        <span>Mặt hàng</span>
-                        <strong>{products || "-"}</strong>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="quick-entry-draft-actions">
-                <Tooltip
-                  title={
-                    staged.length === 1
-                      ? "Trả tin nhắn về ô nhập để sửa lại"
-                      : "Chỉ sửa lại được khi đang có đúng một đơn tạm"
-                  }
-                >
-                  <Button
-                    size="small"
-                    icon={<EditOutlined />}
-                    disabled={staged.length !== 1}
-                    onClick={() => editStaged(staged[0])}
-                  >
-                    Sửa
-                  </Button>
-                </Tooltip>
-              </div>
+              <span>
+                <strong>{orders.length}</strong> đơn
+              </span>
+              {missingCount ? <span className="is-missing">{missingCount} còn thiếu</span> : null}
+              {readyCount ? <span className="is-ready">{readyCount} sẵn sàng lưu</span> : null}
+              {savedCount ? (
+                <span className="is-saved">
+                  {savedCount} đã lưu vào Nháp
+                  {onOpenDrafts ? (
+                    <Button type="link" size="small" onClick={onOpenDrafts}>
+                      Mở Nháp →
+                    </Button>
+                  ) : null}
+                </span>
+              ) : null}
+              <span className="quick-entry-total">
+                Tổng tiền <strong>{formatMoney(grandTotal)} đ</strong>
+              </span>
             </>
           ) : (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Dán tin nhắn rồi bấm Enter — đơn đọc được sẽ hiện ở đây để bạn kiểm tra trước khi
-              đưa xuống bảng.
-            </Typography.Text>
+            <Typography.Text type="secondary">Chưa có đơn nào trong lượt nhập này</Typography.Text>
           )}
         </div>
-      </div>
-
-      <div
-        className={`quick-entry-table-toolbar${orders.length ? "" : " is-empty"}`}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 8,
-          }}
-        >
-          <Typography.Text type="secondary" style={{ display: "none" }}>
-            {orders.length} đơn trong bảng · đã lưu {savedCount}
-          </Typography.Text>
-          <Space style={{ visibility: orders.length ? "visible" : "hidden" }}>
+        <Space size={6}>
+          <Button size="small" icon={<PlusOutlined />} onClick={addBlankOrder}>
+            Thêm đơn trống
+          </Button>
+          {savedCount ? (
             <Button
               size="small"
               onClick={() =>
@@ -1641,6 +1606,8 @@ export function QuickEntryPanel({
             >
               Dọn đơn đã lưu
             </Button>
+          ) : null}
+          {orders.length ? (
             <Popconfirm
               title="Xóa hết bảng?"
               description={
@@ -1649,49 +1616,40 @@ export function QuickEntryPanel({
                   : "Bảng sẽ trống lại từ đầu."
               }
               okText="Xóa hết"
-              okButtonProps={{ danger: true }}
+              okButtonProps={{ danger: true, size: "small" }}
+              cancelButtonProps={{ size: "small" }}
               cancelText="Đóng"
               onConfirm={() => {
                 setOrders([]);
-                setStaged([]);
                 setText("");
               }}
             >
-              <Button size="small" danger icon={<ClearOutlined />}>
+              <Button size="small" type="text" danger icon={<ClearOutlined />}>
                 Xóa hết
               </Button>
             </Popconfirm>
-            <Button
-              size="small"
-              type="primary"
-              loading={confirmMutation.isPending}
-              onClick={saveAll}
-            >
-              Lưu tất cả
-            </Button>
-          </Space>
+          ) : null}
+          <Button
+            size="small"
+            type="primary"
+            icon={<SaveOutlined />}
+            disabled={!readyCount}
+            loading={confirmMutation.isPending}
+            onClick={saveAll}
+          >
+            {readyCount ? `Lưu ${readyCount} đơn vào Nháp` : "Lưu vào Nháp"}
+          </Button>
+        </Space>
       </div>
 
       <Table<FlatRow>
-        className="sales-order-lines"
+        className="sales-order-lines quick-entry-table"
         rowKey="key"
         size="small"
         pagination={false}
         columns={columns}
         dataSource={rows}
-        scroll={{ x: mode === "LOT" ? 890 : 1270 }}
-        footer={
-          orders.length
-            ? () => (
-                <div className="quick-entry-table-footer">
-                  <span>
-                    <Typography.Text type="secondary">Tổng tiền: </Typography.Text>
-                    <Typography.Text strong>{formatMoney(grandTotal)} đ</Typography.Text>
-                  </span>
-                </div>
-              )
-            : undefined
-        }
+        scroll={{ x: mode === "LOT" ? 913 : 1293 }}
         bordered
         rowClassName={(row) =>
           row.order.save.kind === "SAVED" && row.order.save.violations.length
@@ -1705,8 +1663,8 @@ export function QuickEntryPanel({
               <Typography.Text strong>Chưa có đơn nào</Typography.Text>
               <Typography.Text type="secondary">
                 {mode === "LOT"
-                  ? "Bấm “Thêm đơn” để nhập tay, hoặc mở ô dán tin nhắn nếu khách gửi sẵn đơn."
-                  : "Bấm “Thêm nhanh” rồi dán tin nhắn khách, hoặc nhấn Enter để thêm đơn."}
+                  ? "Bấm “Thêm đơn trống” để nhập tay, hoặc “Dán tin nhắn” nếu khách gửi sẵn đơn."
+                  : "Dán tin nhắn của khách vào ô phía trên rồi nhấn Enter, hoặc bấm “Thêm đơn trống” để nhập tay."}
               </Typography.Text>
             </div>
           ),
@@ -1718,7 +1676,7 @@ export function QuickEntryPanel({
           <div className="quick-entry-terms-heading">
             <Typography.Text strong>Điều khoản đơn lô</Typography.Text>
             <Typography.Text type="secondary">
-              Áp dụng cho mọi đơn trong lượt nhập này
+              Áp dụng cho {orders.length ? `cả ${orders.length} đơn` : "mọi đơn"} trong lượt nhập này
             </Typography.Text>
           </div>
 

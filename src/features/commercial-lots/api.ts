@@ -76,7 +76,7 @@ export const CommercialLotsApi = {
       { query },
     ).then(unwrap<CommercialLotWithdrawalListResult>),
 
-  createPaymentRequest: (id: string, data: { supplierInvoiceId?: string; amountVnd?: number; beneficiaryAccountNo?: string; note?: string }) =>
+  createPaymentRequest: (id: string, data: { supplierInvoiceId?: string; amountVnd?: number; beneficiaryBankAccountId?: string; beneficiaryAccountNo?: string; note?: string }) =>
     apiCall<ApiResponse<any>>("commercialPayments.createPaymentRequest", {
       params: { id },
       data,

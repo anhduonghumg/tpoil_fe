@@ -30,6 +30,13 @@
   border-bottom: 1px solid #c9d9f7 !important;
 }
 
+/* Vạch dọc giúp phân biệt rõ từng cột như bảng mua. Dùng viền trái trên mỗi
+   ô để cột đệm của CommonTable không tạo thêm một ô trắng ở cuối bảng. */
+.data-grid .ant-table-thead > tr > th:not(:first-child, .common-table-filler),
+.data-grid .ant-table-tbody > tr > td:not(:first-child, .common-table-filler) {
+  border-inline-start: 1px solid #e7ebf1;
+}
+
 /* Antd vẽ một vạch ngăn giữa các ô tiêu đề; bỏ đi cho nền liền một mảng. */
 .data-grid .ant-table-thead > tr > th::before {
   display: none !important;

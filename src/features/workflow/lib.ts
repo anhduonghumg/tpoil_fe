@@ -3,19 +3,23 @@ import type { PeriodKind, WorkflowDepartmentKey, WorkflowTaskRow } from "./types
 
 export const DEPARTMENTS: Record<WorkflowDepartmentKey, { label: string; color: string }> = {
   PURCHASE: { label: "Mua hàng", color: "#2a78d6" },
+  SALES: { label: "Bán hàng", color: "#ca8a04" },
   BANKING: { label: "Ngân hàng", color: "#1baf7a" },
   OPERATIONS: { label: "Vận hành", color: "#6250d6" },
   WAREHOUSE: { label: "Kho", color: "#eb6834" },
   ACCOUNTING: { label: "Kế toán", color: "#0891b2" },
+  LEGAL: { label: "Pháp chế", color: "#65a30d" },
   EXECUTIVE: { label: "Ban giám đốc", color: "#d55181" },
 };
 
 /** Khu vực làm việc (menu bên trái) → phòng trong hộp việc. Khu khác thì xem mọi phòng mình thuộc. */
 export const WORKSPACE_DEPARTMENT: Record<string, WorkflowDepartmentKey> = {
   purchase: "PURCHASE",
+  sales: "SALES",
   banking: "BANKING",
   operations: "OPERATIONS",
   warehouse: "WAREHOUSE",
+  legal: "LEGAL",
   executive: "EXECUTIVE",
 };
 
@@ -24,6 +28,9 @@ export const deptColor = (key: string) => DEPARTMENTS[key as WorkflowDepartmentK
 
 /** Hồ sơ mở quá ngần này ngày thì nhắc nhẹ (TERM thường xong trong khoảng 3 tuần). */
 export const LONG_OPEN_DAYS = 21;
+
+/** Hồ sơ hợp đồng sống cả năm nên không nhắc "quá 3 tuần" (khớp CONTRACT_LEGAL_FLOW bên máy chủ). */
+export const longOpen = (flowCode: string, ageDays: number) => flowCode !== "CONTRACT_LEGAL" && ageDays > LONG_OPEN_DAYS;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

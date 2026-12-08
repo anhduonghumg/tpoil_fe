@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Alert, App, Button, DatePicker, Empty, Spin, Table, Tooltip, Typography } from "antd";
+import React, { useState } from "react";
+import { Alert, App, Button, DatePicker, Empty, Segmented, Spin, Table, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { CalendarOutlined, DownloadOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import dayjs, { type Dayjs } from "dayjs";
+import { useSearchParams } from "react-router-dom";
 import { http } from "../../shared/lib/http";
 import { CommonTable } from "../../shared/ui/CommonTable";
 import { RefreshButton } from "../../shared/ui/TableFilter";
@@ -12,6 +13,7 @@ import { mobileListSummary, useIsMobile } from "../../shared/ui/mobile";
 import "../../shared/ui/data-grid.css";
 import "../sales/sales.css";
 import "./daily-stock-report.css";
+import { WarehouseTanksView } from "./warehouse-tanks/WarehouseTanksView";
 
 type Ref = { id: string; code: string; name: string };
 type QtyByProduct = Record<string, number>;
@@ -78,7 +80,7 @@ async function blobErrorMessage(error: unknown) {
 }
 
 /** Tổng của khách/của mình, bên dưới là mỗi khách một dòng. */
-export default function DailyStockReportPage() {
+function DailyStockTables({ switcher }: { switcher: React.ReactNode }) {
   const { message } = App.useApp();
   const isMobile = useIsMobile();
   const [activeTool, setActiveTool] = useState<string | null>(null);
@@ -191,6 +193,7 @@ export default function DailyStockReportPage() {
 
   if (isMobile) {
     return <div className="sales-orders-page daily-stock-page" style={{ padding: 10 }}>
+      <div style={{ marginBottom: 8 }}>{switcher}</div>
       {errorAlert}
       <Typography.Text type="secondary" className="daily-stock-caption">{caption}</Typography.Text>
       <Spin spinning={query.isPending}>
@@ -225,7 +228,7 @@ export default function DailyStockReportPage() {
 
   return <div className="sales-orders-page daily-stock-page" style={{ padding: 10 }}>
     <div className="sales-orders-page-header daily-stock-header">
-      <Typography.Title level={4} style={{ margin: 0 }}>Kho <span className="sales-orders-page-separator">/</span> Báo cáo tồn hằng ngày</Typography.Title>
+      <div className="daily-stock-tools"><Typography.Title level={4} style={{ margin: 0 }}>Kho <span className="sales-orders-page-separator">/</span> Báo cáo tồn hằng ngày</Typography.Title>{switcher}</div>
       <div className="daily-stock-tools"><span>Ngày báo cáo</span>{datePicker}<RefreshButton loading={query.isFetching} onClick={() => void query.refetch()} /><Button size="small" type="primary" icon={<DownloadOutlined />} loading={downloading} disabled={downloadDisabled} onClick={download}>Tải Excel</Button></div>
     </div>
     <Typography.Text type="secondary" className="daily-stock-caption">{caption}</Typography.Text>
@@ -242,4 +245,19 @@ export default function DailyStockReportPage() {
       expandable={{ expandedRowRender: customerDetails, columnWidth: 40 }}
       locale={{ emptyText: query.isError ? "Chưa tải được số liệu" : "Không có khách còn hàng" }} summary={customerSummary} />
   </div>;
+}
+
+/** Hai cách xem cùng một kho: bảng theo ngày và bồn kho (số hiện tại). Cách đang xem nằm trên URL để gửi link được. */
+export default function DailyStockReportPage() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "tanks" ? "tanks" : "report";
+  const switcher = <Segmented size="small" aria-label="Cách xem" value={view}
+    onChange={(value) => setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value === "tanks") next.set("view", "tanks");
+      else next.delete("view");
+      return next;
+    }, { replace: true })}
+    options={[{ value: "report", label: "Bảng tồn" }, { value: "tanks", label: "Bồn kho" }]} />;
+  return view === "tanks" ? <WarehouseTanksView switcher={switcher} /> : <DailyStockTables switcher={switcher} />;
 }

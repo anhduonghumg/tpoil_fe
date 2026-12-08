@@ -29,6 +29,8 @@ interface ContractUpsertOverlayProps {
   open: boolean;
   contractId?: string;
   defaultCustomerId?: string | null;
+  /** Lập hợp đồng gia hạn từ hợp đồng này: điền sẵn khách, loại, tên, ngày tiếp nối và "Gia hạn từ HĐ". */
+  renewalOfId?: string;
   onClose: () => void;
   onSuccess?: (id: string) => void;
 }
@@ -38,6 +40,7 @@ export const ContractUpsertOverlay: React.FC<ContractUpsertOverlayProps> = ({
   open,
   contractId,
   defaultCustomerId,
+  renewalOfId,
   onClose,
   onSuccess,
 }) => {
@@ -46,19 +49,22 @@ export const ContractUpsertOverlay: React.FC<ContractUpsertOverlayProps> = ({
   const { data: detail, isLoading: detailLoading } = useContractDetail(
     isEdit ? contractId : undefined
   );
+  const { data: renewalOrigin, isLoading: originLoading } = useContractDetail(
+    !isEdit ? renewalOfId : undefined
+  );
 
   const createMutation = useCreateContract();
   const updateMutation = useUpdateContract(contractId || "");
   const createAttachmentMutation = useCreateContractAttachment();
 
   const loading =
-    detailLoading || createMutation.isPending || updateMutation.isPending;
+    detailLoading || originLoading || createMutation.isPending || updateMutation.isPending;
 
   const [pendingAttachments, setPendingAttachments] = useState<
     PendingContractAttachment[]
   >([]);
 
-  const title = isEdit ? "Sửa hợp đồng" : "Thêm hợp đồng";
+  const title = isEdit ? "Sửa hợp đồng" : renewalOfId ? "Gia hạn hợp đồng" : "Thêm hợp đồng";
 
   const handleClose = () => {
     setPendingAttachments([]);
@@ -83,6 +89,7 @@ export const ContractUpsertOverlay: React.FC<ContractUpsertOverlayProps> = ({
           open={open}
           contractId={contractId}
           detail={detail}
+          renewalOrigin={renewalOrigin}
           defaultCustomerId={defaultCustomerId}
           onCreate={async (values, attachments) => {
             const payload = mapFormToPayload(values);
@@ -117,7 +124,8 @@ export const ContractUpsertOverlay: React.FC<ContractUpsertOverlayProps> = ({
               body: payload,
             });
 
-            onSuccess?.(updated?.data?.id);
+            // API sửa trả thẳng hợp đồng (đã bỏ lớp data).
+            onSuccess?.(updated?.id ?? contractId);
             handleClose();
           }}
           pendingAttachments={pendingAttachments}
@@ -159,6 +167,7 @@ interface ContractUpsertFormContentProps {
   open: boolean;
   contractId?: string;
   detail?: Contract;
+  renewalOrigin?: Contract;
   defaultCustomerId?: string | null;
   onCreate: (
     values: ContractFormValues,
@@ -177,6 +186,7 @@ const ContractUpsertFormContent: React.FC<ContractUpsertFormContentProps> = ({
   mode,
   open,
   detail,
+  renewalOrigin,
   defaultCustomerId,
   onCreate,
   onUpdate,
@@ -221,8 +231,23 @@ const ContractUpsertFormContent: React.FC<ContractUpsertFormContentProps> = ({
         riskLevel: "Low",
         paymentTermDays: 15,
       });
+      if (renewalOrigin) {
+        // HĐ gia hạn nối tiếp ngay sau HĐ gốc, cùng thời hạn; backend bắt ngày bắt đầu phải sau ngày hết hạn gốc.
+        const start = dayjs(renewalOrigin.endDate).add(1, "day");
+        const months = Math.max(1, dayjs(renewalOrigin.endDate).diff(dayjs(renewalOrigin.startDate), "month") + 1);
+        form.setFieldsValue({
+          customerId: renewalOrigin.customerId ?? defaultCustomerId,
+          contractTypeId: renewalOrigin.contractTypeId,
+          name: renewalOrigin.name,
+          startDate: start,
+          endDate: start.add(months, "month").subtract(1, "day"),
+          paymentTermDays: renewalOrigin.paymentTermDays ?? 15,
+          riskLevel: renewalOrigin.riskLevel,
+          renewalOfId: renewalOrigin.id,
+        });
+      }
     }
-  }, [open, isEdit, detail, defaultCustomerId, form]);
+  }, [open, isEdit, detail, renewalOrigin, defaultCustomerId, form]);
 
   const handleFinish = (values: ContractFormValues) => {
     const payload: ContractFormValues = {

@@ -30,7 +30,7 @@ export default function ContractTypeSelect({
       mode={mode}
       loading={isLoading}
       placeholder={placeholder}
-      options={data?.data.filter((x) => !excludeCodes.includes(x.code)).map((x) => ({
+      options={data?.filter((x) => !excludeCodes.includes(x.code)).map((x) => ({
         label: `${x.name}`,
         value: x.id,
       }))}

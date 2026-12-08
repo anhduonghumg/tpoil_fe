@@ -17,6 +17,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import {
   CheckOutlined,
   EditOutlined,
@@ -525,7 +526,8 @@ export default function SalesDeliveriesPage() {
         />
       </Modal>
 
-      <Table<SalesDelivery>
+      <CommonTable<SalesDelivery>
+        tableKey="sales-deliveries"
         style={isReturnsTab ? { display: "none" } : undefined}
         className="sales-grid sales-deliveries-grid"
         rowKey="id"
@@ -551,6 +553,8 @@ export default function SalesDeliveriesPage() {
         pagination={{
           current: page,
           pageSize: 20,
+          size: "small",
+          showTotal: (total) => `${total} lệnh xuất`,
           total: query.data?.total ?? 0,
           showSizeChanger: false,
           onChange: (next) => {

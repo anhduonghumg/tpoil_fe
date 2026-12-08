@@ -7,11 +7,16 @@ export const STATUS_LABELS: Record<string, string> = {
   terminated: "Nghỉ việc",
 };
 
+/** Chức danh nhân viên: một nguồn duy nhất cho form chọn, bảng, chi tiết và file xuất. */
 export const TITLE_LABELS: Record<string, string> = {
+  intern: "Thực tập sinh",
+  junior: "Nhân viên",
+  senior: "Chuyên viên",
+  lead: "Trưởng nhóm",
   manager: "Quản lý",
   director: "Giám đốc",
-  vp: "Phó tổng",
-  lead: "Trưởng nhóm",
-  junior: "Nhân viên",
-  intern: "Thực tập",
+  vp: "Phó giám đốc",
+  "c-level": "Cấp cao",
 };
+export const TITLE_OPTIONS = Object.entries(TITLE_LABELS).map(([value, label]) => ({ value, label }));
+export const titleLabel = (value?: string | null) => (value ? TITLE_LABELS[value] ?? value : "—");

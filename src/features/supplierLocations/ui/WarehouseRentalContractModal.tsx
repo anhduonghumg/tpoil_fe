@@ -45,7 +45,7 @@ export const WarehouseRentalContractModal: React.FC<Props> = ({
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const warehouseRentalType = useMemo(
-    () => (contractTypes as any)?.data?.find((item: any) => item.code === "WAREHOUSE_RENTAL"),
+    () => contractTypes?.find((item) => item.code === "WAREHOUSE_RENTAL"),
     [contractTypes]
   );
   const selectedWarehouse = warehouse ?? availableWarehouses.find((item) => item.id === selectedWarehouseId);
@@ -96,8 +96,8 @@ export const WarehouseRentalContractModal: React.FC<Props> = ({
         contractTypeId: warehouseRentalType.id,
         startDate: values.startDate.format("YYYY-MM-DD"),
         endDate: values.endDate.format("YYYY-MM-DD"),
-        status: "Active",
-        riskLevel: "Low",
+        status: "Active" as const,
+        riskLevel: "Low" as const,
       };
       const created: any = isEditing && contract
         ? await ContractsApi.update(contract.id, { ...payload, renewalOfId: contract.renewalOfId ?? null })

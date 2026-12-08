@@ -12,9 +12,11 @@ export const GENERAL_CATEGORY_META: Record<string, { label: string; color: strin
   TAX_AND_FEE: { label: "Thuế, phí", color: "orange" },
   ADVANCE: { label: "Tạm ứng", color: "cyan" },
   OTHER: { label: "Chi khác", color: "default" },
+  // Chỉ lập từ dòng bảo hiểm của lệnh thuê tàu, không chọn ở đây.
+  CARGO_INSURANCE: { label: "Bảo hiểm hàng hóa", color: "geekblue" },
 };
 
-export const GENERAL_CATEGORY_OPTIONS = Object.entries(GENERAL_CATEGORY_META).map(([value, meta]) => ({
+export const GENERAL_CATEGORY_OPTIONS = Object.entries(GENERAL_CATEGORY_META).filter(([value]) => value !== "CARGO_INSURANCE").map(([value, meta]) => ({
   value,
   label: meta.label,
 }));

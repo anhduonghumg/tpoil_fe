@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Alert, Card, Empty, Select, Space, Statistic, Table, Tag, Typography } from "antd";
+import { Alert, Card, Empty, Select, Space, Statistic, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { usePurchaseOrderList } from "../../purchases/hooks";
 import { usePurchaseSourceProfit } from "../hooks";
 import type { PurchaseSourceReport, PurchaseSourceSaleRow } from "../types";
@@ -229,7 +230,8 @@ export default function PurchaseSourceProfitPage() {
           )}
 
           <Card size="small" title="Lô hàng đã nhập" style={{ marginBottom: 12 }}>
-            <Table
+            <CommonTable
+              tableKey="sales-purchase-source-lots"
               rowKey="inventoryLotId"
               size="small"
               pagination={false}
@@ -240,7 +242,8 @@ export default function PurchaseSourceProfitPage() {
           </Card>
 
           <Card size="small" title="Hàng này đã bán đi đâu">
-            <Table<PurchaseSourceSaleRow>
+            <CommonTable<PurchaseSourceSaleRow>
+              tableKey="sales-purchase-source-sales"
               rowKey={(row, index) => `${row.inventoryLotId}-${row.deliveryNo}-${index}`}
               size="small"
               columns={saleColumns}

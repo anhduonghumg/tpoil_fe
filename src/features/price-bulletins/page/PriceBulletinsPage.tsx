@@ -17,11 +17,13 @@ import { notify } from "../../../shared/lib/notification";
 import { ActionKey } from "../../../shared/ui/CommonActionMenu";
 import { PriceImportPdfModal } from "../ui/ImportPricePdfModal";
 import { PriceBulletinsApi } from "../api";
+import { MoitSettingModal, SendMoitModal } from "../ui/MoitEmailModals";
+import { exportPriceBulletins } from "../exportPriceBulletins";
 
 export const PriceBulletinsPage: React.FC = () => {
   const [applied, setApplied] = useState<PriceBulletinListQuery>({
     page: 1,
-    pageSize: 50,
+    pageSize: 20,
   });
 
   const listQ = usePriceBulletinList(applied);
@@ -34,6 +36,23 @@ export const PriceBulletinsPage: React.FC = () => {
   const voidMut = useVoidPriceBulletin();
 
   const [modalOpenPdf, setModalOpenPdf] = useState(false);
+  const [moitBulletinId, setMoitBulletinId] = useState<string>();
+  const [moitSettingOpen, setMoitSettingOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  /** Xuất Excel theo đúng bộ lọc đang áp dụng (mọi trang). */
+  const onExport = async () => {
+    setExporting(true);
+    try {
+      const count = await exportPriceBulletins(applied);
+      if (count) notify.success(`Đã xuất ${count} bảng giá ra Excel.`);
+      else notify.info("Không có bảng giá nào khớp bộ lọc để xuất.");
+    } catch {
+      notify.error("Xuất Excel không thành công. Thử lại sau.");
+    } finally {
+      setExporting(false);
+    }
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -165,7 +184,23 @@ export const PriceBulletinsPage: React.FC = () => {
     }
   };
 
+  /** Mở PDF quyết định ở tab mới để xem lại đúng file sẽ đính kèm. Mở tab trước khi chờ file để khỏi bị chặn popup. */
+  const previewDecision = async (id: string) => {
+    const tab = window.open("", "_blank");
+    try {
+      const blob = await PriceBulletinsApi.decisionPdf(id);
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      tab?.close();
+      notify.error("Chưa dựng được file. Kiểm tra lại bảng giá rồi thử lại.");
+    }
+  };
+
   const onAction = (id: string, action: ActionKey) => {
+    if (action === "sendMoit") return setMoitBulletinId(id);
     if (action === "edit") return openEdit(id);
     if (action === "public") return onPublish(id);
     if (action === "void") return onVoid(id);
@@ -183,11 +218,20 @@ export const PriceBulletinsPage: React.FC = () => {
         onSearch={onSearch}
         onCreate={openCreate}
         onCreatePdf={openCreatePdf}
+        onMoitSetting={() => setMoitSettingOpen(true)}
+        onExport={() => void onExport()}
+        exporting={exporting}
       />
 
       <PriceBulletinsTable
+        filters={{ dateFrom: applied.dateFrom, dateTo: applied.dateTo, productIds: applied.productIds, moitStatus: applied.moitStatus }}
+        onFilter={(next) => setApplied((prev) => ({ ...prev, ...next, page: 1 }))}
         loading={loading}
         items={items}
+        total={listQ.data?.total ?? 0}
+        page={applied.page ?? 1}
+        pageSize={applied.pageSize ?? 20}
+        onChangePage={(page, pageSize) => setApplied((prev) => ({ ...prev, page: pageSize !== prev.pageSize ? 1 : page, pageSize }))}
         onAction={onAction}
       />
 
@@ -203,6 +247,13 @@ export const PriceBulletinsPage: React.FC = () => {
         onUpdate={onUpdate}
       />
       <PriceImportPdfModal open={modalOpenPdf} onClose={() => setModalOpenPdf(false)} />
+      <SendMoitModal
+        bulletinId={moitBulletinId}
+        onClose={() => setMoitBulletinId(undefined)}
+        onPreviewFile={(id) => void previewDecision(id)}
+        onOpenSetting={() => setMoitSettingOpen(true)}
+      />
+      <MoitSettingModal open={moitSettingOpen} onClose={() => setMoitSettingOpen(false)} />
     </>
   );
 };

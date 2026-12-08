@@ -26,6 +26,7 @@ import { PartySelect } from "../../../shared/ui/PartySelect";
 import { extractApiError } from "../../../shared/lib/httpError";
 import { useProductSelect } from "../../products/hooks";
 import { useSupplierLocationsSelect } from "../../purchases/hooks";
+import { useGoodsOriginOptions } from "../../goods-origins/hooks";
 import { TermPurchaseOrdersApi } from "../api";
 import { HaiLinhApi } from "../haiLinh";
 import {
@@ -55,6 +56,7 @@ type PriceDayForm = {
 };
 
 type FormValues = {
+  goodsOriginId?: UUID;
   sheetTitle?: string;
   estimateLabel?: string;
   billNo?: string;
@@ -82,14 +84,13 @@ type FormValues = {
   fxRate?: number;
   billBarrelQty?: number | string;
   tankQtyLiter?: number;
-  insuranceAmountVnd?: number;
   inspectionFeeVnd?: number;
   transportFeeVnd?: number;
   storageFeeVnd?: number;
   transportDeductionVnd?: number;
   transportLossAmountVnd?: number;
   envTaxVndPerLiter?: number;
-  extraCostVndPerLiter?: number;
+  extraCostUnitVnd?: number;
   fundAdjustmentVndPerLiter?: number;
   fundAdjustmentMode?: FundAdjustmentMode;
   contractPaymentRate?: number;
@@ -100,8 +101,6 @@ type FormValues = {
   hlAppendixNo?: string;
   /** Phụ lục cho chọn 2 phương án giá → in mục 6 trên đề nghị mua hàng. */
   hlPriceChoice?: boolean;
-  /** Nhà máy nguồn hàng theo phụ lục (in vào câu giá tạm tính). */
-  hlOrigin?: "BINH_SON" | "NGHI_SON";
   /** Mỗi dòng một sản phẩm → một hồ sơ TERM riêng; các hồ sơ in chung một đề nghị mua hàng. */
   hlLines?: HaiLinhLineForm[];
   hlBillDate?: Dayjs;
@@ -145,12 +144,15 @@ type ImportedPricingFields = Partial<
     | "fxRateDate"
     | "priceDays"
     | "lines"
+    | "extraCostUnitVnd"
   >
 > & {
   billDate?: string;
   plattsBaseDate?: string;
   fxRateDate?: string;
   priceDays?: Array<{ quoteDate?: string; priceUsdPerBbl?: number }>;
+  /** API đọc file trả tổng chi phí khi có số lượng, nếu không thì trả đơn giá/lít. */
+  extraCostVndPerLiter?: number;
   note?: string;
 };
 
@@ -269,9 +271,8 @@ function calculatePreview(values?: FormValues) {
   const specialTax = cleanNumber(values?.specialConsumptionTaxUsdPerBbl) ?? 0;
   const fxRate = cleanNumber(values?.fxRate) ?? 0;
   const envTax = cleanNumber(values?.envTaxVndPerLiter) ?? 0;
-  const extraCostAmount = cleanNumber(values?.extraCostVndPerLiter) ?? 0;
+  const extraCostAmount = Math.round((cleanNumber(values?.extraCostUnitVnd) ?? 0) * qty);
   const fundAdjustment = signedFundAdjustment(values) ?? 0;
-  const insuranceAmount = cleanNumber(values?.insuranceAmountVnd) ?? 0;
   const lossAmount = cleanNumber(values?.transportLossAmountVnd) ?? 0;
   const inspectionFeeVnd = cleanNumber(values?.inspectionFeeVnd) ?? 0;
   const transportFeeVnd = cleanNumber(values?.transportFeeVnd) ?? 0;
@@ -287,7 +288,6 @@ function calculatePreview(values?: FormValues) {
   const baseVndPerLiter = fxRate ? (fobUsdPerBbl * fxRate) / 159 : 0;
   const billTotal =
     amountVnd +
-    insuranceAmount +
     inspectionFeeVnd +
     transportFeeVnd +
     storageFeeVnd +
@@ -313,7 +313,6 @@ function calculatePreview(values?: FormValues) {
     billBarrelQty,
     amountUsd,
     amountVnd,
-    insuranceAmount,
     inspectionFeeVnd,
     transportFeeVnd,
     storageFeeVnd,
@@ -354,6 +353,7 @@ function buildEstimatePayload(
       quoteDate: toDate(item.quoteDate)!,
       priceUsdPerBbl: Number(item.priceUsdPerBbl),
     }));
+  const preview = calculatePreview(values);
 
   return {
     billDate: toDate(values.billDate) ?? toDate(values.orderDate)!,
@@ -378,21 +378,15 @@ function buildEstimatePayload(
     fxRate: cleanNumber(values.fxRate),
     billBarrelQty:
       cleanNumber(values.billBarrelQty) ??
-      calculatePreview(values).billBarrelQty,
+      preview.billBarrelQty,
     tankQtyLiter: cleanNumber(values.tankQtyLiter),
-    insuranceAmountVnd: cleanNumber(values.insuranceAmountVnd),
     inspectionFeeVnd: cleanNumber(values.inspectionFeeVnd),
     transportFeeVnd: cleanNumber(values.transportFeeVnd),
     storageFeeVnd: cleanNumber(values.storageFeeVnd),
     transportLossAmountVnd: cleanNumber(values.transportLossAmountVnd),
     transportDeductionVnd: cleanNumber(values.transportDeductionVnd),
     envTaxVndPerLiter: cleanNumber(values.envTaxVndPerLiter),
-    extraCostVndPerLiter:
-      cleanNumber(values.extraCostVndPerLiter) &&
-      cleanNumber(values.tankQtyLiter)
-        ? cleanNumber(values.extraCostVndPerLiter)! /
-          cleanNumber(values.tankQtyLiter)!
-        : undefined,
+    extraCostVndPerLiter: preview.qty ? preview.extraCostAmount / preview.qty : 0,
     fundAdjustmentVndPerLiter: signedFundAdjustment(values),
     contractPaymentRate: cleanNumber(values.contractPaymentRate),
     bankGuaranteeRate: cleanNumber(values.bankGuaranteeRate),
@@ -444,8 +438,6 @@ function buildImportedValues(
     next.tankQtyLiter = fields.tankQtyLiter;
     nextLine.orderedQty = fields.tankQtyLiter;
   }
-  if (fields.insuranceAmountVnd !== undefined)
-    next.insuranceAmountVnd = fields.insuranceAmountVnd;
   if (fields.inspectionFeeVnd !== undefined)
     next.inspectionFeeVnd = fields.inspectionFeeVnd;
   if (fields.transportFeeVnd !== undefined)
@@ -458,8 +450,13 @@ function buildImportedValues(
     next.transportDeductionVnd = fields.transportDeductionVnd;
   if (fields.envTaxVndPerLiter !== undefined)
     next.envTaxVndPerLiter = fields.envTaxVndPerLiter;
-  if (fields.extraCostVndPerLiter !== undefined)
-    next.extraCostVndPerLiter = fields.extraCostVndPerLiter;
+  if (fields.extraCostVndPerLiter !== undefined) {
+    const importedQty = cleanNumber(fields.tankQtyLiter) ?? 0;
+    next.extraCostUnitVnd = roundNumber(
+      importedQty ? fields.extraCostVndPerLiter / importedQty : fields.extraCostVndPerLiter,
+      3,
+    );
+  }
   if (fields.fundAdjustmentVndPerLiter !== undefined) {
     next.fundAdjustmentVndPerLiter = Math.abs(fields.fundAdjustmentVndPerLiter);
     next.fundAdjustmentMode =
@@ -572,7 +569,8 @@ export default function TermPurchaseOrderCreatePage() {
   const supplierCustomerId = Form.useWatch("supplierCustomerId", form);
   const orderDate = Form.useWatch("orderDate", form);
   const transportMode = Form.useWatch("transportMode", form);
-  const watched = Form.useWatch([], form) as FormValues | undefined;
+  // preserve: đọc cả ô đang thu gọn (chi phí BILL, 11 ngày Platts) để phần xem trước không tính thiếu.
+  const watched = Form.useWatch([], { form, preserve: true }) as FormValues | undefined;
 
   const createMutation = useCreateTermPurchaseOrder();
   const contractValidationQuery = useValidateTermPurchaseContract({
@@ -616,6 +614,13 @@ export default function TermPurchaseOrderCreatePage() {
 
   const productsQuery = useProductSelect("");
   const locQuery = useSupplierLocationsSelect(supplierCustomerId, locKeyword);
+  const goodsOrigins = useGoodsOriginOptions();
+  // Hải Linh: nguồn gốc hàng in vào câu giá tạm tính; mặc định NMLD Bình Sơn như trước.
+  React.useEffect(() => {
+    if (!haiLinh || form.getFieldValue("goodsOriginId")) return;
+    const binhSon = goodsOrigins.items.find((item) => item.code === "BSR");
+    if (binhSon) form.setFieldValue("goodsOriginId", binhSon.id);
+  }, [haiLinh, goodsOrigins.items, form]);
 
   const productOptions = useMemo(
     () =>
@@ -817,7 +822,6 @@ export default function TermPurchaseOrderCreatePage() {
 
       if (fields.priceDays?.length) setShowPlattsRows(true);
       if (
-        fields.insuranceAmountVnd !== undefined ||
         fields.inspectionFeeVnd !== undefined ||
         fields.transportFeeVnd !== undefined ||
         fields.storageFeeVnd !== undefined ||
@@ -850,10 +854,9 @@ export default function TermPurchaseOrderCreatePage() {
     qtyBasisSelected: "V15",
     fxRateDate: dayjs(),
     specialConsumptionTaxUsdPerBbl: 0,
-    insuranceAmountVnd: 0,
     transportLossAmountVnd: 0,
     envTaxVndPerLiter: 0,
-    extraCostVndPerLiter: 0,
+    extraCostUnitVnd: 0,
     inspectionFeeVnd: 0,
     transportFeeVnd: 0,
     storageFeeVnd: 0,
@@ -873,7 +876,6 @@ export default function TermPurchaseOrderCreatePage() {
       },
     ],
     hlLines: [{}],
-    hlOrigin: "BINH_SON",
   };
 
   /**
@@ -900,6 +902,7 @@ export default function TermPurchaseOrderCreatePage() {
       for (const group of groups) {
         const row = group[0];
         const payload: CreateTermPurchaseOrderPayload = {
+          goodsOriginId: values.goodsOriginId || undefined,
           supplierCustomerId: values.supplierCustomerId!,
           supplierLocationId: row.supplierLocationId,
           orderDate: toDate(values.orderDate)!,
@@ -935,7 +938,6 @@ export default function TermPurchaseOrderCreatePage() {
           params: { priceChoice: !!values.hlPriceChoice },
         });
         await TermPurchaseOrdersApi.generateOrderDocument(created[i].id, {
-          originSource: values.hlOrigin ?? "BINH_SON",
           paymentMethodText: values.paymentNote?.trim() || undefined,
         });
       }
@@ -985,6 +987,7 @@ export default function TermPurchaseOrderCreatePage() {
 
     const previewAtSubmit = calculatePreview(values);
     const payload: CreateTermPurchaseOrderPayload = {
+      goodsOriginId: values.goodsOriginId || undefined,
       supplierCustomerId: values.supplierCustomerId!,
       supplierLocationId: values.supplierLocationId,
       orderDate: toDate(values.orderDate)!,
@@ -1140,6 +1143,32 @@ export default function TermPurchaseOrderCreatePage() {
                   </tr>
                 </thead>
                 <tbody>
+                  <SheetRow
+                    label="Nguồn gốc hàng hóa"
+                    note={
+                      !goodsOrigins.loading && !goodsOrigins.options.length ? (
+                        <a href="/purchase/goods-origins" target="_blank" rel="noreferrer">
+                          Thêm danh mục
+                        </a>
+                      ) : haiLinh ? (
+                        "In vào câu giá tạm tính"
+                      ) : undefined
+                    }
+                  >
+                    <Form.Item name="goodsOriginId" noStyle>
+                      <Select
+                        showSearch
+                        allowClear
+                        style={{ width: "100%" }}
+                        placeholder="Chọn nguồn gốc hàng"
+                        optionFilterProp="label"
+                        loading={goodsOrigins.loading}
+                        options={goodsOrigins.options}
+                        notFoundContent="Chưa có nguồn gốc hàng"
+                      />
+                    </Form.Item>
+                  </SheetRow>
+
                   <SheetRow
                     label="Nhà cung cấp"
                     note={contractLoading ? "Đang kiểm tra" : undefined}
@@ -1347,17 +1376,6 @@ export default function TermPurchaseOrderCreatePage() {
                           <Input />
                         </Form.Item>
                       </SheetRow>
-                      <SheetRow label="Nguồn hàng (nhà máy)">
-                        <Form.Item name="hlOrigin" noStyle>
-                          <Select
-                            style={{ width: "100%" }}
-                            options={[
-                              { value: "BINH_SON", label: "NMLD Bình Sơn" },
-                              { value: "NGHI_SON", label: "NMLD Nghi Sơn" },
-                            ]}
-                          />
-                        </Form.Item>
-                      </SheetRow>
                       <SheetRow label="Bill nhà máy / tàu (nếu đã biết)">
                         <Space.Compact style={{ width: "100%" }}>
                           <Form.Item name="hlBillDate" noStyle>
@@ -1414,18 +1432,10 @@ export default function TermPurchaseOrderCreatePage() {
                     </Space.Compact>
                   </SheetRow>
 
-                  {/* Thuê tàu: mua hàng dự tính tiền bảo hiểm và giám định ngay khi tạo đơn. Hai ô này dùng chung
-                      số với dòng tương ứng của bảng tạm và được báo cho vận hành khi lưu. */}
+                  {/* Thuê tàu: mua hàng dự tính tiền giám định ngay khi tạo đơn. Ô này dùng chung số với dòng
+                      tương ứng của bảng tạm và được báo cho vận hành khi lưu. Bảo hiểm hàng hóa chỉ có ở Bảng sếp. */}
                   {transportMode === "SEA" && watched?.charterVessel ? (
                     <>
-                      <SheetRow label="Tiền bảo hiểm hàng hóa" unit="VND">
-                        <InputNumber
-                          min={0}
-                          style={{ width: "100%" }}
-                          value={watched?.insuranceAmountVnd}
-                          onChange={(value) => form.setFieldValue("insuranceAmountVnd", value ?? 0)}
-                        />
-                      </SheetRow>
                       <SheetRow label="Tiền giám định" unit="VND">
                         <InputNumber
                           min={0}
@@ -1710,12 +1720,6 @@ export default function TermPurchaseOrderCreatePage() {
 
                   {showCostRows ? (
                     <>
-                      <SheetRow label="Bảo hiểm hàng hóa" unit="VND">
-                        <Form.Item name="insuranceAmountVnd" noStyle>
-                          <InputNumber min={0} style={{ width: "100%" }} />
-                        </Form.Item>
-                      </SheetRow>
-
                       <SheetRow label="Phí giám định" unit="VND">
                         <Form.Item name="inspectionFeeVnd" noStyle>
                           <InputNumber min={0} style={{ width: "100%" }} />
@@ -1790,10 +1794,28 @@ export default function TermPurchaseOrderCreatePage() {
                     </Form.Item>
                   </SheetRow>
 
-                  <SheetRow label="Chi phí khác" unit="VND">
-                    <Form.Item name="extraCostVndPerLiter" noStyle>
-                      <InputNumber min={0} style={{ width: "100%" }} />
-                    </Form.Item>
+                  <SheetRow
+                    label="Chi phí khác"
+                    unit="VND/lít"
+                    note="Thành tiền = đơn giá × số lượng nhập"
+                  >
+                    <div className="term-sheet-extra-cost">
+                      <Form.Item name="extraCostUnitVnd" noStyle>
+                        <InputNumber
+                          size="small"
+                          min={0}
+                          precision={3}
+                          style={{ width: "100%" }}
+                          parser={(value) => parseFloat((value ?? "").replace(/\./g, "").replace(/,/g, "."))}
+                          formatter={(value, { userTyping, input }) =>
+                            userTyping ? input : value == null || String(value) === "" ? "" : fmt(Number(value), 6)
+                          }
+                        />
+                      </Form.Item>
+                      <div style={{ textAlign: "right", fontWeight: 700, overflowWrap: "anywhere" }}>
+                        {fmt(preview.extraCostAmount)}
+                      </div>
+                    </div>
                   </SheetRow>
 
                   <SheetRow
@@ -2118,6 +2140,17 @@ export default function TermPurchaseOrderCreatePage() {
           }
           .term-sheet-value {
             text-align: right;
+          }
+          .term-sheet-extra-cost {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 120px;
+            gap: 6px;
+            align-items: center;
+          }
+          @media (max-width: 767px) {
+            .term-sheet-extra-cost {
+              grid-template-columns: minmax(0, 1fr);
+            }
           }
           .term-sheet-note {
             color: #475569;

@@ -26,7 +26,7 @@ type CaseRow = OverviewResult["cases"][number];
 // ============ Biểu đồ ============
 
 /** Thanh thời gian hồ sơ: đã chạy (đậm) tới hôm nay, dự kiến còn lại (nhạt); vạch hôm nay và mốc 3 tuần. */
-function CaseTimeline({ cases, onOpen }: { cases: CaseRow[]; onOpen: (c: CaseRow) => void }) {
+function CaseTimeline({ cases, onOpen, longOpenDays }: { cases: CaseRow[]; onOpen: (c: CaseRow) => void; longOpenDays: number | null }) {
   if (!cases.length) return <div className="wf-empty">Không có hồ sơ đang chạy.</div>;
   const today = Date.now();
   const starts = cases.map((c) => new Date(c.openedAt).getTime());
@@ -54,8 +54,8 @@ function CaseTimeline({ cases, onOpen }: { cases: CaseRow[]; onOpen: (c: CaseRow
       {cases.map((c) => {
         const s = new Date(c.openedAt).getTime();
         const e = c.projectedEndAt ? new Date(c.projectedEndAt).getTime() : today;
-        const late = c.ageDays > LONG_OPEN_DAYS;
-        const mark = s + LONG_OPEN_DAYS * DAY;
+        const late = longOpenDays !== null && c.ageDays > longOpenDays;
+        const mark = longOpenDays === null ? Infinity : s + longOpenDays * DAY;
         const first = c.current[0];
         return (
           <Tooltip
@@ -85,10 +85,10 @@ function CaseTimeline({ cases, onOpen }: { cases: CaseRow[]; onOpen: (c: CaseRow
       })}
       <div className="wf-tl-legend">
         <span><i style={{ background: C_DONE }} />Đã chạy</span>
-        <span><i style={{ background: C_LATE }} />Đã chạy, quá 3 tuần</span>
+        {longOpenDays !== null && <span><i style={{ background: C_LATE }} />Đã chạy, quá 3 tuần</span>}
         <span><i className="rest" />Dự kiến còn lại</span>
         <span><i className="today" />Hôm nay</span>
-        <span><i className="mark" />Mốc 3 tuần</span>
+        {longOpenDays !== null && <span><i className="mark" />Mốc 3 tuần</span>}
       </div>
     </div>
   );
@@ -279,6 +279,8 @@ export default function WorkflowOverviewPage({ department }: { department?: Work
   }
 
   const k = data.kpis;
+  const caseLabel = data.caseFlow?.label ?? "Mua kỳ hạn";
+  const longOpenDays = data.caseFlow ? data.caseFlow.longOpenDays : LONG_OPEN_DAYS;
   const now = dayjs();
   const cases = data.cases.filter((c) => scope === "all" || c.hasMine);
   const doneTrend = data.trend.map((t) => t.done);
@@ -321,7 +323,7 @@ export default function WorkflowOverviewPage({ department }: { department?: Work
           <Spark values={doneTrend} />
         </div>
         <div className={`wf-ov-kpi ${k.longOpenCases ? "is-warn" : ""}`}>
-          <span>Mua kỳ hạn đang mở</span>
+          <span>{caseLabel} đang mở</span>
           <strong>
             {k.openCases}
             {k.longOpenCases > 0 && <small> · {k.longOpenCases} quá 3 tuần</small>}
@@ -332,7 +334,7 @@ export default function WorkflowOverviewPage({ department }: { department?: Work
       <div className="wf-ov-main">
         <div className="wf-ov-card">
           <div className="wf-ov-card-head">
-            <b>Tiến độ mua kỳ hạn</b>
+            <b>Tiến độ {caseLabel.toLowerCase()}</b>
             <Segmented
               size="small"
               value={scope}
@@ -343,7 +345,7 @@ export default function WorkflowOverviewPage({ department }: { department?: Work
               ]}
             />
           </div>
-          <CaseTimeline cases={cases} onOpen={(c) => setOpenCase({ flowCode: c.flowCode, caseId: c.caseId })} />
+          <CaseTimeline cases={cases} longOpenDays={longOpenDays} onOpen={(c) => setOpenCase({ flowCode: c.flowCode, caseId: c.caseId })} />
         </div>
 
         <div className="wf-ov-card">

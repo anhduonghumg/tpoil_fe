@@ -3,6 +3,7 @@ import { Badge, Button, Popover, Tag, Tooltip, Typography } from "antd";
 import { FilterOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { PageHeader } from "../../shared/ui/PageHeader";
 import { ProductsApi } from "../products/api";
 import { SupplierLocationsApi } from "../supplierLocations/api";
 import { operationsApi } from "./api";
@@ -62,19 +63,106 @@ export const WorkflowStatusTag: React.FC<{ status?: string; labels?: Record<stri
   <Tag color={statusColor(status)}>{status ? labels?.[status] ?? status : "-"}</Tag>
 );
 
+/** Đầu màn nhóm thuê tàu: dùng PageHeader chung (tiêu đề cấp 4, vạch xanh, một dòng mô tả). */
 export const WorkflowPageHeader: React.FC<{
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
+  badges?: React.ReactNode;
   action?: React.ReactNode;
-}> = ({ title, subtitle, action }) => (
-  <div className="charter-page-header">
-    <div>
-      <Typography.Title level={2}>{title}</Typography.Title>
-      {subtitle ? <Typography.Text>{subtitle}</Typography.Text> : null}
-    </div>
-    <div className="charter-page-actions">{action}</div>
+}> = ({ title, subtitle, badges, action }) => (
+  <PageHeader title={title} subtitle={subtitle} badges={badges} actions={action ? <div className="charter-page-actions">{action}</div> : undefined} />
+);
+
+export type MetaItem = { label: string; value: React.ReactNode; tone?: "danger" | "warning" | "success" } | null | false | undefined;
+
+/** Dải thông tin chỉ đọc ngay dưới tiêu đề màn chi tiết (cùng kiểu .road-meta-strip của nhóm xe). */
+export const MetaStrip: React.FC<{ items: MetaItem[] }> = ({ items }) => (
+  <div className="charter-meta-strip">
+    {items.filter(Boolean).map((item) => {
+      const meta = item as Exclude<MetaItem, null | false | undefined>;
+      return (
+        <div key={meta.label} className={meta.tone ? `is-${meta.tone}` : undefined}>
+          <span>{meta.label}</span>
+          <strong title={typeof meta.value === "string" ? meta.value : undefined}>{meta.value ?? "-"}</strong>
+        </div>
+      );
+    })}
   </div>
 );
+
+export type InfoItem = { label: string; value: React.ReactNode; span?: "all" | 2; numeric?: boolean } | null | false | undefined;
+
+/** Lưới nhãn/giá trị thay cho Descriptions có viền. */
+export const InfoGrid: React.FC<{ items: InfoItem[] }> = ({ items }) => (
+  <div className="charter-info-grid">
+    {items.filter(Boolean).map((item) => {
+      const info = item as Exclude<InfoItem, null | false | undefined>;
+      return (
+        <div key={info.label} className={info.span ? `span-${info.span}` : undefined}>
+          <span>{info.label}</span>
+          <strong className={info.numeric ? "num" : undefined}>{info.value === "" || info.value == null ? "-" : info.value}</strong>
+        </div>
+      );
+    })}
+  </div>
+);
+
+/** Khối trắng có đầu xanh: tiêu đề + mô tả ngắn bên trái, thao tác bên phải. */
+export const DetailSection: React.FC<{
+  title: React.ReactNode;
+  hint?: React.ReactNode;
+  extra?: React.ReactNode;
+  id?: string;
+  children: React.ReactNode;
+}> = ({ title, hint, extra, id, children }) => (
+  <section id={id} className="charter-detail-section">
+    <div className="charter-detail-heading">
+      <div>
+        <Typography.Title level={5}>{title}</Typography.Title>
+        {hint ? <Typography.Text type="secondary">{hint}</Typography.Text> : null}
+      </div>
+      {extra ? <div className="charter-detail-heading-actions">{extra}</div> : null}
+    </div>
+    {children}
+  </section>
+);
+
+/**
+ * Đọc số người dùng gõ: chấp nhận cả kiểu Việt (21.753.238 / 3,5) lẫn kiểu Anh (21,753,238 / 3.5).
+ * Dấu xuất hiện nhiều lần là dấu nghìn; một dấu duy nhất đứng trước đúng 3 chữ số cũng là dấu nghìn
+ * (ô tiền VND hầu như không có phần lẻ), còn lại là dấu thập phân.
+ */
+export function parseFlexibleNumber(input?: string): number {
+  if (!input) return NaN;
+  let text = input.replace(/[^\d,.-]/g, "");
+  const dots = (text.match(/\./g) ?? []).length;
+  const commas = (text.match(/,/g) ?? []).length;
+  if (dots && commas) {
+    const decimal = text.lastIndexOf(".") > text.lastIndexOf(",") ? "." : ",";
+    text = text.split(decimal === "." ? "," : ".").join("").replace(",", ".");
+  } else if (dots > 1 || commas > 1) {
+    text = text.replace(/[.,]/g, "");
+  } else if (dots === 1 || commas === 1) {
+    const [whole, fraction] = text.split(/[.,]/);
+    text = fraction.length === 3 ? `${whole}${fraction}` : `${whole}.${fraction}`;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) ? value : NaN;
+}
+
+/** Ô tiền VND: hiển thị kiểu Việt (21.753.238) như các màn TERM; đang gõ thì để nguyên chữ người dùng gõ. */
+export const moneyInputProps = {
+  min: 0,
+  style: { width: "100%" },
+  controls: false,
+  formatter: (value: string | number | undefined, info?: { userTyping: boolean; input: string }) => {
+    if (info?.userTyping) return info.input;
+    if (value === undefined || value === null || value === "") return "";
+    const num = Number(value);
+    return Number.isFinite(num) ? num.toLocaleString("vi-VN", { maximumFractionDigits: 3 }) : "";
+  },
+  parser: (value?: string) => parseFlexibleNumber(value) as number,
+};
 
 export const FilterButton: React.FC<{
   count: number;

@@ -39,7 +39,8 @@ export function ReverseReceiptModal({
       open={open}
       title={title}
       okText="Đảo ghi nhận"
-      okButtonProps={{ danger: true }}
+      okButtonProps={{ danger: true, size: "small" }}
+      cancelButtonProps={{ size: "small" }}
       cancelText="Hủy"
       confirmLoading={loading}
       onCancel={onCancel}
@@ -48,7 +49,9 @@ export function ReverseReceiptModal({
       destroyOnHidden
     >
       {summary ? <Alert type="info" style={{ marginBottom: 12 }} message={summary} /> : null}
-      <Form className="banking-form" form={form} layout="vertical" onFinish={(values) => onConfirm({ reason: values.reason.trim(), mode: values.mode })}>
+      <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Thao tác này hoàn lại công nợ đã trừ và đưa giao dịch về hàng đợi."
+        description="Chỉ điều chỉnh sổ trong hệ thống, giữ lịch sử khoản thu và dòng sao kê. Không chuyển hay hoàn tiền tại ngân hàng." />
+      <Form size="small" className="banking-form" form={form} layout="vertical" onFinish={(values) => onConfirm({ reason: values.reason.trim(), mode: values.mode })}>
         <Form.Item name="reason" label="Lý do đảo" rules={[{ required: true, whitespace: true, message: "Nhập lý do đảo" }]}>
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="vd. Ghi nhầm khách — tiền của Hoa Xuân, không phải Hoa Xuân Sơn La" />
         </Form.Item>

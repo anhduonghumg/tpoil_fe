@@ -8,7 +8,6 @@ import {
   Progress,
   Select,
   Space,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -23,6 +22,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { FilterButton, FilterTags, FilterToolbar, RefreshButton } from "../../../shared/ui/TableFilter";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";
 import { exportExcelWorkbook } from "../../../shared/utils/exportExcelExcelJS";
@@ -155,12 +155,12 @@ export default function SalesManagementReportPage() {
       }
       await exportExcelWorkbook("bao-cao-dieu-hanh-ban-hang", (workbook) => {
         const orders = workbook.addWorksheet("Đơn hàng", { views: [{ state: "frozen", ySplit: 1 }] });
-        orders.columns = [
+        orders.columns = ([
           ["Số đơn", "orderNo", 24], ["Ngày", "orderDate", 13], ["Loại", "kind", 12], ["Khách hàng", "customer", 28], ["Sale", "sale", 22], ["Số lượng đặt", "orderedQty", 16], ["Đã xuất", "deliveredQty", 16], ["Còn lại", "remainingQty", 16], ["Doanh thu", "revenue", 18], ["Giá vốn", "cost", 18], ["Lãi/lỗ", "profit", 18], ["Biên lãi (%)", "margin", 14], ["Giá vốn", "costStatus", 20],
-        ].map(([header, key, width]) => ({ header, key, width }));
+        ] as [string, string, number][]).map(([header, key, width]) => ({ header, key, width }));
         rows.forEach((row) => orders.addRow({ orderNo: row.orderNo, orderDate: dayjs(row.orderDate).format("DD/MM/YYYY"), kind: row.kind, customer: `${row.customer.code} - ${row.customer.name}`, sale: row.salesOwner?.fullName ?? "Chưa gán", orderedQty: row.orderedQty, deliveredQty: row.deliveredQty, remainingQty: row.remainingQty, revenue: row.revenue, cost: row.cost, profit: row.profit, margin: row.marginPercent, costStatus: COST_LABELS[row.costStatus] }));
         const sales = workbook.addWorksheet("Hiệu quả Sale", { views: [{ state: "frozen", ySplit: 1 }] });
-        sales.columns = [["Sale", "name", 28], ["Số đơn", "orderCount", 12], ["Sản lượng", "deliveredQty", 16], ["Doanh thu", "revenue", 18], ["Lãi/lỗ", "profit", 18], ["Biên lãi (%)", "marginPercent", 14]].map(([header, key, width]) => ({ header, key, width }));
+        sales.columns = ([["Sale", "name", 28], ["Số đơn", "orderCount", 12], ["Sản lượng", "deliveredQty", 16], ["Doanh thu", "revenue", 18], ["Lãi/lỗ", "profit", 18], ["Biên lãi (%)", "marginPercent", 14]] as [string, string, number][]).map(([header, key, width]) => ({ header, key, width }));
         first.salespeople.forEach((row) => sales.addRow(row));
         [orders, sales].forEach((sheet) => {
           const header = sheet.getRow(1); header.font = { bold: true, color: { argb: "FFFFFFFF" } }; header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF237804" } }; header.alignment = { vertical: "middle", horizontal: "center" }; header.height = 22;
@@ -193,7 +193,7 @@ export default function SalesManagementReportPage() {
     { title: "Trạng thái", dataIndex: "status", width: 150, render: (value: SalesManagementOrderRow["status"]) => <OrderStatusTag status={value} /> },
   ];
 
-  const orderTable = (rows: SalesManagementOrderRow[], paged: boolean) => <Table<SalesManagementOrderRow> rowKey="id" size="small" loading={reportQuery.isFetching} dataSource={rows} columns={orderColumns} scroll={{ x: 1390 }} expandable={{ rowExpandable: (row) => row.kind === "LOT", expandedRowRender: (row) => <div className="smr-withdrawals"><div className="smr-withdrawal-head"><strong>{row.withdrawalCount} lần rút</strong><span>Đang xử lý: {qty(row.processingQty)} · Còn rút: {qty(row.remainingQty)}</span></div><Table<SalesManagementWithdrawalRow> rowKey="id" size="small" pagination={false} columns={withdrawalColumns} dataSource={row.withdrawals} locale={{ emptyText: "Chưa có phiếu rút" }} /></div> }} pagination={paged ? { current: page, pageSize: limit, total: report?.orders.total ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: (total) => `${total} đơn`, onChange: (next, size) => { setPage(next); setLimit(size); } } : false} />;
+  const orderTable = (rows: SalesManagementOrderRow[], paged: boolean) => <CommonTable<SalesManagementOrderRow> tableKey="sales-management-orders" rowKey="id" size="small" loading={reportQuery.isFetching} dataSource={rows} columns={orderColumns} scroll={{ x: 1390 }} expandable={{ rowExpandable: (row) => row.kind === "LOT", expandedRowRender: (row) => <div className="smr-withdrawals"><div className="smr-withdrawal-head"><strong>{row.withdrawalCount} lần rút</strong><span>Đang xử lý: {qty(row.processingQty)} · Còn rút: {qty(row.remainingQty)}</span></div><CommonTable<SalesManagementWithdrawalRow> tableKey="sales-management-withdrawals" rowKey="id" size="small" pagination={false} columns={withdrawalColumns} dataSource={row.withdrawals} locale={{ emptyText: "Chưa có phiếu rút" }} /></div> }} pagination={paged ? { current: page, pageSize: limit, total: report?.orders.total ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: (total) => `${total} đơn`, onChange: (next, size) => { setPage(next); setLimit(size); } } : false} />;
 
   const salespersonColumns = [
     { title: "#", width: 55, align: "center" as const, render: (_: unknown, __: unknown, index: number) => index + 1 },
@@ -248,9 +248,9 @@ export default function SalesManagementReportPage() {
       </section>
 
       <Tabs className="smr-tabs" defaultActiveKey="overview" items={[
-        { key: "overview", label: <span><ShoppingOutlined /> Tổng quan</span>, children: <div className="smr-overview-grid"><section className="smr-panel"><div className="smr-panel-title"><div><strong>Tiến độ đơn lô</strong><span>Những lô cần theo dõi rút hàng</span></div></div>{orderTable(lotRows, false)}</section><section className="smr-panel"><div className="smr-panel-title"><div><strong>Sale tạo lãi tốt nhất</strong><span>Xếp theo số lãi thực hiện, không theo sản lượng</span></div><TrophyOutlined /></div><Table size="small" rowKey={(row) => row.employeeId ?? "UNASSIGNED"} pagination={false} columns={salespersonColumns.slice(0, 2).concat(salespersonColumns.slice(4, 6)) as never} dataSource={(report?.salespeople ?? []).slice(0, 6)} /></section></div> },
+        { key: "overview", label: <span><ShoppingOutlined /> Tổng quan</span>, children: <div className="smr-overview-grid"><section className="smr-panel"><div className="smr-panel-title"><div><strong>Tiến độ đơn lô</strong><span>Những lô cần theo dõi rút hàng</span></div></div>{orderTable(lotRows, false)}</section><section className="smr-panel"><div className="smr-panel-title"><div><strong>Sale tạo lãi tốt nhất</strong><span>Xếp theo số lãi thực hiện, không theo sản lượng</span></div><TrophyOutlined /></div><CommonTable tableKey="sales-management-top-sales" size="small" rowKey={(row: { employeeId?: string | null }) => row.employeeId ?? "UNASSIGNED"} pagination={false} columns={salespersonColumns.slice(0, 2).concat(salespersonColumns.slice(4, 6)) as never} dataSource={(report?.salespeople ?? []).slice(0, 6)} /></section></div> },
         { key: "orders", label: <span><RiseOutlined /> Đơn hàng & lô <Tag>{report?.orders.total ?? 0}</Tag></span>, children: <section className="smr-panel">{orderTable(report?.orders.items ?? [], true)}</section> },
-        { key: "sales", label: <span><TrophyOutlined /> Hiệu quả Sale</span>, children: <section className="smr-panel"><div className="smr-panel-title"><div><strong>Bảng xếp hạng theo lãi</strong><span>Sản lượng chỉ để đối chiếu; thứ hạng mặc định dựa trên lãi thực hiện</span></div></div><Table size="small" rowKey={(row) => row.employeeId ?? "UNASSIGNED"} pagination={false} columns={salespersonColumns} dataSource={report?.salespeople ?? []} /></section> },
+        { key: "sales", label: <span><TrophyOutlined /> Hiệu quả Sale</span>, children: <section className="smr-panel"><div className="smr-panel-title"><div><strong>Bảng xếp hạng theo lãi</strong><span>Sản lượng chỉ để đối chiếu; thứ hạng mặc định dựa trên lãi thực hiện</span></div></div><CommonTable tableKey="sales-management-salespeople" size="small" rowKey={(row: { employeeId?: string | null }) => row.employeeId ?? "UNASSIGNED"} pagination={false} columns={salespersonColumns} dataSource={report?.salespeople ?? []} /></section> },
       ]} />
       <footer className="smr-note"><FallOutlined /> Doanh thu và lãi chỉ ghi nhận theo lượng đã xuất kho; phần lô chưa rút được theo dõi riêng, không cộng vào lãi thực hiện.</footer>
     </main>

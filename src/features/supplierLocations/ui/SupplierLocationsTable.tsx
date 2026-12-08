@@ -1,5 +1,6 @@
 import React from "react";
-import { Button, Dropdown, Space, Table, Tag, Tooltip } from "antd";
+import { Button, Dropdown, Space, Tag, Tooltip } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import type { SupplierLocation, WarehouseRentalContract } from "../types";
 import { getContractFileUrl, getWarehouseRentalContractStatus } from "../warehouseRentalContract";
@@ -14,7 +15,6 @@ import {
   PauseCircleOutlined,
   StopOutlined,
 } from "@ant-design/icons";
-import "../../../shared/ui/data-grid.css";
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   OWNED: "Kho nội bộ",
@@ -260,10 +260,10 @@ export const SupplierLocationsTable: React.FC<{
   ];
 
   return (
-    <Table<SupplierLocation>
+    <CommonTable<SupplierLocation>
+      tableKey="supplier-locations"
       className="data-grid"
       size="small"
-      bordered
       tableLayout="fixed"
       scroll={{ x: 1104 }}
       rowKey="id"

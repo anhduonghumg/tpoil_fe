@@ -1,10 +1,10 @@
 import React from "react";
-import { Button, Dropdown, Table, Tag, Tooltip } from "antd";
+import { Button, Dropdown, Tag, Tooltip } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import { EditOutlined, MoreOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import type { Product } from "../types";
-import "../../../shared/ui/data-grid.css";
 
 const UOM_LABELS: Record<Product["uom"], string> = {
   LITER: "LÍT",
@@ -109,10 +109,10 @@ export const ProductsTable: React.FC<{
   ];
 
   return (
-    <Table<Product>
+    <CommonTable<Product>
+      tableKey="products"
       className="data-grid"
       size="small"
-      bordered
       tableLayout="fixed"
       scroll={{ x: 860 }}
       rowKey="id"

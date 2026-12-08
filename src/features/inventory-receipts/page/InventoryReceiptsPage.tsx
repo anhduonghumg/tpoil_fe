@@ -29,6 +29,7 @@ import {
   StopOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import dayjs, { type Dayjs } from "dayjs";
 import {
   FilterButton,
@@ -51,6 +52,9 @@ import {
 import type { GoodsReceiptIssueMode, InventoryReceipt, InventoryReceiptListQuery } from "../types";
 import { ReceiptDetailModal } from "../ui/ReceiptDetailModal";
 import { ReceiptAdjustmentQueuePanel } from "../ui/ReceiptAdjustmentQueuePanel";
+import { receiptQuantityLabel, receiptWarehouseLabel } from "../receiptDisplay";
+import { useCan } from "../../../shared/authz/useCan";
+import { PERMS } from "../../../shared/authz/perms";
 import "../inventory-receipts.css";
 
 const { RangePicker } = DatePicker;
@@ -59,7 +63,7 @@ const formatQty = (value?: string | number | null) =>
   new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 }).format(Number(value ?? 0));
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
-  DRAFT: { label: "Nháp", color: "gold" },
+  DRAFT: { label: "Chờ xác nhận", color: "gold" },
   CONFIRMED: { label: "Đã nhập kho", color: "green" },
   VOID: { label: "Đã đảo", color: "default" },
 };
@@ -92,10 +96,20 @@ function formatDateRange(range: [Dayjs, Dayjs] | null) {
 
 export default function InventoryReceiptsPage() {
   const mobile = useIsMobile();
+  const { can } = useCan();
+  const canManage = can(PERMS.OPERATIONS_WAREHOUSE_MANAGE);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState("");
-  const [selectedReceiptId, setSelectedReceiptId] = useState<string>();
-  const [receiptStatus, setReceiptStatus] = useState("ALL");
+  const [selectedReceipt, setSelectedReceipt] = useState<InventoryReceipt>();
+  const requestedStatus = searchParams.get("status");
+  const receiptStatus = RECEIPT_STATUS_FILTERS.some((item) => item.value === requestedStatus) ? requestedStatus! : "ALL";
+  const setReceiptStatus = (value: string) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    if (value === "ALL") next.delete("status");
+    else next.set("status", value);
+    return next;
+  }, { replace: true });
   const [receiptFilterOpen, setReceiptFilterOpen] = useState(false);
   const [receiptFilterForm] = Form.useForm<{
     warehouseId?: string;
@@ -103,10 +117,11 @@ export default function InventoryReceiptsPage() {
     receiptDates?: [Dayjs, Dayjs] | null;
   }>();
   const [receiptDates, setReceiptDates] = useState<[Dayjs, Dayjs] | null>(null);
-  const [receiptQuery, setReceiptQuery] = useState<InventoryReceiptListQuery>({
+  const [queryState, setReceiptQuery] = useState<InventoryReceiptListQuery>({
     page: 1,
     limit: 20,
   });
+  const receiptQuery = { ...queryState, status: receiptStatus === "ALL" ? undefined : receiptStatus };
 
   const warehousesQuery = useQuery({
     queryKey: ["inventory-receipts", "warehouses"],
@@ -157,7 +172,7 @@ export default function InventoryReceiptsPage() {
       // Số phiếu rút lô dài gần 40 ký tự nên cột này phải rộng nhất bảng.
       width: 300,
       render: (value, row) => (
-        <Button type="link" className="inventory-receipt-link" onClick={() => setSelectedReceiptId(row.id)}>
+        <Button size="small" type="link" className="inventory-receipt-link" onClick={() => setSelectedReceipt(row)}>
           <span className="data-grid-clip">{value}</span>
         </Button>
       ),
@@ -174,7 +189,7 @@ export default function InventoryReceiptsPage() {
       render: (_, row) => (
         <div className="data-grid-stack">
           <span className="data-grid-clip">{SOURCE_META[row.sourceType] ?? row.sourceType}</span>
-          <span className="data-grid-clip data-grid-sub">{row.sourceNo ?? "—"}</span>
+          <span className="data-grid-clip data-grid-sub">{row.purchaseOrder?.orderNo ?? row.sourceNo ?? "—"}</span>
         </div>
       ),
     },
@@ -190,7 +205,7 @@ export default function InventoryReceiptsPage() {
       key: "warehouse",
       width: 160,
       render: (_, row) => (
-        <span className="data-grid-clip">{`${row.warehouse.code} - ${row.warehouse.name}`}</span>
+        <span className="data-grid-clip" title={receiptWarehouseLabel(row)}>{receiptWarehouseLabel(row)}</span>
       ),
     },
     {
@@ -232,11 +247,11 @@ export default function InventoryReceiptsPage() {
             key: "view",
             icon: <EyeOutlined />,
             label: "Xem chi tiết",
-            onClick: () => setSelectedReceiptId(row.id),
+            onClick: () => setSelectedReceipt(row),
           },
         ];
 
-        if (row.status === "DRAFT") {
+        if (row.status === "DRAFT" && canManage) {
           items.push(
             {
               key: "confirm",
@@ -251,10 +266,14 @@ export default function InventoryReceiptsPage() {
                 }
                 Modal.confirm({
                   title: "Xác nhận nhập kho",
-                  content: "Xác nhận đã nhận hàng thực tế? Tồn kho sẽ được cộng ngay.",
+                  content: row.pendingWithdrawal
+                    ? `Xác nhận nhập toàn bộ phiếu rút ${row.receiptNo}: ${receiptQuantityLabel(row)} về ${receiptWarehouseLabel(row)}? Tồn kho sẽ được cộng ngay.`
+                    : "Xác nhận đã nhận hàng thực tế? Tồn kho sẽ được cộng ngay.",
                   okText: "Xác nhận",
                   cancelText: "Đóng",
-                  onOk: () => confirmReceipt.mutateAsync({ id: row.id }),
+                  okButtonProps: { size: "small" },
+                  cancelButtonProps: { size: "small" },
+                  onOk: () => confirmReceipt.mutateAsync({ id: row.id, pendingWithdrawal: row.pendingWithdrawal }),
                 });
               },
             },
@@ -266,17 +285,18 @@ export default function InventoryReceiptsPage() {
               onClick: () =>
                 Modal.confirm({
                   title: "Hủy đề nghị",
-                  content: "Hủy đề nghị nhập hàng này?",
+                  content: row.pendingWithdrawal ? `Hủy phiếu rút ${row.receiptNo}? Phiếu chưa nhập kho nên không thay đổi tồn.` : "Hủy đề nghị nhập hàng này?",
                   okText: "Hủy đề nghị",
                   cancelText: "Đóng",
-                  okButtonProps: { danger: true },
-                  onOk: () => voidReceipt.mutateAsync(row.id),
+                  okButtonProps: { danger: true, size: "small" },
+                  cancelButtonProps: { size: "small" },
+                  onOk: () => voidReceipt.mutateAsync({ id: row.id, pendingWithdrawal: row.pendingWithdrawal }),
                 }),
             },
           );
         }
 
-        if (row.status === "CONFIRMED" && row.issueHeld) {
+        if (row.status === "CONFIRMED" && row.issueHeld && canManage) {
           items.push({
             key: "release-issue",
             icon: <UnlockOutlined />,
@@ -300,6 +320,7 @@ export default function InventoryReceiptsPage() {
               type="text"
               icon={<MoreOutlined />}
               aria-label={`Thao tác phiếu nhập ${row.receiptNo}`}
+              loading={confirmReceipt.isPending || voidReceipt.isPending || releaseIssue.isPending}
             />
           </Dropdown>
         );
@@ -510,7 +531,7 @@ export default function InventoryReceiptsPage() {
         const action = receiptColumns.find((column) => column.key === "actions") as any;
         const status = row.status === "CONFIRMED" && row.issueHeld ? { label: "Chờ mở xuất", color: "orange" } : STATUS_META[row.status] ?? { label: row.status, color: "default" };
         return <MobileListItem key={row.id} title={row.receiptNo} status={<Tag color={status.color}>{status.label}</Tag>}
-          description={<><span>{dayjs(row.receiptDate).format("DD/MM/YYYY")} · {row.purchaseOrder?.orderNo || row.sourceNo || "—"}</span><span>{row.supplier.name} · {row.warehouse.name}</span></>}
+          description={<><span>{dayjs(row.receiptDate).format("DD/MM/YYYY")} · {row.purchaseOrder?.orderNo || row.sourceNo || "—"}</span><span>{row.supplier.name} · {receiptWarehouseLabel(row)}</span></>}
           moreLabel={`Thao tác phiếu nhập ${row.receiptNo}`} detailsTitle={row.receiptNo} details={action?.render?.(undefined, row, 0)}>
           <MobileListValues items={row.lines.length ? row.lines.map((line) => ({ label: line.product.name, value: `${formatQty(line.actualQty)} ${line.product.uom}` })) : [{ label: "Số lượng thực nhập", value: formatQty(row.totalActualQty) }]} />
         </MobileListItem>;
@@ -589,8 +610,9 @@ export default function InventoryReceiptsPage() {
         </Space>
       </Modal>
       <ReceiptDetailModal
-        receiptId={selectedReceiptId}
-        onClose={() => setSelectedReceiptId(undefined)}
+        receiptId={selectedReceipt?.pendingWithdrawal ? undefined : selectedReceipt?.id}
+        pendingReceipt={selectedReceipt?.pendingWithdrawal ? selectedReceipt : undefined}
+        onClose={() => setSelectedReceipt(undefined)}
       />
     </div>
   );

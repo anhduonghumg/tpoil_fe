@@ -13,6 +13,7 @@ export type InventoryReceiptLine = {
   product: { id: string; code?: string | null; name: string; uom: string };
   owner?: { id: string; code?: string | null; name: string } | null;
   lot?: { id: string; lotNo: string } | null;
+  destinationWarehouse?: { id: string; code: string; name: string };
 };
 
 export type InventoryReceipt = {
@@ -26,6 +27,9 @@ export type InventoryReceipt = {
   totalActualQty: string;
   totalV15Qty: string;
   warehouse: { id: string; code: string; name: string };
+  destinationWarehouses?: Array<{ id: string; code: string; name: string }>;
+  /** Phiếu rút còn chờ: xác nhận qua nghiệp vụ rút lô, chưa có phiếu nhập thật. */
+  pendingWithdrawal?: { id: string; purchaseOrderId: string };
   supplier: { id: string; code?: string | null; name: string };
   purchaseOrder?: { id: string; orderNo: string; orderType: string; bizType?: string | null } | null;
   /** Kho duyệt "được bán, chưa được xuất": hàng nằm ở Chờ mở xuất tới khi quản lý kho bấm Mở xuất. */

@@ -11,6 +11,7 @@ import ContactForm from "../ui/ContactForm";
 import EmploymentForm from "../ui/EmploymentForm";
 import FinanceForm from "../ui/FinanceForm";
 import { notify } from "../../../shared/lib/notification";
+import { titleLabel } from "../../../shared/constants/labels";
 
 export default function UserDetail() {
   const { id } = useParams();
@@ -58,7 +59,7 @@ export default function UserDetail() {
       {data && (
         <Typography.Text type="secondary">
           {data.joinedAt} → {data.leftAt || "nay"} •{" "}
-          {data.departmentName || "—"} • {data.title || "—"}
+          {data.departmentName || "—"} • {titleLabel(data.title)}
         </Typography.Text>
       )}
     </Space>

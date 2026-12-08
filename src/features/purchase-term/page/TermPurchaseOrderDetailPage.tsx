@@ -43,6 +43,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TermOverviewPanel } from "../ui/TermOverviewPanel";
 import { HaiLinhFinalModal } from "../ui/HaiLinhFinalModal";
+import { TermPurchaseOrdersApi } from "../api";
 import { notifyApiError } from "../../../shared/lib/notification";
 import { HaiLinhApi, useHaiLinhSheet } from "../haiLinh";
 import { printHaiLinhAdjustment, printHaiLinhOfficialSheet } from "../lib/printHaiLinhAdjustment";
@@ -77,6 +78,7 @@ import type {
   TermCharterVoyage,
   TermGoodsReceipt,
   GenerateTermOrderDocumentPayload,
+  TermOrderDocumentPreview,
   TermPricingStage,
   TermPrintDocument,
   TermPurchaseOrderDetail,
@@ -825,6 +827,9 @@ function CharterSection({ mobile, charter, onOpen }: { mobile?: boolean; charter
 }
 
 type HaiLinhOrderFields = { retail?: number; discount?: number; appendixNo?: string; priceChoice?: boolean };
+/** Câu chữ theo mẫu đơn của NCC, sửa riêng cho đơn này trước khi lập. */
+type TemplateFields = { laycan?: string; tplTitle?: string; tplBases?: string; tplIntro?: string; tplClauses?: string; tplSignLeft?: string };
+const splitLines = (s?: string) => (s ?? "").split("\n").map((x) => x.trimEnd()).filter((x) => x.trim());
 
 function TermOrderDocumentModal({
   open,
@@ -839,13 +844,59 @@ function TermOrderDocumentModal({
   onCancel: () => void;
   onSubmit: (payload: GenerateTermOrderDocumentPayload) => void;
 }) {
-  const [form] = Form.useForm<GenerateTermOrderDocumentPayload & HaiLinhOrderFields>();
+  const [form] = Form.useForm<GenerateTermOrderDocumentPayload & HaiLinhOrderFields & TemplateFields>();
   // Hải Linh in theo mẫu "Đề nghị mua hàng" riêng, nhận tại kho NCC; đơn giá = giá bán lẻ − chiết khấu tạm tính.
   const haiLinh = data.pricingMethod === "HAI_LINH";
   const hlSheet = useHaiLinhSheet(data.id, haiLinh && open).data;
   const [savingSetup, setSavingSetup] = useState(false);
   const retail = Form.useWatch("retail", form);
   const discount = Form.useWatch("discount", form);
+  // Mẫu đơn của NCC: chọn mẫu, điền sẵn câu chữ, người lập sửa riêng cho đơn này.
+  const [tplPreview, setTplPreview] = useState<TermOrderDocumentPreview | null>(null);
+  const [tplId, setTplId] = useState<string | undefined>();
+  const [tplLoading, setTplLoading] = useState(false);
+  const watchedTpl = Form.useWatch([], form) as (TemplateFields & GenerateTermOrderDocumentPayload) | undefined;
+  const loadTemplate = async (templateId?: string) => {
+    setTplLoading(true);
+    try {
+      const p = await TermPurchaseOrdersApi.orderDocumentPreview(data.id, {
+        templateId,
+        originSource: form.getFieldValue("originSource"),
+        laycan: form.getFieldValue("laycan")?.trim() || undefined,
+      });
+      setTplPreview(p);
+      setTplId(p.templateId);
+      if (p.content) {
+        form.setFieldsValue({
+          tplTitle: p.content.title,
+          tplBases: p.content.bases.join("\n"),
+          tplIntro: p.content.intro ?? "",
+          tplClauses: p.content.clauses.join("\n"),
+          tplSignLeft: p.content.signLeft,
+        });
+      }
+    } catch (error) {
+      notifyApiError(error, "Không tải được mẫu đơn của NCC.");
+    } finally {
+      setTplLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (!open) {
+      setTplPreview(null);
+      setTplId(undefined);
+      return;
+    }
+    void loadTemplate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, data.id]);
+  const hasContent = !!tplPreview?.content && tplId !== "SYSTEM";
+  // Chỗ điền chưa có số liệu (VD {laycan} chưa nhập) — nhắc người lập.
+  const holes = hasContent
+    ? [...new Set([watchedTpl?.tplTitle, watchedTpl?.tplBases, watchedTpl?.tplIntro, watchedTpl?.tplClauses, watchedTpl?.tplSignLeft].join("\n").match(/\{[a-z0-9_]+\}/g) ?? [])].filter(
+        (h) => !(h === "{laycan}" && watchedTpl?.laycan?.trim()),
+      )
+    : [];
 
   useEffect(() => {
     if (!open) return;
@@ -868,12 +919,12 @@ function TermOrderDocumentModal({
   return (
     <Modal
       open={open}
-      title={haiLinh ? "Thông tin đề nghị mua hàng (mẫu Hải Linh)" : "Thông tin đơn đặt hàng"}
-      width={560}
+      title={haiLinh ? "Thông tin đề nghị mua hàng (Hải Linh)" : "Thông tin đơn đặt hàng"}
+      width={hasContent ? 820 : 560}
       onCancel={onCancel}
       okText="Sinh & in đơn"
       cancelText="Hủy"
-      confirmLoading={loading || savingSetup}
+      confirmLoading={loading || savingSetup || tplLoading}
       onOk={() => {
         form.validateFields().then(async (values) => {
           if (haiLinh) {
@@ -897,6 +948,17 @@ function TermOrderDocumentModal({
             deliveryMode: values.deliveryMode,
             originSource: values.originSource,
             paymentMethodText: values.paymentMethodText?.trim() || undefined,
+            templateId: tplId,
+            laycan: values.laycan?.trim() || undefined,
+            content: hasContent
+              ? {
+                  title: values.tplTitle,
+                  bases: splitLines(values.tplBases),
+                  intro: values.tplIntro?.trim() || null,
+                  clauses: splitLines(values.tplClauses),
+                  signLeft: values.tplSignLeft,
+                }
+              : undefined,
           });
         });
       }}
@@ -911,15 +973,22 @@ function TermOrderDocumentModal({
               ]}
             />
           </Form.Item>
-          <Form.Item name="originSource" label="Nguồn gốc" rules={[{ required: true, message: "Chọn nguồn gốc" }]}>
-            <Select
-              options={[
-                { value: "BINH_SON", label: "Bình Sơn" },
-                { value: "NGHI_SON", label: "Nghi Sơn" },
-                { value: "IMPORT", label: "Nhập khẩu" },
-              ]}
-            />
-          </Form.Item>
+          {/* Hải Linh: nguồn gốc lấy theo danh mục đã chọn ở đơn; đơn cũ chưa chọn thì vẫn chọn tay. */}
+          {haiLinh && data.goodsOriginName ? (
+            <Form.Item label="Nguồn gốc hàng hóa">
+              <Input value={data.goodsOriginName} disabled />
+            </Form.Item>
+          ) : (
+            <Form.Item name="originSource" label="Nguồn gốc" rules={[{ required: true, message: "Chọn nguồn gốc" }]}>
+              <Select
+                options={[
+                  { value: "BINH_SON", label: "Bình Sơn" },
+                  { value: "NGHI_SON", label: "Nghi Sơn" },
+                  { value: "IMPORT", label: "Nhập khẩu" },
+                ]}
+              />
+            </Form.Item>
+          )}
         </div>
         {haiLinh ? (
           <>
@@ -945,8 +1014,51 @@ function TermOrderDocumentModal({
           </>
         ) : null}
         <Form.Item name="paymentMethodText" label="Thanh toán" rules={[{ required: true, message: "Nhập thông tin thanh toán" }]}>
-          <Input.TextArea rows={3} placeholder="Ví dụ: Chuyển khoản" />
+          <Input.TextArea rows={hasContent ? 1 : 3} placeholder="Ví dụ: Chuyển khoản" />
         </Form.Item>
+
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 200px", gap: 10, alignItems: "end" }}>
+          <Form.Item label="Mẫu đơn" style={{ marginBottom: 8 }} extra={tplPreview && !tplPreview.templates.length ? "NCC chưa có mẫu riêng — in theo mẫu hệ thống." : undefined}>
+            <Space.Compact style={{ width: "100%" }}>
+              <Select
+                loading={tplLoading}
+                value={tplId}
+                style={{ width: "100%" }}
+                onChange={(v) => void loadTemplate(v)}
+                options={[
+                  ...(tplPreview?.templates ?? []).map((t) => ({ value: t.id, label: `${t.name}${t.isDefault ? " · mặc định" : ""}` })),
+                  { value: "SYSTEM", label: haiLinh ? "Mẫu hệ thống (đề nghị mua hàng Hải Linh)" : "Mẫu hệ thống (đơn đặt hàng chung)" },
+                ]}
+              />
+              <Button onClick={() => window.open("/purchase-order-templates", "_blank")}>Quản lý mẫu</Button>
+            </Space.Compact>
+          </Form.Item>
+          <Form.Item name="laycan" label="Laycan" style={{ marginBottom: 8 }}>
+            <Input placeholder="VD 01-03/03/2026" />
+          </Form.Item>
+        </div>
+        {hasContent ? (
+          <>
+            {holes.length ? (
+              <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={`Còn chỗ chưa có số liệu: ${holes.join(", ")} — sửa trong câu chữ hoặc bổ sung ở hồ sơ.`} />
+            ) : null}
+            <Form.Item name="tplTitle" label="Tiêu đề" style={{ marginBottom: 8 }}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="tplBases" label="Căn cứ & thông tin các bên" style={{ marginBottom: 8 }}>
+              <Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} />
+            </Form.Item>
+            <Form.Item name="tplIntro" label="Câu mở đầu" style={{ marginBottom: 8 }}>
+              <Input.TextArea autoSize={{ minRows: 1, maxRows: 2 }} />
+            </Form.Item>
+            <Form.Item name="tplClauses" label="Điều khoản (mỗi dòng một điều)" style={{ marginBottom: 8 }} extra="Sửa ở đây chỉ áp cho đơn này; muốn đổi lâu dài thì sửa mẫu ở Quản lý mẫu.">
+              <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
+            </Form.Item>
+            <Form.Item name="tplSignLeft" label="Ô ký nhà cung cấp" style={{ marginBottom: 0 }}>
+              <Input.TextArea autoSize={{ minRows: 1, maxRows: 3 }} />
+            </Form.Item>
+          </>
+        ) : null}
       </Form>
     </Modal>
   );
@@ -1636,17 +1748,14 @@ function termPaymentStatus(data: TermPurchaseOrderDetail) {
   if (requests.some((request) => request.status === "BANK_RETURNED")) {
     return { text: "Ngân hàng trả lại, cần gửi lại", color: "red" };
   }
-  if (requests.some((request) => request.status === "DIRECTOR_REJECTED")) {
-    return { text: "Giám đốc từ chối", color: "red" };
-  }
-  if (requests.some((request) => request.status === "PENDING_BANK_PLAN")) {
-    return { text: "Chờ ngân hàng lập kế hoạch thanh toán", color: "purple" };
-  }
-  if (requests.some((request) => request.status === "PENDING_DIRECTOR_APPROVAL")) {
-    return { text: "Chờ giám đốc duyệt", color: "gold" };
-  }
-
-  return { text: "Đã duyệt, chờ ngân hàng lập bảng kê", color: "orange" };
+  // Chi tiền không chờ kế hoạch; kế hoạch chi của ngân hàng chỉ ghi kèm để biết.
+  const open = requests.filter((request) => !["PAID", "CANCELLED", "BANK_RETURNED"].includes(request.status));
+  const planNote = open.some((request) => !request.plan || request.plan.status === "DRAFT" || request.plan.status === "REJECTED")
+    ? " · ngân hàng chưa gửi kế hoạch chi"
+    : open.some((request) => request.plan?.status === "PENDING_APPROVAL")
+      ? " · kế hoạch chi chờ GĐ duyệt"
+      : "";
+  return { text: `Chờ ngân hàng chi (lập bảng kê)${planNote}`, color: "orange" };
 }
 
 /* Đề nghị bị ngân hàng trả lại hoặc giám đốc từ chối: hiện lý do và cho mua hàng gửi lại. */

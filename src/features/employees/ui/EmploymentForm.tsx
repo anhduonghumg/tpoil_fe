@@ -11,7 +11,8 @@ import {
 } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import type { User } from "../types";
-import { useAllDepts } from "../../departments/hooks";
+import { useAllDepts, useSiteList } from "../../departments/hooks";
+import { TITLE_OPTIONS } from "../../../shared/constants/labels";
 import { useLeaders } from "../hooks";
 
 export default function EmploymentForm({
@@ -31,6 +32,7 @@ export default function EmploymentForm({
   const [internal] = Form.useForm();
   const form = externalForm ?? internal;
   const dept = useAllDepts();
+  const sites = useSiteList();
   const leads = useLeaders();
 
   const init = {
@@ -124,16 +126,7 @@ export default function EmploymentForm({
             <Select
               placeholder="Chọn chức danh"
               allowClear
-              options={[
-                { value: "intern", label: "Thực tập sinh" },
-                { value: "junior", label: "Nhân viên" },
-                { value: "senior", label: "Chuyên viên" },
-                { value: "lead", label: "Trưởng nhóm" },
-                { value: "manager", label: "Quản lý" },
-                { value: "director", label: "Giám đốc" },
-                { value: "vp", label: "Phó giám đốc" },
-                { value: "c-level", label: "Cấp cao" },
-              ]}
+              options={TITLE_OPTIONS}
             />
           </Form.Item>
         </Col>
@@ -250,23 +243,18 @@ export default function EmploymentForm({
             <Select
               placeholder="Chọn cơ sở"
               allowClear
-              options={[
-                {
-                  value: "018f3c2a-8b5e-7d12-8a9b-3c4d5e6f7a8b",
-                  label: "Thanh Hóa",
-                },
-                {
-                  value: "018f3c2a-8b5e-7d12-8a9b-3c4d5e6f7a8c",
-                  label: "Hải Phòng",
-                },
-              ]}
+              showSearch
+              optionFilterProp="label"
+              loading={sites.isLoading}
+              notFoundContent="Chưa có cơ sở nào"
+              options={(Array.isArray(sites.data) ? sites.data : []).map((site: { id: string; name: string }) => ({ value: site.id, label: site.name }))}
             />
           </Form.Item>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <Form.Item label="Tầng" name="floor">
             <Select
-              placeholder="Chọn cơ sở"
+              placeholder="Chọn tầng"
               allowClear
               options={[
                 {

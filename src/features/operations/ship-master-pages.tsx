@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   DatePicker,
-  Descriptions,
   Drawer,
   Form,
   Input,
@@ -16,7 +15,6 @@ import {
   Space,
   Spin,
   Switch,
-  Table,
   Tabs,
   Tag,
   Tooltip,
@@ -54,6 +52,9 @@ import type {
   VesselDocumentType,
   VesselReadinessStatus,
 } from "./ship-master.types";
+import { PageHeader } from "../../shared/ui/PageHeader";
+import { CONTRACT_STATUS_LABELS, DetailSection, InfoGrid, MetaStrip, ORDER_STATUS_LABELS, WorkflowStatusTag } from "./ship-charter-common";
+import "./ship-charter-workflow.css";
 import "./ship-master.css";
 
 const OWNER_ROLE_LABELS: Record<ShipOwnerRole, string> = {
@@ -82,12 +83,11 @@ const numberLabel = (value?: number | string | null) =>
 
 const MasterHeader: React.FC<{
   title: string;
+  subtitle?: React.ReactNode;
+  badges?: React.ReactNode;
   action?: React.ReactNode;
-}> = ({ title, action }) => (
-  <div className="ship-master-header">
-    <Typography.Title level={2}>{title}</Typography.Title>
-    {action}
-  </div>
+}> = ({ title, subtitle, badges, action }) => (
+  <PageHeader title={title} subtitle={subtitle} badges={badges} actions={action} />
 );
 
 const ReadinessTag: React.FC<{ status?: VesselReadinessStatus }> = ({
@@ -145,49 +145,25 @@ const ShipOwnerDetailDrawer: React.FC<{
         <Spin size="small" />
       ) : owner ? (
         <Tabs size="small" items={[
-          { key: "info", label: "Thông tin chung", children: <Descriptions size="small" bordered column={2}>
-            <Descriptions.Item label="Mã đối tác">{owner.code}</Descriptions.Item>
-            <Descriptions.Item label="Tên đối tác">{owner.name}</Descriptions.Item>
-            <Descriptions.Item label="Mã số thuế">{owner.taxCode || "-"}</Descriptions.Item>
-            <Descriptions.Item label="Điện thoại">{owner.contactPhone || "-"}</Descriptions.Item>
-            <Descriptions.Item label="Email">{owner.contactEmail || "-"}</Descriptions.Item>
-            <Descriptions.Item label="Vai trò">
-              <Space size={[4, 4]} wrap>
-                {owner.partnerRoles
-                  .filter((role): role is ShipOwnerRole => role in OWNER_ROLE_LABELS)
-                  .map((role) => (
-                    <Tag color="blue" key={role}>{OWNER_ROLE_LABELS[role]}</Tag>
-                  ))}
-              </Space>
-            </Descriptions.Item>
-            <Descriptions.Item label="Địa chỉ" span={2}>
-              {owner.billingAddress || "-"}
-            </Descriptions.Item>
-          </Descriptions> },
-          { key: "vessels", label: `Danh mục tàu (${owner.ownedVessels?.length ?? 0})`, children: <Table<Vessel>
-            size="small"
-            rowKey="id"
-            pagination={false}
-            dataSource={owner.ownedVessels ?? []}
-            onRow={(vessel) => ({ onClick: () => navigate(`/operations/vessels/${vessel.id}`) })}
-            columns={[
-              { title: "Tên tàu", dataIndex: "name" },
-              { title: "IMO", dataIndex: "imoNo", render: (value) => value || "-" },
-              { title: "Quốc tịch", dataIndex: "nationality", render: (value) => value || "-" },
-              {
-                title: "Trạng thái",
-                render: (_, vessel) => (
-                  <Tag color={vessel.isActive ? "green" : "default"}>
-                    {vessel.isActive ? "Hoạt động" : "Ngừng"}
-                  </Tag>
-                ),
-              },
-            ]}
-          /> },
-          { key: "contracts", label: `Hợp đồng (${owner.shipCharterContracts?.length ?? 0})`, children: <Table<any> size="small" rowKey="id" pagination={false} dataSource={owner.shipCharterContracts ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-contracts/${row.id}`) })} columns={[{ title: "Số hợp đồng", dataIndex: "contractNo" }, { title: "Ngày ký", dataIndex: "signedDate", render: dateLabel }, { title: "Hiệu lực đến", dataIndex: "effectiveTo", render: dateLabel }, { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag>{value}</Tag> }]} /> },
-          { key: "appendices", label: "Phụ lục hợp đồng", children: <Table<any> size="small" rowKey="id" pagination={{ pageSize: 10 }} dataSource={(owner.shipCharterContracts ?? []).flatMap((contract) => (contract.appendices ?? []).map((appendix: any) => ({ ...appendix, contractNo: contract.contractNo })))} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-appendices/${row.id}`) })} columns={[{ title: "Số phụ lục", dataIndex: "appendixNo" }, { title: "Hợp đồng", dataIndex: "contractNo" }, { title: "Tàu", render: (_, row) => row.vessel?.name || "-" }, { title: "Laycan", render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}` }]} /> },
-          { key: "rates", label: `Bảng giá (${owner.shipFreightRates?.length ?? 0})`, children: <Table<any> size="small" rowKey="id" pagination={{ pageSize: 10 }} dataSource={owner.shipFreightRates ?? []} columns={[{ title: "Mã giá", dataIndex: "rateCode" }, { title: "Tuyến", render: (_, row) => `${row.loadingPort} → ${row.dischargePort}` }, { title: "Tàu", render: (_, row) => row.vessel?.name || "Áp dụng chung" }, { title: "Giá VND/lít", dataIndex: "freightRateVndPerLiter", align: "right", render: numberLabel }]} /> },
-          { key: "orders", label: `Lịch sử đơn (${owner.shipCharterOrders?.length ?? 0})`, children: <Table<any> size="small" rowKey="id" pagination={{ pageSize: 10 }} dataSource={owner.shipCharterOrders ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.id}`) })} columns={[{ title: "Mã đơn", dataIndex: "charterOrderNo" }, { title: "Tàu", render: (_, row) => row.vessel?.name || "-" }, { title: "Hàng hóa", dataIndex: "cargoName" }, { title: "Laycan", render: (_, row) => `${dateLabel(row.laycanFrom)} - ${dateLabel(row.laycanTo)}` }, { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag>{value}</Tag> }]} /> },
+          { key: "info", label: "Thông tin chung", children: <DetailSection title="Thông tin đối tác"><InfoGrid items={[
+            { label: "Mã đối tác", value: owner.code },
+            { label: "Tên đối tác", value: owner.name, span: 2 },
+            { label: "Mã số thuế", value: owner.taxCode },
+            { label: "Điện thoại", value: owner.contactPhone },
+            { label: "Email", value: owner.contactEmail },
+            { label: "Vai trò", value: <Space size={[4, 4]} wrap>{owner.partnerRoles.filter((role): role is ShipOwnerRole => role in OWNER_ROLE_LABELS).map((role) => <Tag color="blue" key={role}>{OWNER_ROLE_LABELS[role]}</Tag>)}</Space> },
+            { label: "Địa chỉ", value: owner.billingAddress, span: "all" },
+          ]} /></DetailSection> },
+          { key: "vessels", label: `Danh mục tàu (${owner.ownedVessels?.length ?? 0})`, children: <CommonTable<Vessel> tableKey="operations:ship-owner:vessels" className="charter-table" size="small" rowKey="id" pagination={false} dataSource={owner.ownedVessels ?? []} onRow={(vessel) => ({ onClick: () => navigate(`/operations/vessels/${vessel.id}`) })} columns={[
+            { title: "Tên tàu", key: "name", dataIndex: "name", width: 200 },
+            { title: "IMO", key: "imoNo", dataIndex: "imoNo", width: 130, render: (value) => value || "-" },
+            { title: "Quốc tịch", key: "nationality", dataIndex: "nationality", width: 130, render: (value) => value || "-" },
+            { title: "Trạng thái", key: "status", width: 110, render: (_, vessel) => <Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag> },
+          ]} /> },
+          { key: "contracts", label: `Hợp đồng (${owner.shipCharterContracts?.length ?? 0})`, children: <CommonTable<any> tableKey="operations:ship-owner:contracts" className="charter-table" size="small" rowKey="id" pagination={false} dataSource={owner.shipCharterContracts ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-contracts/${row.id}`) })} columns={[{ title: "Số hợp đồng", key: "contractNo", dataIndex: "contractNo", width: 180 }, { title: "Ngày ký", key: "signedDate", dataIndex: "signedDate", width: 100, render: dateLabel }, { title: "Hiệu lực đến", key: "effectiveTo", dataIndex: "effectiveTo", width: 110, render: dateLabel }, { title: "Trạng thái", key: "status", dataIndex: "status", width: 130, render: (value) => <WorkflowStatusTag status={value} labels={CONTRACT_STATUS_LABELS} /> }]} /> },
+          { key: "appendices", label: "Phụ lục hợp đồng", children: <CommonTable<any> tableKey="operations:ship-owner:appendices" className="charter-table" size="small" rowKey="id" pagination={{ pageSize: 10, size: "small", hideOnSinglePage: true }} dataSource={(owner.shipCharterContracts ?? []).flatMap((contract) => (contract.appendices ?? []).map((appendix: any) => ({ ...appendix, contractNo: contract.contractNo })))} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-appendices/${row.id}`) })} columns={[{ title: "Số phụ lục", key: "appendixNo", dataIndex: "appendixNo", width: 170 }, { title: "Hợp đồng", key: "contractNo", dataIndex: "contractNo", width: 160 }, { title: "Tàu", key: "vessel", width: 160, render: (_, row) => row.vessel?.name || "-" }, { title: "Laycan", key: "laycan", width: 170, render: (_, row) => `${dateLabel(row.laycanFrom)} – ${dateLabel(row.laycanTo)}` }]} /> },
+          { key: "rates", label: `Bảng giá (${owner.shipFreightRates?.length ?? 0})`, children: <CommonTable<any> tableKey="operations:ship-owner:rates" size="small" rowKey="id" pagination={{ pageSize: 10, size: "small", hideOnSinglePage: true }} dataSource={owner.shipFreightRates ?? []} columns={[{ title: "Mã giá", key: "rateCode", dataIndex: "rateCode", width: 150 }, { title: "Tuyến", key: "route", width: 220, render: (_, row) => `${row.loadingPort} → ${row.dischargePort}` }, { title: "Tàu", key: "vessel", width: 150, render: (_, row) => row.vessel?.name || "Áp dụng chung" }, { title: "Giá VND/lít", key: "freightRateVndPerLiter", dataIndex: "freightRateVndPerLiter", width: 110, align: "right", render: numberLabel }]} /> },
+          { key: "orders", label: `Lịch sử đơn (${owner.shipCharterOrders?.length ?? 0})`, children: <CommonTable<any> tableKey="operations:ship-owner:orders" className="charter-table" size="small" rowKey="id" pagination={{ pageSize: 10, size: "small", hideOnSinglePage: true }} dataSource={owner.shipCharterOrders ?? []} onRow={(row) => ({ onClick: () => navigate(`/operations/charter-orders/${row.id}`) })} columns={[{ title: "Mã đơn", key: "charterOrderNo", dataIndex: "charterOrderNo", width: 150 }, { title: "Tàu", key: "vessel", width: 150, render: (_, row) => row.vessel?.name || "-" }, { title: "Hàng hóa", key: "cargoName", dataIndex: "cargoName", width: 170 }, { title: "Laycan", key: "laycan", width: 170, render: (_, row) => `${dateLabel(row.laycanFrom)} – ${dateLabel(row.laycanTo)}` }, { title: "Trạng thái", key: "status", dataIndex: "status", width: 130, render: (value) => <WorkflowStatusTag status={value} labels={ORDER_STATUS_LABELS} /> }]} /> },
         ]} />
       ) : (
         <Alert type="error" showIcon message="Không tải được thông tin chủ tàu" />
@@ -303,6 +279,7 @@ export const ShipOwnerListPage: React.FC = () => {
     <div className="ship-master-page">
       <MasterHeader
         title="Chủ tàu / Đơn vị vận tải biển"
+        subtitle="Đối tác cho thuê tàu và vận tải biển; bấm một dòng để xem tàu, hợp đồng, lịch sử đơn."
         action={<Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setUpsert({ open: true })}>Thêm đối tác</Button>}
       />
       <div className="ship-master-toolbar">
@@ -530,6 +507,7 @@ const VesselCatalogPage: React.FC<{ documentMode?: boolean }> = ({ documentMode 
     <div className="ship-master-page">
       <MasterHeader
         title={documentMode ? "Hồ sơ con tàu" : "Danh mục tàu"}
+        subtitle={documentMode ? "Tình trạng hồ sơ bắt buộc của từng tàu; tàu thiếu hoặc hết hạn không xác nhận được đơn thuê." : "Tàu theo chủ tàu, dùng để chọn khi lập đơn thuê tàu."}
         action={documentMode ? undefined : <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(undefined); setFormOpen(true); }}>Thêm tàu</Button>}
       />
       <div className="ship-master-toolbar">
@@ -689,35 +667,42 @@ export const VesselDetailPage: React.FC = () => {
     await queryClient.invalidateQueries({ queryKey: ["operations", "vessels"] });
   };
 
-  if (query.isLoading) return <div className="ship-master-page"><Spin size="small" /></div>;
-  if (!vessel) return <div className="ship-master-page"><Alert type="error" showIcon message="Không tìm thấy tàu" /></div>;
+  if (query.isLoading) return <div className="charter-page"><Skeleton active paragraph={{ rows: 6 }} /></div>;
+  if (!vessel) return <div className="charter-page"><Alert type="error" showIcon message="Không tìm thấy tàu" /></div>;
 
   const checklistColumns: ColumnsType<VesselDocumentCheckItem> = [
-    { title: "Hồ sơ bắt buộc", dataIndex: "label", width: 300 },
-    { title: "Số chứng từ", width: 150, render: (_, item) => item.latestDocument?.documentNo || "-" },
-    { title: "Ngày cấp", width: 120, render: (_, item) => dateLabel(item.latestDocument?.issuedDate) },
-    { title: "Hết hạn", width: 120, render: (_, item) => dateLabel(item.latestDocument?.expiredDate) },
-    { title: "Trạng thái", width: 140, render: (_, item) => <DocumentStatusTag status={item.status} /> },
+    { title: "Hồ sơ bắt buộc", key: "label", dataIndex: "label", width: 300 },
+    { title: "Số chứng từ", key: "documentNo", width: 150, render: (_, item) => item.latestDocument?.documentNo || "-" },
+    { title: "Ngày cấp", key: "issuedDate", width: 100, render: (_, item) => dateLabel(item.latestDocument?.issuedDate) },
+    { title: "Hết hạn", key: "expiredDate", width: 100, render: (_, item) => dateLabel(item.latestDocument?.expiredDate) },
+    { title: "Trạng thái", key: "status", width: 130, render: (_, item) => <DocumentStatusTag status={item.status} /> },
   ];
+  const problemCount = (check?.missingCount ?? 0) + (check?.expiredCount ?? 0);
 
   return (
-    <div className="ship-master-page">
+    <div className="charter-page">
       <MasterHeader
         title={vessel.name}
+        badges={<><ReadinessTag status={check?.readinessStatus} /><Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag></>}
+        subtitle={[vessel.owner?.name, vessel.imoNo ? `IMO ${vessel.imoNo}` : null].filter(Boolean).join(" · ") || undefined}
         action={<Button size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate(isDocumentTab ? "/operations/vessel-documents" : "/operations/vessels")}>{isDocumentTab ? "Danh sách hồ sơ" : "Danh sách tàu"}</Button>}
       />
-      <div className="ship-master-summary">
-        <div className="ship-master-summary-item"><div className="ship-master-summary-label">Tình trạng hồ sơ</div><div className="ship-master-summary-value"><ReadinessTag status={check?.readinessStatus} /></div></div>
-        <div className="ship-master-summary-item"><div className="ship-master-summary-label">Thiếu / hết hạn</div><div className="ship-master-summary-value">{(check?.missingCount ?? 0) + (check?.expiredCount ?? 0)}</div></div>
-        <div className="ship-master-summary-item"><div className="ship-master-summary-label">Sắp hết hạn</div><div className="ship-master-summary-value">{check?.expiringSoonCount ?? 0}</div></div>
-      </div>
+      <MetaStrip items={[
+        { label: "Chủ tàu", value: vessel.owner?.name || "-" },
+        { label: "IMO", value: vessel.imoNo || "-" },
+        { label: "Quốc tịch", value: vessel.nationality || "-" },
+        { label: "Thiếu / hết hạn", value: problemCount, tone: problemCount ? "danger" : "success" },
+        { label: "Sắp hết hạn (30 ngày)", value: check?.expiringSoonCount ?? 0, tone: check?.expiringSoonCount ? "warning" : undefined },
+        { label: "Đơn thuê tàu", value: vessel.charterOrders?.length ?? 0 },
+      ]} />
       <Tabs
+        className="charter-detail-tabs"
         size="small"
-        activeKey={isDocumentTab ? "documents" : "info"}
+        activeKey={searchParams.get("tab") || "info"}
         onChange={(key) => {
           const nextParams = new URLSearchParams(searchParams);
-          if (key === "documents") nextParams.set("tab", "documents");
-          else nextParams.delete("tab");
+          if (key === "info") nextParams.delete("tab");
+          else nextParams.set("tab", key);
           setSearchParams(nextParams, { replace: true });
         }}
         items={[
@@ -725,73 +710,75 @@ export const VesselDetailPage: React.FC = () => {
             key: "info",
             label: "Thông tin tàu",
             children: (
-              <div className="ship-master-detail-section">
-                <Descriptions size="small" bordered column={{ xs: 1, sm: 2, lg: 3 }}>
-                  <Descriptions.Item label="Tên tàu">{vessel.name}</Descriptions.Item>
-                  <Descriptions.Item label="Chủ tàu">{vessel.owner?.name || "-"}</Descriptions.Item>
-                  <Descriptions.Item label="IMO">{vessel.imoNo || "-"}</Descriptions.Item>
-                  <Descriptions.Item label="MMSI">{vessel.mmsiNo || "-"}</Descriptions.Item>
-                  <Descriptions.Item label="Quốc tịch">{vessel.nationality || "-"}</Descriptions.Item>
-                  <Descriptions.Item label="Trạng thái"><Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag></Descriptions.Item>
-                </Descriptions>
-              </div>
+              <DetailSection title="Thông tin tàu">
+                <InfoGrid items={[
+                  { label: "Tên tàu", value: vessel.name },
+                  { label: "Chủ tàu", value: vessel.owner?.name },
+                  { label: "IMO", value: vessel.imoNo },
+                  { label: "MMSI", value: vessel.mmsiNo },
+                  { label: "Quốc tịch", value: vessel.nationality },
+                  { label: "Trạng thái", value: <Tag color={vessel.isActive ? "green" : "default"}>{vessel.isActive ? "Hoạt động" : "Ngừng"}</Tag> },
+                ]} />
+              </DetailSection>
             ),
           },
           {
             key: "documents",
-            label: `Hồ sơ tàu (${check?.items.length ?? 0})`,
+            label: <span className={problemCount ? "charter-tab-attention" : undefined}>Hồ sơ tàu ({check?.items.length ?? 0})</span>,
             children: (
-              <Space direction="vertical" size={12} style={{ width: "100%" }}>
-                <div className="ship-master-header" style={{ marginBottom: 0 }}>
-                  <Typography.Title level={5}>Hồ sơ bắt buộc</Typography.Title>
-                  <Space size={8}>
+              <>
+                <DetailSection
+                  title="Hồ sơ bắt buộc"
+                  hint={problemCount ? `${problemCount} hồ sơ thiếu hoặc hết hạn` : "Đủ hồ sơ"}
+                  extra={<>
                     {vessel.documentFileUrl ? <Typography.Link href={vessel.documentFileUrl} target="_blank">Xem file tổng</Typography.Link> : null}
                     <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setDocumentModalOpen(true)}>Cập nhật hồ sơ</Button>
-                  </Space>
-                </div>
-                <div className="ship-master-data">
-                  <Table<VesselDocumentCheckItem> size="small" rowKey="documentType" pagination={false} dataSource={check?.items ?? []} columns={checklistColumns} scroll={{ x: 920 }} />
-                </div>
-                <div className="ship-master-header" style={{ marginBottom: 0 }}><Typography.Title level={5}>Lịch sử hồ sơ</Typography.Title></div>
-                <div className="ship-master-data">
-                  <Table<VesselDocument>
+                  </>}
+                >
+                  <CommonTable<VesselDocumentCheckItem> tableKey="operations:vessel:checklist" size="small" rowKey="documentType" pagination={false} dataSource={check?.items ?? []} columns={checklistColumns} />
+                </DetailSection>
+                <DetailSection title="Lịch sử hồ sơ" hint={`${documents.length} bản ghi`}>
+                  <CommonTable<VesselDocument>
+                    tableKey="operations:vessel:documents"
                     size="small"
                     rowKey="id"
                     dataSource={documents}
-                    pagination={{ pageSize: 10, showSizeChanger: false }}
+                    pagination={{ pageSize: 10, showSizeChanger: false, size: "small", hideOnSinglePage: true }}
                     columns={[
-                      { title: "Loại hồ sơ", dataIndex: "documentType", width: 280, render: (value: VesselDocumentType) => DOCUMENT_LABELS[value] },
-                      { title: "Số chứng từ", dataIndex: "documentNo", width: 150, render: (value) => value || "-" },
-                      { title: "Ngày cấp", dataIndex: "issuedDate", width: 120, render: dateLabel },
-                      { title: "Hết hạn", dataIndex: "expiredDate", width: 120, render: dateLabel },
-                      { title: "File chi tiết", width: 110, render: (_, document) => document.fileUrl ? <Typography.Link href={document.fileUrl} target="_blank">Xem</Typography.Link> : "-" },
+                      { title: "Loại hồ sơ", key: "documentType", dataIndex: "documentType", width: 280, render: (value: VesselDocumentType) => DOCUMENT_LABELS[value] },
+                      { title: "Số chứng từ", key: "documentNo", dataIndex: "documentNo", width: 150, render: (value) => value || "-" },
+                      { title: "Ngày cấp", key: "issuedDate", dataIndex: "issuedDate", width: 100, render: dateLabel },
+                      { title: "Hết hạn", key: "expiredDate", dataIndex: "expiredDate", width: 100, render: dateLabel },
+                      { title: "File", key: "file", width: 70, render: (_, document) => document.fileUrl ? <Typography.Link href={document.fileUrl} target="_blank">Xem</Typography.Link> : "-" },
                     ]}
                   />
-                </div>
-              </Space>
+                </DetailSection>
+              </>
             ),
           },
           {
             key: "orders",
             label: `Lịch sử đơn thuê tàu (${vessel.charterOrders?.length ?? 0})`,
             children: (
-              <div className="ship-master-data">
-                <Table<any>
+              <DetailSection title="Lịch sử đơn thuê tàu">
+                <CommonTable<any>
+                  tableKey="operations:vessel:charter-orders"
+                  className="charter-table"
                   size="small"
                   rowKey="id"
                   dataSource={vessel.charterOrders ?? []}
-                  pagination={{ pageSize: 10, showSizeChanger: false }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, size: "small", hideOnSinglePage: true }}
                   onRow={(order) => ({ onClick: () => navigate(`/operations/charter-orders/${order.id}`) })}
                   columns={[
-                    { title: "Mã đơn", dataIndex: "charterOrderNo", width: 170 },
-                    { title: "Hàng hóa", dataIndex: "cargoName", render: (value) => value || "-" },
-                    { title: "Tuyến", render: (_, order) => `${order.loadingPort || "-"} → ${order.dischargePort || "-"}` },
-                    { title: "Laycan", render: (_, order) => `${dateLabel(order.laycanFrom)} - ${dateLabel(order.laycanTo)}` },
-                    { title: "Hợp đồng", render: (_, order) => order.contract?.contractNo || "-" },
-                    { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag>{value}</Tag> },
+                    { title: "Mã đơn", key: "charterOrderNo", dataIndex: "charterOrderNo", width: 150 },
+                    { title: "Hàng hóa", key: "cargoName", dataIndex: "cargoName", width: 170, render: (value) => value || "-" },
+                    { title: "Tuyến", key: "route", width: 200, render: (_, order) => `${order.loadingPort || "-"} → ${order.dischargePort || "-"}` },
+                    { title: "Laycan", key: "laycan", width: 170, render: (_, order) => `${dateLabel(order.laycanFrom)} – ${dateLabel(order.laycanTo)}` },
+                    { title: "Hợp đồng", key: "contract", width: 150, render: (_, order) => order.contract?.contractNo || "-" },
+                    { title: "Trạng thái", key: "status", dataIndex: "status", width: 130, render: (value) => <WorkflowStatusTag status={value} labels={ORDER_STATUS_LABELS} /> },
                   ]}
                 />
-              </div>
+              </DetailSection>
             ),
           },
         ]}

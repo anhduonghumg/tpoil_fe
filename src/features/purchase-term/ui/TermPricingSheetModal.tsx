@@ -28,7 +28,6 @@ type FormValues = {
   fxRate?: number;
   billBarrelQty?: number | string;
   tankQtyLiter?: number;
-  insuranceAmountVnd?: number;
   inspectionFeeVnd?: number;
   transportFeeVnd?: number;
   storageFeeVnd?: number;
@@ -202,7 +201,6 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
   const envTax = cleanNumber(values?.envTaxVndPerLiter) ?? 0;
   const extraCostAmount = cleanNumber(values?.extraCostVndPerLiter) ?? 0;
   const fundAdjustment = signedFundAdjustment(values) ?? 0;
-  const insuranceAmount = cleanNumber(values?.insuranceAmountVnd) ?? 0;
   const lossAmount = cleanNumber(values?.transportLossAmountVnd) ?? 0;
   const inspectionFeeVnd = cleanNumber(values?.inspectionFeeVnd) ?? 0;
   const transportFeeVnd = cleanNumber(values?.transportFeeVnd) ?? 0;
@@ -214,7 +212,8 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
   const billBarrelQty = cleanNumber(values?.billBarrelQty) ?? (qty ? qty / 159 : 0);
   const amountUsd = fobUsdPerBbl * billBarrelQty;
   const amountVnd = amountUsd * fxRate;
-  const billTotal = amountVnd + insuranceAmount + inspectionFeeVnd + transportFeeVnd + storageFeeVnd + lossAmount - transportDeductionVnd;
+  // Bảo hiểm hàng hóa không thuộc giá NCC — chỉ có ở Bảng sếp.
+  const billTotal = amountVnd + inspectionFeeVnd + transportFeeVnd + storageFeeVnd + lossAmount - transportDeductionVnd;
   const unitAverage = qty ? billTotal / qty : 0;
   const extraCost = qty ? extraCostAmount / qty : 0;
   const fundAdjustmentAmount = fundAdjustment * qty;
@@ -242,7 +241,6 @@ function calculatePreview(values: FormValues | undefined, data: TermPurchaseOrde
     billBarrelQty,
     amountUsd,
     amountVnd,
-    insuranceAmount,
     inspectionFeeVnd,
     transportFeeVnd,
     storageFeeVnd,
@@ -361,9 +359,9 @@ function buildInitialValues(data: TermPurchaseOrderDetail, kind: SheetPricingKin
   const billBarrelQty = received?.barrels ?? source?.billBarrelQty;
   const sourceQty = source?.tankQtyLiter ?? qtyInfo.v15;
   const tankQtyLiter = received?.billActual ?? (usesReceipts ? qtyInfo.actual : sourceQty);
-  // Bảng lập mới: bảo hiểm/giám định lấy theo đăng ký của vận hành trên các chuyến tàu (nếu đã có).
+  // Bảng lập mới: giám định lấy theo đăng ký của vận hành trên các chuyến tàu (nếu đã có).
+  // Bảo hiểm hàng hóa không có trên bảng giá NCC, chỉ ở Bảng sếp.
   const charter = !initialStage ? data.charter : undefined;
-  const insuranceAmountVnd = charter?.insuranceCount ? charter.insuranceVnd : (source?.insuranceAmountVnd ?? 0);
   const inspectionFeeVnd = charter?.inspectionCount ? charter.inspectionVnd : (source?.inspectionFeeVnd ?? 0);
   // Bảng chính thức lập mới: không chép giá Platts của bảng tạm, lấy lại quanh ngày bill (modal tự lấy khi mở).
   const freshFinalPlatts = kind === "FINAL" && !initialStage;
@@ -386,7 +384,6 @@ function buildInitialValues(data: TermPurchaseOrderDetail, kind: SheetPricingKin
     fxRate: source?.fxRate ?? undefined,
     billBarrelQty: billBarrelQty == null ? undefined : formatPlainDecimalComma(billBarrelQty, 6),
     tankQtyLiter,
-    insuranceAmountVnd,
     inspectionFeeVnd,
     transportFeeVnd: source?.transportFeeVnd ?? 0,
     storageFeeVnd: source?.storageFeeVnd ?? 0,
@@ -429,7 +426,6 @@ function buildImportedValues(fields?: ImportedPricingFields | null): Partial<For
   if (fields.fxRate !== undefined) next.fxRate = fields.fxRate;
   if (fields.billBarrelQty !== undefined) next.billBarrelQty = formatPlainDecimalComma(fields.billBarrelQty, 6);
   if (fields.tankQtyLiter !== undefined) next.tankQtyLiter = fields.tankQtyLiter;
-  if (fields.insuranceAmountVnd !== undefined) next.insuranceAmountVnd = fields.insuranceAmountVnd;
   if (fields.inspectionFeeVnd !== undefined) next.inspectionFeeVnd = fields.inspectionFeeVnd;
   if (fields.transportFeeVnd !== undefined) next.transportFeeVnd = fields.transportFeeVnd;
   if (fields.storageFeeVnd !== undefined) next.storageFeeVnd = fields.storageFeeVnd;
@@ -504,7 +500,6 @@ function buildPayload(values: FormValues, data: TermPurchaseOrderDetail, kind: S
     fxRate: cleanNumber(values.fxRate),
     billBarrelQty: cleanNumber(values.billBarrelQty) ?? calculatePreview(values, data).billBarrelQty,
     tankQtyLiter: cleanNumber(values.tankQtyLiter),
-    insuranceAmountVnd: cleanNumber(values.insuranceAmountVnd),
     inspectionFeeVnd: cleanNumber(values.inspectionFeeVnd),
     transportFeeVnd: cleanNumber(values.transportFeeVnd),
     storageFeeVnd: cleanNumber(values.storageFeeVnd),
@@ -603,7 +598,8 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
   const [importingSheet, setImportingSheet] = useState(false);
   const [showPlattsRows, setShowPlattsRows] = useState(false);
   const [showCostRows, setShowCostRows] = useState(false);
-  const watched = Form.useWatch([], form) as FormValues | undefined;
+  // preserve: đọc cả ô đang thu gọn (chi phí BILL, 11 ngày Platts) — không thì giá tính thiếu các khoản đó.
+  const watched = Form.useWatch([], { form, preserve: true }) as FormValues | undefined;
   const orderedTotal = (data.lines || []).reduce((sum, line) => sum + Number(line.orderedQty || 0), 0);
   const watchedContractPaymentInput = watched?.contractPaymentAmountInputVnd;
   const preview = useMemo(() => calculatePreview(watched, data), [watched, data]);
@@ -802,7 +798,6 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
 
       if (fields.priceDays?.length) setShowPlattsRows(true);
       if (
-        fields.insuranceAmountVnd !== undefined ||
         fields.inspectionFeeVnd !== undefined ||
         fields.transportFeeVnd !== undefined ||
         fields.storageFeeVnd !== undefined ||
@@ -826,7 +821,8 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
   };
 
   const submit = async () => {
-    const values = await form.validateFields();
+    // validateFields chỉ trả các ô đang hiển thị: gộp cả giá trị của ô đang thu gọn để không lưu thiếu chi phí.
+    const values = { ...(form.getFieldsValue(true) as FormValues), ...(await form.validateFields()) } as FormValues;
     onSubmit(buildPayload(values, data, kind));
   };
 
@@ -1018,30 +1014,13 @@ export function TermPricingSheetModal({ open, kind, data, initialStage, loading,
               }
               unit="VND"
               strong
-              note={data.charter?.insuranceCount || data.charter?.inspectionCount ? "Có bảo hiểm/giám định từ vận hành" : undefined}
+              note={data.charter?.inspectionCount ? "Có giám định từ vận hành" : undefined}
             >
               <SheetText>{fmt(preview.billTotal - preview.amountVnd)}</SheetText>
             </SheetRow>
 
             {showCostRows ? (
               <>
-                <SheetRow
-                  label="Bảo hiểm hàng hóa"
-                  unit="VND"
-                  note={
-                    <CharterAmountNote
-                      count={data.charter?.insuranceCount}
-                      amount={data.charter?.insuranceVnd}
-                      current={watched?.insuranceAmountVnd}
-                      onApply={(value) => form.setFieldValue("insuranceAmountVnd", value)}
-                    />
-                  }
-                >
-                  <Form.Item name="insuranceAmountVnd" noStyle>
-                    <InputNumber min={0} style={{ width: "100%" }} parser={parseVietnameseNumber} formatter={formatVietnameseNumber} />
-                  </Form.Item>
-                </SheetRow>
-
                 <SheetRow
                   label="Phí giám định"
                   unit="VND"

@@ -91,8 +91,8 @@ export const ContractsApi = {
   // Báo cáo hợp đòng hết hạn
   getContractExpiryReport: (
     params: ContractExpiryReportQuery
-  ): Promise<ContractExpiryListResult[]> =>
-    apiCall<ApiResponse<ContractExpiryListResult[]>>("contracts.expiryReport", {
+  ): Promise<ContractExpiryListResult> =>
+    apiCall<ApiResponse<ContractExpiryListResult>>("contracts.expiryReport", {
       query: params,
     }).then((r) => r.data!.data!),
 

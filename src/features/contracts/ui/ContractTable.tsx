@@ -1,6 +1,7 @@
 // features/contracts/ui/ContractTable.tsx
 import React, { useMemo } from "react";
-import { Space, Table, Tag, Tooltip } from "antd";
+import { Space, Tag, Tooltip } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import { FileOutlined, FileTextOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -284,9 +285,9 @@ export const ContractTable: React.FC<ContractTableProps> = ({
   // console.log("items", items);
 
   return (
-    <Table<ContractListItem>
+    <CommonTable<ContractListItem>
+      tableKey="contracts"
       className="data-grid"
-      bordered
       rowKey="id"
       size="small"
       loading={loading}

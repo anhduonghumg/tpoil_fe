@@ -181,6 +181,7 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
         // Bỏ trống ngày áp dụng: chỉ khi người dùng đổi loại thương nhân mới cần điền,
         // điền sẵn ngày cũ sẽ khiến kỳ mới bị lùi về quá khứ ngoài ý muốn.
         merchantEffectiveFrom: undefined,
+        ownerEffectiveDates: undefined,
         partnerRoles,
         taxVerified: detail.taxVerified,
         taxSource: detail.taxSource,
@@ -227,6 +228,14 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
       merchantEffectiveFrom: values.merchantEffectiveFrom
         ? (values.merchantEffectiveFrom as Dayjs).format("YYYY-MM-DD")
         : undefined,
+      // Đổi người phụ trách: ngày người mới bắt đầu phụ trách, riêng từng vai trò (trống = hôm nay).
+      ownerEffectiveDates: values.ownerEffectiveDates
+        ? Object.fromEntries(
+            Object.entries(values.ownerEffectiveDates as Record<string, Dayjs | undefined>)
+              .filter(([, day]) => !!day)
+              .map(([role, day]) => [role, (day as Dayjs).format("YYYY-MM-DD")]),
+          )
+        : undefined,
       // flags + partyType
       isCustomer,
       isSupplier,
@@ -269,6 +278,17 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
       partyTypeDefault={partyTypeDefault}
       partnerRoleDefault={partnerRoleDefault}
       merchantHistory={isEdit ? detail?.merchantHistory : undefined}
+      ownerBaseline={
+        isEdit && detail
+          ? {
+              salesOwnerEmpId: detail.salesOwnerEmpId ?? null,
+              accountingOwnerEmpId: detail.accountingOwnerEmpId ?? null,
+              documentOwnerEmpId: (detail as { documentOwnerEmpId?: string | null }).documentOwnerEmpId ?? null,
+              legalOwnerEmpId: detail.legalOwnerEmpId ?? null,
+            }
+          : undefined
+      }
+      customerId={isEdit ? customerId : undefined}
     />
   );
 };

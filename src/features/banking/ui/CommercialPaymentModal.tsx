@@ -15,8 +15,9 @@ const lineLabel = (line: PaymentPlanLine, index: number) =>
   `Đợt ${index + 1} · ${dateText(line.plannedDate)} · còn ${formatMoney(line.remainingAmount)} đ · ${line.bankAccount ? `${line.bankAccount.bankCode} ${line.bankAccount.accountNo}` : ""} · ${line.method === "DISBURSEMENT" ? "Giải ngân" : "Chuyển khoản"}`;
 
 /**
- * Ghi nhận đã chi một đợt Mua TM (cách A: chuyển xong bấm luôn). Không bấm cũng được: import sao kê
- * rồi khớp ở Đối soát sao kê sẽ ghi nhận chi từ chính dòng sao kê.
+ * Ghi nhận đã chi Mua TM (cách A: chuyển xong bấm luôn). Không bấm cũng được: import sao kê rồi khớp ở
+ * Đối soát sao kê sẽ ghi nhận chi từ chính dòng sao kê. Kế hoạch chỉ để biết: chọn đợt để so "kế hoạch –
+ * thực tế" (không bắt buộc), tài khoản và số tiền chi được khác kế hoạch.
  */
 export function CommercialPaymentModal({ request, lineId, onClose }: { request: PaymentPlanRequest | null; lineId?: string | null; onClose: () => void }) {
   const [form] = Form.useForm();
@@ -28,10 +29,10 @@ export function CommercialPaymentModal({ request, lineId, onClose }: { request: 
   const bankAccounts = useMemo(() => (bankAccountsQuery.data ?? []).filter((account: any) => account.isActive !== false), [bankAccountsQuery.data]);
 
   const openLines = (request?.plan?.lines ?? []).map((line, index) => ({ line, index })).filter(({ line }) => Number(line.remainingAmount) > 0);
-  const hasPlan = Boolean(request?.plan);
+  const hasPlan = openLines.length > 0;
   const selectedLine = openLines.find(({ line }) => line.id === planLineId)?.line;
-  const isDirectDisbursement = !hasPlan && fundingSource === "DIRECT_DISBURSEMENT";
-  const maxAmount = selectedLine ? Number(selectedLine.remainingAmount) : Number(request?.remainingAmount ?? 0);
+  const isDirectDisbursement = fundingSource === "DIRECT_DISBURSEMENT";
+  const maxAmount = Number(request?.remainingAmount ?? 0);
 
   useEffect(() => {
     if (!request) return;
@@ -40,7 +41,8 @@ export function CommercialPaymentModal({ request, lineId, onClose }: { request: 
     form.setFieldsValue({
       fundingSource: "OWN_BANK",
       planLineId: first?.id,
-      amountVnd: Number(first ? first.remainingAmount : request.remainingAmount),
+      sourceBankAccountId: first?.bankAccountId ?? undefined,
+      amountVnd: Math.min(Number(first ? first.remainingAmount : request.remainingAmount), Number(request.remainingAmount)),
       paidAt: dayjs(),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,36 +65,38 @@ export function CommercialPaymentModal({ request, lineId, onClose }: { request: 
       <Form className="banking-form" form={form} layout="vertical" onFinish={submit}>
         {hasPlan ? (
           <>
-            <Form.Item name="planLineId" label="Đợt thanh toán" rules={[{ required: true, message: "Chọn đợt thanh toán" }]}>
+            <Form.Item name="planLineId" label="Theo đợt kế hoạch (không bắt buộc)" extra="Chỉ để so kế hoạch với thực tế; chi khác đợt, khác tài khoản vẫn ghi nhận được.">
               <Select
+                allowClear
+                placeholder="Không theo đợt nào"
                 options={openLines.map(({ line, index }) => ({ value: line.id, label: lineLabel(line, index) }))}
-                onChange={(value) => form.setFieldsValue({ amountVnd: Number(openLines.find(({ line }) => line.id === value)?.line.remainingAmount ?? 0) })}
+                onChange={(value) => {
+                  const line = openLines.find(({ line }) => line.id === value)?.line;
+                  if (line) form.setFieldsValue({ amountVnd: Math.min(Number(line.remainingAmount), maxAmount), sourceBankAccountId: line.bankAccountId ?? form.getFieldValue("sourceBankAccountId") });
+                }}
               />
             </Form.Item>
             {selectedLine ? (
               <div className="bank-note" style={{ marginBottom: 8 }}>
-                Chuyển từ {selectedLine.bankAccount ? `${selectedLine.bankAccount.bankCode} · ${selectedLine.bankAccount.accountNo}` : "—"} đến {selectedLine.beneficiaryBankName ?? ""} · {selectedLine.beneficiaryAccountNo ?? ""}
+                Kế hoạch: chuyển từ {selectedLine.bankAccount ? `${selectedLine.bankAccount.bankCode} · ${selectedLine.bankAccount.accountNo}` : "—"} đến {selectedLine.beneficiaryBankName ?? ""} · {selectedLine.beneficiaryAccountNo ?? ""}
               </div>
             ) : null}
-            {selectedLine?.method === "DISBURSEMENT" ? <Form.Item name="disbursementNo" label="Số giấy báo giải ngân"><Input /></Form.Item> : null}
+            {selectedLine?.method === "DISBURSEMENT" && !isDirectDisbursement ? <Form.Item name="disbursementNo" label="Số giấy báo giải ngân"><Input /></Form.Item> : null}
           </>
+        ) : null}
+        <Form.Item name="fundingSource" label="Nguồn thanh toán" rules={[{ required: true }]}>
+          <Select options={[{ value: "OWN_BANK", label: "Vốn tự có — công ty chuyển khoản" }, { value: "DIRECT_DISBURSEMENT", label: "Giải ngân — ngân hàng trả thẳng NCC" }]} />
+        </Form.Item>
+        {isDirectDisbursement ? (
+          <Row gutter={10}>
+            <Col span={12}><Form.Item name="lenderBankName" label="Ngân hàng giải ngân" rules={[{ required: true, message: "Nhập ngân hàng giải ngân" }]}><Input /></Form.Item></Col>
+            <Col span={12}><Form.Item name="disbursementNo" label="Số giấy báo giải ngân" rules={[{ required: true, message: "Nhập số giấy báo" }]}><Input /></Form.Item></Col>
+            <Col span={24}><Form.Item name="creditFacilityRef" label="Khế ước / HĐ tín dụng"><Input /></Form.Item></Col>
+          </Row>
         ) : (
-          <>
-            <Form.Item name="fundingSource" label="Nguồn thanh toán" rules={[{ required: true }]}>
-              <Select options={[{ value: "OWN_BANK", label: "Vốn tự có — công ty chuyển khoản" }, { value: "DIRECT_DISBURSEMENT", label: "Giải ngân — ngân hàng trả thẳng NCC" }]} />
-            </Form.Item>
-            {isDirectDisbursement ? (
-              <Row gutter={10}>
-                <Col span={12}><Form.Item name="lenderBankName" label="Ngân hàng giải ngân" rules={[{ required: true, message: "Nhập ngân hàng giải ngân" }]}><Input /></Form.Item></Col>
-                <Col span={12}><Form.Item name="disbursementNo" label="Số giấy báo giải ngân" rules={[{ required: true, message: "Nhập số giấy báo" }]}><Input /></Form.Item></Col>
-                <Col span={24}><Form.Item name="creditFacilityRef" label="Khế ước / HĐ tín dụng"><Input /></Form.Item></Col>
-              </Row>
-            ) : (
-              <Form.Item name="sourceBankAccountId" label="Tài khoản nguồn" rules={[{ required: true, message: "Chọn tài khoản nguồn" }]}>
-                <Select showSearch optionFilterProp="label" options={bankAccounts.map((account: any) => ({ value: account.id, label: `${account.bankCode} · ${account.accountNo}` }))} />
-              </Form.Item>
-            )}
-          </>
+          <Form.Item name="sourceBankAccountId" label="Tài khoản chi" rules={[{ required: true, message: "Chọn tài khoản chi" }]}>
+            <Select showSearch optionFilterProp="label" options={bankAccounts.map((account: any) => ({ value: account.id, label: `${account.bankCode} · ${account.accountNo}` }))} />
+          </Form.Item>
         )}
         <Row gutter={10}>
           <Col span={14}>

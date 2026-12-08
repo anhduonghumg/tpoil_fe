@@ -1,0 +1,27 @@
+b671ea28af44322952e697f0dc521e5a
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.assertNotMaker = assertNotMaker;
+const common_1 = require("@nestjs/common");
+/**
+ * Maker-checker (spec v1.2 D5): người lập/gửi chứng từ không được tự duyệt nó. Quản trị hệ
+ * thống được miễn; tắt toàn bộ bằng SALES_MAKER_CHECKER=0 (môi trường thử).
+ *
+ * Đơn bán và phiếu rút đã tự kiểm tra từ trước; hàm này dùng cho các chứng từ duyệt khác
+ * (phiếu điều chỉnh đơn bán, điều chỉnh giảm đơn lô) để luật giống nhau ở mọi nơi.
+ */
+function assertNotMaker(actor, makerIds, documentLabel) {
+    if (process.env.SALES_MAKER_CHECKER === '0')
+        return;
+    if (!actor.userId)
+        return;
+    if (new Set(actor.permissions ?? []).has('system.rbac.admin'))
+        return;
+    if (makerIds.some((id) => id && id === actor.userId)) {
+        throw new common_1.ForbiddenException({
+            code: 'SALES_APPROVAL_MAKER_CHECKER',
+            message: `Người lập ${documentLabel} không được tự duyệt ${documentLabel} của mình.`,
+        });
+    }
+}
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJmaWxlIjoiRDpcXGNvZGVcXHRwb2lsXFxiYWNrZW5kXFxzcmNcXG1vZHVsZXNcXHNhbGVzXFxzYWxlcy1tYWtlci1jaGVja2VyLnRzIiwibWFwcGluZ3MiOiI7O0FBU0Esd0NBY0M7QUF2QkQsMkNBQW1EO0FBRW5EOzs7Ozs7R0FNRztBQUNILFNBQWdCLGNBQWMsQ0FDMUIsS0FBeUQsRUFDekQsUUFBMEMsRUFDMUMsYUFBcUI7SUFFckIsSUFBSSxPQUFPLENBQUMsR0FBRyxDQUFDLG1CQUFtQixLQUFLLEdBQUc7UUFBRSxPQUFNO0lBQ25ELElBQUksQ0FBQyxLQUFLLENBQUMsTUFBTTtRQUFFLE9BQU07SUFDekIsSUFBSSxJQUFJLEdBQUcsQ0FBQyxLQUFLLENBQUMsV0FBVyxJQUFJLEVBQUUsQ0FBQyxDQUFDLEdBQUcsQ0FBQyxtQkFBbUIsQ0FBQztRQUFFLE9BQU07SUFDckUsSUFBSSxRQUFRLENBQUMsSUFBSSxDQUFDLENBQUMsRUFBRSxFQUFFLEVBQUUsQ0FBQyxFQUFFLElBQUksRUFBRSxLQUFLLEtBQUssQ0FBQyxNQUFNLENBQUMsRUFBRSxDQUFDO1FBQ25ELE1BQU0sSUFBSSwyQkFBa0IsQ0FBQztZQUN6QixJQUFJLEVBQUUsOEJBQThCO1lBQ3BDLE9BQU8sRUFBRSxhQUFhLGFBQWEsd0JBQXdCLGFBQWEsWUFBWTtTQUN2RixDQUFDLENBQUE7SUFDTixDQUFDO0FBQ0wsQ0FBQyIsIm5hbWVzIjpbXSwic291cmNlcyI6WyJEOlxcY29kZVxcdHBvaWxcXGJhY2tlbmRcXHNyY1xcbW9kdWxlc1xcc2FsZXNcXHNhbGVzLW1ha2VyLWNoZWNrZXIudHMiXSwic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0IHsgRm9yYmlkZGVuRXhjZXB0aW9uIH0gZnJvbSAnQG5lc3Rqcy9jb21tb24nXG5cbi8qKlxuICogTWFrZXItY2hlY2tlciAoc3BlYyB2MS4yIEQ1KTogbmfGsOG7nWkgbOG6rXAvZ+G7rWkgY2jhu6luZyB04burIGtow7RuZyDEkcaw4bujYyB04buxIGR1eeG7h3QgbsOzLiBRdeG6o24gdHLhu4sgaOG7h1xuICogdGjhu5FuZyDEkcaw4bujYyBtaeG7hW47IHThuq90IHRvw6BuIGLhu5kgYuG6sW5nIFNBTEVTX01BS0VSX0NIRUNLRVI9MCAobcO0aSB0csaw4budbmcgdGjhu60pLlxuICpcbiAqIMSQxqFuIGLDoW4gdsOgIHBoaeG6v3UgcsO6dCDEkcOjIHThu7Ega2nhu4NtIHRyYSB04burIHRyxrDhu5tjOyBow6BtIG7DoHkgZMO5bmcgY2hvIGPDoWMgY2jhu6luZyB04burIGR1eeG7h3Qga2jDoWNcbiAqIChwaGnhur91IMSRaeG7gXUgY2jhu4luaCDEkcahbiBiw6FuLCDEkWnhu4F1IGNo4buJbmggZ2nhuqNtIMSRxqFuIGzDtCkgxJHhu4MgbHXhuq10IGdp4buRbmcgbmhhdSDhu58gbeG7jWkgbsahaS5cbiAqL1xuZXhwb3J0IGZ1bmN0aW9uIGFzc2VydE5vdE1ha2VyKFxuICAgIGFjdG9yOiB7IHVzZXJJZD86IHN0cmluZyB8IG51bGw7IHBlcm1pc3Npb25zPzogc3RyaW5nW10gfSxcbiAgICBtYWtlcklkczogQXJyYXk8c3RyaW5nIHwgbnVsbCB8IHVuZGVmaW5lZD4sXG4gICAgZG9jdW1lbnRMYWJlbDogc3RyaW5nLFxuKSB7XG4gICAgaWYgKHByb2Nlc3MuZW52LlNBTEVTX01BS0VSX0NIRUNLRVIgPT09ICcwJykgcmV0dXJuXG4gICAgaWYgKCFhY3Rvci51c2VySWQpIHJldHVyblxuICAgIGlmIChuZXcgU2V0KGFjdG9yLnBlcm1pc3Npb25zID8/IFtdKS5oYXMoJ3N5c3RlbS5yYmFjLmFkbWluJykpIHJldHVyblxuICAgIGlmIChtYWtlcklkcy5zb21lKChpZCkgPT4gaWQgJiYgaWQgPT09IGFjdG9yLnVzZXJJZCkpIHtcbiAgICAgICAgdGhyb3cgbmV3IEZvcmJpZGRlbkV4Y2VwdGlvbih7XG4gICAgICAgICAgICBjb2RlOiAnU0FMRVNfQVBQUk9WQUxfTUFLRVJfQ0hFQ0tFUicsXG4gICAgICAgICAgICBtZXNzYWdlOiBgTmfGsOG7nWkgbOG6rXAgJHtkb2N1bWVudExhYmVsfSBraMO0bmcgxJHGsOG7o2MgdOG7sSBkdXnhu4d0ICR7ZG9jdW1lbnRMYWJlbH0gY+G7p2EgbcOsbmguYCxcbiAgICAgICAgfSlcbiAgICB9XG59XG4iXSwidmVyc2lvbiI6M30=

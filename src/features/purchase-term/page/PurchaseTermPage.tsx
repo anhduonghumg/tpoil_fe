@@ -8,7 +8,6 @@ import {
   message,
   Select,
   Space,
-  Table,
   Tabs,
   Tag,
   Tooltip,
@@ -27,13 +26,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { PageHeader } from "../../../shared/ui/PageHeader";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import {
   FilterButton,
   FilterTags,
   RefreshButton,
 } from "../../../shared/ui/TableFilter";
 import type { ActiveFilterTag } from "../../../shared/ui/TableFilter";
-import "../../../shared/ui/data-grid.css";
 import "../ui/term-orders-list.css";
 
 import type {
@@ -497,7 +496,8 @@ export default function TermPurchaseOrdersPage() {
 
       <FilterTags items={filterTags} />
 
-      <Table<TermPurchaseOrderListItem>
+      <CommonTable<TermPurchaseOrderListItem>
+        tableKey="purchase-term-orders"
         className="data-grid term-orders-grid"
         rowKey="id"
         size="small"

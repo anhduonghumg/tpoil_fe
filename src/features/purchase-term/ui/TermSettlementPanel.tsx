@@ -17,7 +17,7 @@ export const REQUEST_STATUS: Record<string, { text: string; color: string }> = {
   DRAFT: { text: "Nháp", color: "default" },
   PENDING_BANK_PLAN: { text: "Chờ ngân hàng lập kế hoạch", color: "purple" },
   PENDING_DIRECTOR_APPROVAL: { text: "Chờ giám đốc duyệt", color: "gold" },
-  APPROVED: { text: "Đã duyệt", color: "blue" },
+  APPROVED: { text: "Chờ chi", color: "blue" },
   DIRECTOR_REJECTED: { text: "Giám đốc từ chối", color: "red" },
   SUBMITTED: { text: "Đã gửi", color: "blue" },
   BANK_VERIFIED: { text: "Ngân hàng đã kiểm", color: "cyan" },

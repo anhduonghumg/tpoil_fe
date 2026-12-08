@@ -19,16 +19,28 @@ type HeaderProps = React.ThHTMLAttributes<HTMLTableCellElement> & {
   resizeLabel?: string;
   onResizeColumn?: (width: number) => void;
   onResetColumn?: () => void;
+  /** Chỉ có ở ô tiêu đề cuối khi đã đổi độ rộng: nút khôi phục nằm ngay trong ô này. */
+  onResetAll?: () => void;
 };
-function ResizableHeaderCell({ resizeWidth, resizeLabel, onResizeColumn, onResetColumn, children, ...props }: HeaderProps) {
+function ResizableHeaderCell({ resizeWidth, resizeLabel, onResizeColumn, onResetColumn, onResetAll, children, className, ...props }: HeaderProps) {
   const drag = useRef<{ x: number; width: number } | null>(null);
-  return <th {...props}>{children}{resizeWidth != null && onResizeColumn ? <span className="common-table-resize"
+  return <th {...props} className={onResetAll ? `${className ?? ""} common-table-has-reset` : className}>{children}{onResetAll ? <Tooltip title="Khôi phục độ rộng cột mặc định">
+    <Button className="common-table-reset-widths" size="small" type="text" aria-label="Khôi phục độ rộng cột mặc định" icon={<UndoOutlined />}
+      onClick={(event) => { event.stopPropagation(); onResetAll(); }} />
+  </Tooltip> : null}{resizeWidth != null && onResizeColumn ? <span className="common-table-resize"
     role="separator" aria-orientation="vertical" aria-label={`Đổi độ rộng ${resizeLabel ?? "cột"}`} aria-valuemin={TABLE_MIN_WIDTH} aria-valuemax={TABLE_MAX_WIDTH} aria-valuenow={resizeWidth} tabIndex={0}
     onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => { event.stopPropagation(); onResetColumn?.(); }}
     onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); drag.current = { x: event.clientX, width: resizeWidth }; event.currentTarget.setPointerCapture(event.pointerId); }}
-    onPointerMove={(event) => { if (drag.current) onResizeColumn(clampColumnWidth(drag.current.width + event.clientX - drag.current.x)); }}
+    onPointerMove={(event) => {
+      if (!drag.current) return;
+      // Lỡ mất sự kiện nhả chuột (thả ngoài cửa sổ, đổi tab…): không còn nút nào đang nhấn thì dừng kéo,
+      // không để cột tiếp tục co giãn theo chuột.
+      if (event.buttons === 0) { drag.current = null; return; }
+      onResizeColumn(clampColumnWidth(drag.current.width + event.clientX - drag.current.x));
+    }}
     onPointerUp={(event) => { drag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
     onPointerCancel={() => { drag.current = null; }}
+    onLostPointerCapture={() => { drag.current = null; }}
     onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); onResizeColumn(clampColumnWidth(resizeWidth + (event.key === "ArrowLeft" ? -16 : 16))); } else if (event.key === "Home") { event.preventDefault(); onResetColumn?.(); } }}
   /> : null}</th>;
 }
@@ -53,11 +65,13 @@ function StatefulTable<T extends object>({ tableKey, columnTools, toolbar, colum
   }, [widths, storageKey]);
   const resetColumn = (key: string) => setWidths((current) => { const next = { ...current }; delete next[key]; return next; });
   let totalWidth = 0;
+  let hasFlexible = false;
   const enhance = (items: ColumnsType<T>, prefix = ""): ColumnsType<T> => items.map((column, index) => {
     const key = String(column.key ?? ("dataIndex" in column && column.dataIndex ? Array.isArray(column.dataIndex) ? column.dataIndex.join(".") : column.dataIndex : `${prefix}${index}`));
     if ("children" in column) return { ...column, children: enhance(column.children, `${key}.`) };
     const width = typeof column.width === "number" && column.width > 0 ? widths[key] ?? column.width : undefined;
     totalWidth += width ?? 160;
+    if (width == null) hasFlexible = true;
     const tool = columnTools?.[key];
     return {
       ...column,
@@ -71,10 +85,36 @@ function StatefulTable<T extends object>({ tableKey, columnTools, toolbar, colum
     };
   });
   const enhanced = enhance(columns);
+  /*
+   * Nút khôi phục độ rộng nằm trong ô tiêu đề cuối (thường là cột "⋯" cố định bên phải),
+   * không chiếm một dòng riêng phía trên bảng. Cột cuối là nhóm cột thì gắn vào cột lá cuối.
+   */
+  if (Object.keys(widths).length && enhanced.length) {
+    const attach = (items: ColumnsType<T>): ColumnsType<T> => {
+      const last = items[items.length - 1];
+      const rest = items.slice(0, -1);
+      if ("children" in last && last.children?.length) return [...rest, { ...last, children: attach(last.children) }];
+      const previous = last.onHeaderCell;
+      return [...rest, { ...last, onHeaderCell: (column) => ({ ...previous?.(column), onResetAll: () => setWidths({}) }) as React.HTMLAttributes<HTMLElement> }];
+    };
+    enhanced.splice(0, enhanced.length, ...attach(enhanced));
+  }
+  /*
+   * Cột đệm trống hứng phần bề ngang còn dư: không có nó, bảng hẹp hơn khung thì antd chia phần dư theo tỉ lệ cho mọi
+   * cột — kéo đổi một cột là các cột khác co giãn theo ("nhảy"), cột kéo không bám chuột. Đặt trước các cột ghim phải.
+   */
+  // Bảng đã có cột co giãn (không đặt độ rộng) thì cột đó hứng phần dư rồi — không cần cột đệm.
+  const firstFixedRight = enhanced.findIndex((column) => column.fixed === "right");
+  if (!hasFlexible) enhanced.splice(firstFixedRight < 0 ? enhanced.length : firstFixedRight, 0, {
+    key: "__common-table-filler",
+    title: "",
+    className: "common-table-filler",
+    render: () => null,
+    onHeaderCell: () => ({ "aria-hidden": true }) as React.HTMLAttributes<HTMLElement>,
+  });
   return <div className="common-table">
-    {toolbar || Object.keys(widths).length ? <div className="common-table-toolbar">
-      {toolbar ? <div className="common-table-toolbar-left">{toolbar}</div> : null}
-      {Object.keys(widths).length ? <Tooltip title="Khôi phục độ rộng cột mặc định"><Button className="common-table-reset-widths" size="small" type="text" aria-label="Khôi phục độ rộng cột mặc định" icon={<UndoOutlined />} onClick={() => setWidths({})} /></Tooltip> : null}
+    {toolbar ? <div className="common-table-toolbar">
+      <div className="common-table-toolbar-left">{toolbar}</div>
     </div> : null}
     <Table<T> {...props} size={props.size ?? "small"} columns={enhanced} className={`data-grid ${className ?? ""}`}
       tableLayout={props.tableLayout ?? "fixed"} components={{ ...components, header: { ...components?.header, cell: ResizableHeaderCell } }}

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
+  Alert,
+  AutoComplete,
   Button,
   Form,
   Input,
@@ -15,6 +17,7 @@ import {
   Typography,
 } from "antd";
 import {
+  ApiOutlined,
   ArrowLeftOutlined,
   CheckCircleFilled,
   InfoCircleOutlined,
@@ -26,36 +29,47 @@ import { useNavigate } from "react-router-dom";
 import { RefreshButton } from "../../../shared/ui/TableFilter";
 import { useCan } from "../../../shared/authz/useCan";
 import { PERMS } from "../../../shared/authz/perms";
-import { useActivateMisaEnvironment, useMisaSettings, useUpdateMisaSettings } from "../hooks";
+import {
+  useActivateMisaEnvironment,
+  useMisaSettings,
+  useTestMisaConnection,
+  useUpdateMisaSettings,
+  useVerifyMisaOtp,
+} from "../hooks";
 import { useVatRatesSelect } from "../../tax-rates/hooks";
+import { vatInvoiceLabel } from "../../tax-rates/types";
 import type {
   InvoiceEnvironment,
+  MisaConnectionResult,
   MisaEnvironmentConfig,
+  MisaTemplate,
   UpdateMisaSettingsPayload,
 } from "../types";
 import "../invoice-settings.css";
 
 /**
- * Quyết định hóa đơn có thật sự ra hay không nằm ở đây, không phải ở đâu khác:
- * SignType 1 chỉ lập XML để ký bằng USB token tại máy — gọi qua API sẽ không bao giờ
- * phát hành. Muốn phát hành từ hệ thống thì phải để MISA ký (SignType 2).
+ * Cổng API MISA mới chỉ nhận 2 hình thức ký: MISA ký bằng HSM (hóa đơn thường) hoặc hóa
+ * đơn khởi tạo từ máy tính tiền. Ký bằng USB token tại máy (SignType 1) không còn dùng được.
  */
 const SIGN_TYPE_OPTIONS = [
-  { value: 2, label: "MISA ký và phát hành — dùng cho tích hợp API" },
-  { value: 1, label: "Ký tại máy bằng USB Token — chỉ lập, không phát hành" },
-  { value: 5, label: "Ký qua dịch vụ ký số của MISA" },
+  { value: 2, label: "MISA ký bằng HSM — hóa đơn thường" },
+  { value: 5, label: "Hóa đơn từ máy tính tiền" },
 ];
+
+/** Tài khoản thử nghiệm MISA công bố trong tài liệu tích hợp — dùng chung cho mọi bên tích hợp. */
+const MISA_SANDBOX_ACCOUNT = {
+  taxCode: "0101243150-733",
+  username: "hotrotichhopmisa@gmail.com",
+  password: "12345678@Abc",
+};
 
 const ENV_LABEL: Record<InvoiceEnvironment, string> = {
   TEST: "Thử nghiệm",
   PRODUCTION: "Thật",
 };
 
-/** Mặc định gợi ý theo môi trường để không ai phải nhớ địa chỉ nào của bên nào. */
-const ENV_BASE_URL: Record<InvoiceEnvironment, string> = {
-  TEST: "https://testapi.meinvoice.vn/api/integration",
-  PRODUCTION: "https://api.meinvoice.vn/api/integration",
-};
+/** Cổng MISA mới dùng CHUNG một địa chỉ cho cả thử nghiệm lẫn thật — chỉ khác tài khoản. */
+const MISA_GATEWAY_URL = "https://developer.misa.vn/apis/itg/meinvoice";
 
 /** Gợi ý dài đưa vào dấu ⓘ cạnh nhãn, không chiếm thêm một dòng dưới mỗi ô. */
 function Hint({ children }: { children: React.ReactNode }) {
@@ -75,6 +89,13 @@ export default function InvoiceSettingsPage() {
   const query = useMisaSettings();
   const saveMutation = useUpdateMisaSettings();
   const activateMutation = useActivateMisaEnvironment();
+  const testMutation = useTestMisaConnection();
+  const otpMutation = useVerifyMisaOtp();
+  /** Ký hiệu MISA trả về sau lần kiểm tra kết nối gần nhất của tab đang mở. */
+  const [templates, setTemplates] = useState<MisaTemplate[]>([]);
+  /** Ký hiệu đang lưu không có trên tài khoản MISA — phát hành chắc chắn bị từ chối. */
+  const [serialMissing, setSerialMissing] = useState<string | null>(null);
+  const [otp, setOtp] = useState<{ userId: string; message: string; code: string } | null>(null);
   const settings = query.data;
   const canEdit = can(PERMS.SALES_INVOICE_ISSUE);
 
@@ -92,14 +113,15 @@ export default function InvoiceSettingsPage() {
     form.resetFields();
     form.setFieldsValue({
       environment: tab,
-      baseUrl: configured?.baseUrl ?? ENV_BASE_URL[tab],
+      baseUrl: configured?.baseUrl ?? MISA_GATEWAY_URL,
       taxCode: configured?.taxCode ?? "",
       username: "",
       password: "",
-      appId: "",
+      clientId: "",
+      clientSecret: "",
       templateNo: configured?.templateNo ?? "",
       serial: configured?.serial ?? "",
-      signType: configured?.signType ?? 1,
+      signType: configured?.signType === 5 ? 5 : 2,
       paymentMethod: configured?.paymentMethod ?? "TM/CK",
       publishMinGapMs: configured?.publishMinGapMs ?? 3000,
       defaultVatRateId: configured?.defaultVatRateId ?? undefined,
@@ -107,6 +129,41 @@ export default function InvoiceSettingsPage() {
     });
     // configured suy ra từ settings + tab nên không cần liệt kê riêng.
   }, [settings, tab, form]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ký hiệu đã lấy thuộc về một môi trường — đổi tab là bỏ.
+  useEffect(() => {
+    setTemplates([]);
+    setSerialMissing(null);
+  }, [tab]);
+
+  const onConnection = (result: MisaConnectionResult) => {
+    if ("requiresOtp" in result) {
+      setOtp({ userId: result.userId, message: result.message, code: "" });
+    } else {
+      setOtp(null);
+      setTemplates(result.templates.filter((item) => !item.inactive));
+      setSerialMissing(result.serialCheck.found ? null : result.serialCheck.configured);
+    }
+  };
+
+  /** Lưu cấu hình đang nhập rồi đăng nhập thử — kiểm tra đúng cái sẽ dùng, không phát hành gì. */
+  const saveAndTest = async () => {
+    const values = await form.validateFields();
+    await saveMutation.mutateAsync({ ...values, environment: tab });
+    onConnection(await testMutation.mutateAsync(tab));
+  };
+
+  const submitOtp = async () => {
+    if (!otp) return;
+    onConnection(await otpMutation.mutateAsync({ environment: tab, userId: otp.userId, code: otp.code.trim() }));
+  };
+
+  const pickTemplate = (invSeries: string) => {
+    const found = templates.find((item) => item.invSeries === invSeries);
+    // Mẫu số là ký tự đầu của ký hiệu (1 = hóa đơn GTGT) khi MISA không trả riêng.
+    form.setFieldsValue({ serial: invSeries, templateNo: found?.templateNo || invSeries.charAt(0) });
+    setSerialMissing(null);
+  };
 
   const confirmActivate = () => {
     if (tab === "PRODUCTION") {
@@ -234,7 +291,7 @@ export default function InvoiceSettingsPage() {
                 name="baseUrl"
                 rules={[{ required: true, message: "Bắt buộc" }]}
               >
-                <Input placeholder={ENV_BASE_URL[tab]} />
+                <Input placeholder={MISA_GATEWAY_URL} />
               </Form.Item>
 
               <div className="cfg-row">
@@ -249,7 +306,7 @@ export default function InvoiceSettingsPage() {
                 <Form.Item
                   label={
                     <>
-                      User / Partner
+                      Tài khoản meInvoice
                       <Hint>
                         {configured?.username
                           ? `Đang lưu: ${configured.username} — để trống nếu không đổi`
@@ -265,7 +322,7 @@ export default function InvoiceSettingsPage() {
                     placeholder={
                       configured?.username
                         ? `Giữ nguyên (${configured.username})`
-                        : "Tên đăng nhập tích hợp"
+                        : "Email / số điện thoại đăng nhập meInvoice"
                     }
                   />
                 </Form.Item>
@@ -275,7 +332,7 @@ export default function InvoiceSettingsPage() {
                 <Form.Item
                   label={
                     <>
-                      Password / Token
+                      Mật khẩu
                       <Hint>
                         {configured?.hasPassword
                           ? "Đã có — để trống nếu không đổi"
@@ -291,29 +348,96 @@ export default function InvoiceSettingsPage() {
                   />
                 </Form.Item>
 
+              </div>
+
+              <div className="cfg-row">
                 <Form.Item
                   label={
                     <>
-                      AppID
+                      ClientID
                       <Hint>
-                        {configured?.hasAppId
-                          ? "Đã có — để trống nếu không đổi"
-                          : "Chưa có, lần lưu đầu tiên bắt buộc nhập"}
+                        MISA cấp cho phần mềm trên Developer Portal (developer.misa.vn).
+                        {configured?.hasClientId
+                          ? ` Đang lưu: ${configured.clientId} — để trống nếu không đổi.`
+                          : " Chưa có, bắt buộc nhập."}
                       </Hint>
                     </>
                   }
-                  name="appId"
+                  name="clientId"
+                  rules={[{ required: !configured?.hasClientId, message: "Bắt buộc" }]}
                 >
-                  <Input.Password
+                  <Input
                     autoComplete="off"
-                    placeholder={configured?.hasAppId ? "Giữ nguyên" : "Nhập AppID"}
+                    placeholder={configured?.hasClientId ? `Giữ nguyên (${configured.clientId})` : "Nhập ClientID"}
                   />
                 </Form.Item>
+
+                <Form.Item
+                  label={
+                    <>
+                      ClientSecret
+                      <Hint>
+                        {configured?.hasClientSecret
+                          ? "Đã có — để trống nếu không đổi. Lưu mã hóa, không hiện lại."
+                          : "Chưa có, bắt buộc nhập"}
+                      </Hint>
+                    </>
+                  }
+                  name="clientSecret"
+                  rules={[{ required: !configured?.hasClientSecret, message: "Bắt buộc" }]}
+                >
+                  <Input.Password
+                    autoComplete="new-password"
+                    placeholder={configured?.hasClientSecret ? "Giữ nguyên" : "Nhập ClientSecret"}
+                  />
+                </Form.Item>
+              </div>
+
+              <div className="cfg-connect">
+                <Button
+                  size="small"
+                  icon={<ApiOutlined />}
+                  loading={saveMutation.isPending || testMutation.isPending}
+                  disabled={!canEdit}
+                  onClick={() => void saveAndTest().catch(() => undefined)}
+                >
+                  Lưu và kiểm tra kết nối
+                </Button>
+                {configured?.tokenExpiresAt ? (
+                  <Tooltip title={`Token MISA còn hạn đến ${new Date(configured.tokenExpiresAt).toLocaleString("vi-VN")}`}>
+                    <Tag color="green">
+                      <CheckCircleFilled /> Đã kết nối
+                    </Tag>
+                  </Tooltip>
+                ) : configured ? (
+                  <Tag>Chưa kiểm tra kết nối</Tag>
+                ) : null}
+                {tab === "TEST" ? (
+                  <Tooltip title="Tài khoản thử MISA công bố trong tài liệu tích hợp, dùng chung cho mọi bên. ClientID / ClientSecret vẫn phải nhập.">
+                    <Button
+                      size="small"
+                      type="link"
+                      disabled={!canEdit}
+                      onClick={() => form.setFieldsValue({ ...MISA_SANDBOX_ACCOUNT, baseUrl: MISA_GATEWAY_URL })}
+                    >
+                      Điền tài khoản thử của MISA
+                    </Button>
+                  </Tooltip>
+                ) : null}
               </div>
             </section>
 
             <section className="cfg-card">
               <h4>Hóa đơn</h4>
+              {serialMissing ? (
+                <Alert
+                  type="error"
+                  showIcon
+                  className="cfg-alert"
+                  message={`Ký hiệu ${serialMissing} không có trên tài khoản MISA này — phát hành sẽ bị từ chối.`}
+                  description="Chọn lại ký hiệu trong ô Ký hiệu (danh sách MISA vừa trả về) rồi bấm Lưu."
+                />
+              ) : null}
 
               <div className="cfg-row">
                 <Form.Item
@@ -327,14 +451,28 @@ export default function InvoiceSettingsPage() {
                 <Form.Item
                   label={
                     <>
-                      Ký hiệu / Serial
-                      <Hint>Phải khớp dải hóa đơn đã đăng ký trên meInvoice</Hint>
+                      Ký hiệu
+                      <Hint>
+                        Ký hiệu đầy đủ 7 ký tự, VD 1C26TAA. Bấm "Lưu và kiểm tra kết nối" để chọn từ
+                        danh sách đã đăng ký trên meInvoice. Sang năm mới MISA tự đổi số năm theo
+                        ngày hóa đơn.
+                      </Hint>
                     </>
                   }
                   name="serial"
                   rules={[{ required: true, message: "Bắt buộc" }]}
                 >
-                  <Input placeholder="1K26TYY" />
+                  <AutoComplete
+                    placeholder={templates.length ? "Chọn ký hiệu MISA trả về" : "1C26TAA"}
+                    options={templates.map((item) => ({
+                      value: item.invSeries,
+                      label: `${item.invSeries}${item.name ? ` — ${item.name}` : ""}${item.invoiceWithCode ? "" : " (không mã)"}`,
+                    }))}
+                    onSelect={pickTemplate}
+                    filterOption={(input, option) =>
+                      String(option?.value ?? "").toUpperCase().includes(input.toUpperCase())
+                    }
+                  />
                 </Form.Item>
               </div>
 
@@ -344,8 +482,8 @@ export default function InvoiceSettingsPage() {
                     <>
                       Hình thức ký số
                       <Hint>
-                        Phải chọn "MISA ký và phát hành" thì hóa đơn mới ra được qua API. Chọn
-                        USB Token thì MISA chỉ lập chứng từ rồi dừng, không phát hành.
+                        Hóa đơn thường chọn "MISA ký bằng HSM" (chứng thư số phải đăng ký ký qua HSM
+                        với MISA). Chỉ chọn máy tính tiền khi ký hiệu là loại M.
                       </Hint>
                     </>
                   }
@@ -408,7 +546,7 @@ export default function InvoiceSettingsPage() {
                     placeholder="Không đặt — dòng chưa chọn sẽ là KCT"
                     options={(vatRatesQuery.data ?? []).map((rate) => ({
                       value: rate.id,
-                      label: rate.isExempt ? `${rate.name} (KCT)` : `${rate.name} — ${rate.rate}%`,
+                      label: `${rate.name} — ghi hóa đơn ${vatInvoiceLabel(rate)}`,
                     }))}
                   />
                 </Form.Item>
@@ -437,6 +575,31 @@ export default function InvoiceSettingsPage() {
           </div>
         </Form>
       )}
+
+      <Modal
+        open={!!otp}
+        width={380}
+        title="Xác thực 2 bước MISA"
+        okText="Xác nhận"
+        cancelText="Để sau"
+        confirmLoading={otpMutation.isPending}
+        okButtonProps={{ disabled: !otp?.code.trim() }}
+        onOk={() => void submitOtp().catch(() => undefined)}
+        onCancel={() => setOtp(null)}
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          {otp?.message} Máy chủ sẽ được MISA ghi nhớ để lần sau không hỏi lại.
+        </Typography.Paragraph>
+        <Input
+          autoFocus
+          size="small"
+          inputMode="numeric"
+          placeholder="Mã OTP"
+          value={otp?.code}
+          onChange={(event) => setOtp((current) => (current ? { ...current, code: event.target.value } : current))}
+          onPressEnter={() => void submitOtp().catch(() => undefined)}
+        />
+      </Modal>
     </div>
   );
 }

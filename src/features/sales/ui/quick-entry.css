@@ -1,0 +1,154 @@
+/*
+ * Màn nhập đơn (desktop). Thứ tự từ trên xuống bám đúng việc Sale làm:
+ * dán tin nhắn → (điều khoản lô) → tóm tắt lượt nhập → bảng đơn.
+ * Mobile đơn lẻ dùng RetailMobileEntry với CSS riêng.
+ */
+.quick-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.quick-entry > * {
+  min-width: 0;
+}
+
+.quick-entry > .quick-entry-composer { order: 1; }
+.quick-entry > .quick-entry-terms { order: 2; }
+.quick-entry > .quick-entry-table-toolbar { order: 3; }
+.quick-entry > .quick-entry-table { order: 4; }
+
+/* ----- Ô dán tin nhắn ----- */
+.quick-entry-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e5e9ef;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.quick-entry-composer.is-collapsed {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 12px;
+}
+
+.quick-entry-textarea.ant-input {
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.quick-entry-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-entry-control-label {
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.quick-entry-region-select {
+  width: 190px;
+}
+
+.quick-entry-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.quick-entry-ai-hint {
+  color: #9ca3af;
+}
+
+.quick-entry-spacer {
+  flex: 1;
+}
+
+.quick-entry-hotkey {
+  color: #9ca3af;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ----- Tóm tắt lượt nhập + nút thao tác ----- */
+.quick-entry-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.quick-entry-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+
+.quick-entry-summary .is-missing { color: #ad6800; }
+.quick-entry-summary .is-ready { color: #1d4ed8; }
+
+.quick-entry-summary .is-saved {
+  display: inline-flex;
+  align-items: center;
+  color: #389e0d;
+}
+
+.quick-entry-summary .is-saved .ant-btn {
+  height: auto;
+  padding: 0 0 0 6px;
+}
+
+.quick-entry-total {
+  padding-left: 14px;
+  border-left: 1px solid #e5e9ef;
+  color: #475569;
+}
+
+.quick-entry-total strong {
+  color: #0f172a;
+}
+
+/* ----- Bảng đơn ----- */
+/* Dấu tick của đơn đã lưu, nằm trong cột thao tác thay cho nút Lưu. */
+.quick-entry-saved-mark {
+  padding: 0 4px;
+  font-size: 15px;
+  cursor: help;
+}
+
+.quick-entry-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 36px 16px;
+}
+
+.quick-entry-empty > .anticon {
+  color: #8db5ff;
+  font-size: 40px;
+}
+
+@media (max-width: 1100px) {
+  .quick-entry-hotkey {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 // features/customer-groups/ui/CustomerGroupTable.tsx
 import React from "react";
-import { Button, Popconfirm, Space, Table, Typography } from "antd";
+import { Button, Popconfirm, Space, Typography } from "antd";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import type { CustomerGroup } from "../types";
 import ActionButtons from "../../../shared/ui/ActionButtons";
@@ -61,11 +62,11 @@ export const CustomerGroupTable: React.FC<{
   ];
 
   return (
-    <Table
+    <CommonTable<CustomerGroup>
+      tableKey="customer-groups"
       size="small"
       className="data-grid"
       scroll={{ x: 640 }}
-      bordered
       rowKey="id"
       columns={columns}
       dataSource={items}

@@ -1,0 +1,66 @@
+/* Hộp lập đề nghị thanh toán phí bảo hiểm: trái là ô nhập (cuộn riêng), phải là bản in xem trước. */
+.insurance-payment-modal .ant-modal-body { padding-top: 6px; }
+/* Modal căn giữa màn hình; phần thân trừ đủ chỗ cho tiêu đề + chân (~150px) để không bao giờ tràn xuống dưới. */
+.insurance-payment-body {
+  display: grid;
+  grid-template-columns: minmax(0, 470px) minmax(0, 1fr);
+  gap: 14px;
+  height: min(calc(100vh - 170px), 760px);
+}
+.insurance-payment-form { min-height: 0; overflow-y: auto; padding-right: 6px; }
+.insurance-payment-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid #d7e3fa;
+  border-radius: 6px;
+  background: #f4f8ff;
+  color: #16305f;
+  font-size: 12px;
+}
+.insurance-payment-context b { font-variant-numeric: tabular-nums; }
+
+.insurance-payment-lines,
+.insurance-payment-signers { margin: 2px 0 10px; }
+.insurance-payment-lines-head { display: flex; align-items: center; justify-content: space-between; color: #21418f; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.insurance-payment-line {
+  margin-bottom: 6px;
+  padding: 6px 6px 0;
+  border: 1px solid #e6ebf3;
+  border-radius: 6px;
+  background: #fcfdff;
+}
+.insurance-payment-line .line-top { display: flex; align-items: flex-start; gap: 6px; }
+.insurance-payment-line .line-top .content { flex: 1; min-width: 0; }
+.insurance-payment-line .line-top .ant-btn { flex: 0 0 auto; margin-top: 2px; }
+.insurance-payment-line .no { flex: 0 0 16px; padding-top: 4px; color: #667085; font-size: 12px; font-weight: 600; }
+/* Ô tiền thẳng dưới ô nội dung (lùi bằng cột số thứ tự), mỗi ô đủ rộng cho số hàng trăm triệu. */
+.insurance-payment-line .line-nums {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0 6px;
+  padding-left: 22px;
+}
+.insurance-payment-line .ant-form-item { margin-bottom: 6px !important; }
+.insurance-payment-line .total { height: 24px; padding: 0 4px; border-radius: 4px; background: #f2f4f7; color: #16305f; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 24px; text-align: right; }
+.charter-field-hint.is-over { border-left-color: #d4380d; background: #fff4f0; }
+.charter-field-hint.is-over strong { color: #d4380d; }
+
+.insurance-payment-signer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 26px; gap: 0 6px; }
+.insurance-payment-signer .ant-form-item { margin-bottom: 6px !important; }
+
+.insurance-payment-preview { display: flex; flex-direction: column; min-height: 0; padding: 8px; border: 1px solid #e3e9f3; border-radius: 8px; background: #eef1f6; }
+.insurance-payment-preview-label { margin-bottom: 6px; font-size: 11px; }
+.insurance-payment-preview iframe { flex: 1; width: 100%; border: 0; border-radius: 4px; background: #fff; box-shadow: 0 1px 4px rgba(16, 24, 40, 0.12); }
+
+.insurance-payment-footer { display: flex; align-items: center; justify-content: space-between; }
+
+.insurance-template-vars { margin-bottom: 8px; color: #667085; font-size: 12px; line-height: 24px; }
+.insurance-template-var { cursor: pointer; font-family: Consolas, monospace; font-size: 11px; }
+
+@media (max-width: 1000px) {
+  .insurance-payment-body { grid-template-columns: 1fr; height: auto; }
+  .insurance-payment-preview iframe { height: 520px; }
+}

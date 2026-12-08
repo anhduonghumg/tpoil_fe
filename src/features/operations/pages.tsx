@@ -627,7 +627,7 @@ export const ShipCharterOrderDetailPage: React.FC = () => {
   const statusMutation = useOperationMutation<string>((status) =>
     operationsApi.changeCharterStatus(id!, status)
   );
-  const costMutation = useOperationMutation(() =>
+  const costMutation = useOperationMutation<void>(() =>
     operationsApi.postTermCosts(id!)
   );
   const row = query.data;
@@ -1194,10 +1194,10 @@ async function exportInventoryToExcel(
     const sheet = workbook.addWorksheet("Tồn kho", {
       views: [
         // Số hàng tiêu đề của ma trận đổi theo bố cục cột nên chốt lúc dựng xong.
-        { state: "frozen", xSplit: 1 },
+        // Ẩn lưới ô: ExcelJS khai báo trong views (thuộc tính sheet.showGridLines không có tác dụng).
+        { state: "frozen", xSplit: 1, showGridLines: false },
       ],
     });
-    sheet.showGridLines = false;
 
     const title = `BÁO CÁO ${
       options?.title ?? inventoryReportLabels[report] ?? "TỒN KHO"

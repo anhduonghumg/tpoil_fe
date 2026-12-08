@@ -19,6 +19,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { CommonTable } from "../../../shared/ui/CommonTable";
 import { SearchOutlined, SettingOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";
@@ -455,7 +456,8 @@ export default function CreditConfigPage() {
 
       <FilterTags items={filterTags} />
 
-      <Table<CreditCustomerRow>
+      <CommonTable<CreditCustomerRow>
+        tableKey="sales-credit-config"
         rowKey="id"
         size="small"
         loading={query.isLoading}

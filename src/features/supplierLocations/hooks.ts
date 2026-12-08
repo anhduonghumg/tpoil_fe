@@ -14,6 +14,12 @@ const keys = {
     ["supplierLocations", "list", q] as const,
 };
 
+/** Thẻ "Kho vận hành" bên màn Đối tác đọc cùng bảng gán, nên đổi ở đây cũng phải làm mới nó. */
+const invalidatePartyWarehouses = (qc: ReturnType<typeof useQueryClient>) =>
+  qc.invalidateQueries({
+    predicate: (query) => query.queryKey[0] === "customers" && query.queryKey[2] === "warehouses",
+  });
+
 export function useSupplierLocationList(
   q: SupplierLocationListQuery,
   enabled = true
@@ -33,6 +39,7 @@ export function useCreateSupplierLocation() {
       SupplierLocationsApi.create(data),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.all });
+      void invalidatePartyWarehouses(qc);
     },
   });
 }
@@ -57,6 +64,7 @@ export function useBatchUpdateSupplierLocation() {
     }) => SupplierLocationsApi.batchUpdate(args.id, args.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.all });
+      void invalidatePartyWarehouses(qc);
     },
   });
 }

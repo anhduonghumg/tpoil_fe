@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { PaymentPlanTag, type PaymentPlanSummary } from "../../banking/ui/PaymentPlanTag";
 import { Button, Empty, Tag } from "antd";
 import { EditOutlined, PrinterOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -190,7 +191,12 @@ export function PaymentOverview({
             {request.id === facts.settlement?.paymentRequestId ? <Tag color="orange" style={{ marginLeft: 6 }}>Trả thêm theo quyết toán</Tag> : null}
           </>
         ),
-        status: <Tag color={reqStatus.color}>{reqStatus.text}</Tag>,
+        status: (
+          <>
+            <Tag color={reqStatus.color}>{reqStatus.text}</Tag>
+            <PaymentPlanTag plan={request.plan} requestStatus={request.status} />
+          </>
+        ),
         out: 0,
         in: 0,
       });

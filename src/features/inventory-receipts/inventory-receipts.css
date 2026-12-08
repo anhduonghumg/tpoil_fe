@@ -79,6 +79,10 @@
   gap: 3px;
 }
 
+.inventory-receipt-detail-meta strong {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   .inventory-stock-card-summary,
   .inventory-receipt-detail-meta {

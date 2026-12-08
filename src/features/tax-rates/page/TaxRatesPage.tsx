@@ -14,11 +14,15 @@ import {
   useVatRatePeriods,
   useVatRates,
 } from "../hooks"
+import { VAT_KIND_OPTIONS, vatInvoiceLabel } from "../types"
 import type { UpsertVatRatePayload, VatRate, VatRatePeriod } from "../types"
 
 type PeriodFormValues = { vatRateId: string; effectiveFrom: Dayjs; effectiveTo?: Dayjs | null; note?: string }
 
-const rateLabel = (rate: Pick<VatRate, "rate" | "isExempt" | "name">) => (rate.isExempt ? `${rate.name} (không chịu thuế)` : `${Number(rate.rate)}%`)
+const kindLabel = (rate: Pick<VatRate, "kind" | "isExempt">) =>
+  VAT_KIND_OPTIONS.find((option) => option.value === (rate.kind ?? (rate.isExempt ? "KCT" : "RATE")))?.label ?? ""
+const rateLabel = (rate: Pick<VatRate, "rate" | "isExempt" | "name" | "kind">) =>
+  rate.isExempt ? `${rate.name} — ${kindLabel(rate)}` : `${Number(rate.rate)}%`
 const dateLabel = (value?: string | null) => (value ? dayjs(value).format("DD/MM/YYYY") : "")
 
 /** Trạng thái của một mốc so với hôm nay. */
@@ -57,7 +61,7 @@ export default function TaxRatesPage() {
 
   const openCreate = () => {
     setEditing(null)
-    form.setFieldsValue({ rate: 10, isActive: true, isExempt: false, sortOrder: 0 })
+    form.setFieldsValue({ kind: "RATE", rate: 10, isActive: true, sortOrder: 0 })
     setOpen(true)
   }
 
@@ -66,7 +70,7 @@ export default function TaxRatesPage() {
     form.setFieldsValue({
       name: row.name,
       rate: Number(row.rate),
-      isExempt: row.isExempt,
+      kind: row.kind ?? (row.isExempt ? "KCT" : "RATE"),
       isActive: row.isActive,
       sortOrder: row.sortOrder,
     })
@@ -75,7 +79,7 @@ export default function TaxRatesPage() {
 
   const save = async () => {
     const values = await form.validateFields()
-    const payload = { ...values, rate: values.isExempt ? 0 : Number(values.rate) }
+    const payload = { ...values, rate: values.kind === "RATE" ? Number(values.rate) : 0 }
     try {
       if (editing) await update.mutateAsync({ id: editing.id, data: payload })
       else await create.mutateAsync(payload)
@@ -128,7 +132,17 @@ export default function TaxRatesPage() {
 
   const columns: ColumnsType<VatRate> = [
     { title: "Tên mức thuế", dataIndex: "name", width: 200, render: (value) => <span className="data-grid-strong">{value}</span> },
-    { title: "Thuế suất", dataIndex: "rate", width: 150, render: (value, row) => (row.isExempt ? "Không chịu thuế" : `${Number(value)}%`) },
+    { title: "Thuế suất", dataIndex: "rate", width: 300, render: (value, row) => (row.isExempt ? kindLabel(row) : `${Number(value)}%`) },
+    {
+      title: "Ghi trên hóa đơn",
+      key: "invoiceLabel",
+      width: 140,
+      render: (_, row) => (
+        <Tooltip title="Nhãn thuế suất gửi lên hóa đơn điện tử MISA">
+          <span className="data-grid-num">{vatInvoiceLabel(row)}</span>
+        </Tooltip>
+      ),
+    },
     { title: "Thứ tự", dataIndex: "sortOrder", width: 90, align: "right" },
     { title: "Trạng thái", dataIndex: "isActive", width: 130, render: (value) => (value ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng dùng</Tag>) },
     {
@@ -226,7 +240,7 @@ export default function TaxRatesPage() {
       <div className="commercial-lot-header">
         <div>
           <Typography.Title level={3} className="commercial-lot-title">Danh mục thuế GTGT</Typography.Title>
-          <Typography.Text type="secondary">Dùng chung cho các đơn mua. VAT hiện tại lấy theo mốc áp dụng có hiệu lực hôm nay.</Typography.Text>
+          <Typography.Text type="secondary">Dùng chung cho đơn mua, đơn bán và hóa đơn điện tử. VAT hiện tại lấy theo mốc áp dụng có hiệu lực hôm nay.</Typography.Text>
         </div>
       </div>
       <Tabs
@@ -272,10 +286,32 @@ export default function TaxRatesPage() {
 
       <Modal open={open} title={editing ? "Cập nhật mức thuế" : "Thêm mức thuế"} onCancel={close} onOk={save} confirmLoading={create.isPending || update.isPending} okButtonProps={{ size: "small" }} cancelButtonProps={{ size: "small" }} destroyOnHidden>
         <Form form={form} layout="vertical" size="small">
-          <Form.Item name="name" label="Tên mức thuế" rules={[{ required: true, message: "Nhập tên mức thuế" }]}><Input placeholder="Ví dụ: 10% hoặc Không chịu thuế" /></Form.Item>
-          <Form.Item name="isExempt" label="Không chịu thuế" valuePropName="checked"><Switch size="small" /></Form.Item>
-          <Form.Item noStyle shouldUpdate={(previous, current) => previous.isExempt !== current.isExempt}>
-            {({ getFieldValue }) => !getFieldValue("isExempt") && <Form.Item name="rate" label="Thuế suất (%)" rules={[{ required: true, message: "Nhập thuế suất" }]}><InputNumber min={0} max={100} style={{ width: "100%" }} /></Form.Item>}
+          <Form.Item name="name" label="Tên mức thuế" rules={[{ required: true, message: "Nhập tên mức thuế" }]}><Input placeholder="Ví dụ: 10% hoặc KCT" /></Form.Item>
+          <Form.Item name="kind" label="Loại thuế" rules={[{ required: true, message: "Chọn loại thuế" }]}>
+            <Select
+              options={VAT_KIND_OPTIONS.map((option) => ({
+                value: option.value,
+                label: <Tooltip title={option.hint} placement="right">{option.label}</Tooltip>,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(previous, current) => previous.kind !== current.kind || previous.rate !== current.rate}>
+            {({ getFieldValue }) =>
+              getFieldValue("kind") === "RATE" ? (
+                <Form.Item
+                  name="rate"
+                  label="Thuế suất (%)"
+                  extra={`Ghi trên hóa đơn: ${vatInvoiceLabel({ kind: "RATE", rate: getFieldValue("rate") ?? 0, isExempt: false })}`}
+                  rules={[{ required: true, message: "Nhập thuế suất" }]}
+                >
+                  <InputNumber min={0} max={100} style={{ width: "100%" }} />
+                </Form.Item>
+              ) : (
+                <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 12 }}>
+                  Tiền thuế bằng 0. Ghi trên hóa đơn: {getFieldValue("kind")}
+                </Typography.Text>
+              )
+            }
           </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự hiển thị"><InputNumber min={0} style={{ width: "100%" }} /></Form.Item>
           <Form.Item name="isActive" label="Đang dùng" valuePropName="checked"><Switch size="small" /></Form.Item>

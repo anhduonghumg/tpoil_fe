@@ -19,7 +19,16 @@ export type PriceBulletinListQuery = {
   status?: PriceBulletinStatus;
   page?: number;
   pageSize?: number;
+  /** Ngày áp dụng từ / đến, YYYY-MM-DD (ngày Việt Nam), tính cả hai đầu. */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Chỉ bảng giá có các mặt hàng này; mỗi bảng giá cũng chỉ hiện các mặt hàng đó. */
+  productIds?: string[];
+  /** Trạng thái gửi Bộ Công Thương, khớp nhãn cột "Gửi Bộ". */
+  moitStatus?: MoitSendStatus;
 };
+
+export type MoitSendStatus = "SENT" | "FAILED" | "NOT_SENT";
 
 export type PriceBulletinItemInput = {
   productId: string;
@@ -75,6 +84,11 @@ export type PriceBulletinListItem = {
   basisDocDate?: string | null;
   note?: string | null;
   items?: PriceBulletinItemLite[];
+  /** Lần gửi Bộ Công Thương thành công gần nhất. */
+  moitEmailSentAt?: string | null;
+  moitEmailSentTo?: string | null;
+  /** Lần bấm gửi Bộ gần nhất (0–1 dòng), kể cả lỗi. */
+  emailLogs?: { status: "SENT" | "FAILED"; createdAt: string; error: string | null }[];
 };
 
 export type PriceImportLine = {
@@ -93,4 +107,58 @@ export type PriceImportLine = {
 export type PriceImportPreviewResponse = {
   effectiveFrom: string;
   lines: PriceImportLine[];
+};
+
+/** Hộp thư gửi: mail hệ thống hoặc một tài khoản SMTP riêng. Mật khẩu không bao giờ trả về, chỉ báo đã có. */
+export type MoitSender = {
+  mode: "SYSTEM" | "CUSTOM";
+  fromEmail?: string;
+  fromName?: string;
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  user?: string;
+  hasPassword?: boolean;
+};
+
+/** Gửi lên khi lưu / kiểm tra: mật khẩu để trống = giữ mật khẩu đã lưu. */
+export type MoitSenderInput = Omit<MoitSender, "hasPassword"> & { password?: string };
+
+/** Email nhận quyết định điều chỉnh giá của Bộ Công Thương, và hộp thư gửi đi. */
+export type MoitEmailSetting = {
+  to: string[];
+  cc: string[];
+  sender: MoitSender;
+  /** Địa chỉ của mail hệ thống, để biết chọn "mail hệ thống" thì thư đi từ đâu. */
+  systemFrom: string | null;
+  updatedAt?: string | null;
+};
+
+export type MoitEmailDraft = {
+  /** Thư sẽ đi từ địa chỉ này. */
+  from: string | null;
+  to: string[];
+  cc: string[];
+  subject: string;
+  body: string;
+  fileName: string;
+  decisionNo: string | null;
+  lastSent: { at: string; by: string | null; to: string | null } | null;
+  /** Các lần bấm gửi gần nhất, cả lỗi — mới nhất trước. */
+  history: MoitEmailLog[];
+};
+
+export type MoitEmailLog = {
+  id: string;
+  at: string;
+  /** SENT = máy chủ mail đã nhận thư; FAILED = không gửi được. */
+  status: "SENT" | "FAILED";
+  by: string | null;
+  from: string | null;
+  to: string;
+  cc: string | null;
+  subject: string;
+  error: string | null;
+  /** Nguyên văn máy chủ mail trả, để tra / gửi kỹ thuật. */
+  serverResponse: string | null;
 };

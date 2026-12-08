@@ -158,7 +158,7 @@ export function useDeleteContractAttachment() {
 
 // ===== CONTRACT EXPIRY REPORT =====
 export function useContractsExpiryReport(filters: ContractExpiryReportQuery) {
-  return useQuery<ContractExpiryListResult[]>({
+  return useQuery<ContractExpiryListResult>({
     queryKey: [CONTRACTS_QUERY_KEY, "expiryReport", filters],
     queryFn: () => ContractsApi.getContractExpiryReport(filters),
   });

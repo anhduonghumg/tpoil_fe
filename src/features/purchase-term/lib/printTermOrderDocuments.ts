@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
 import type { TermOrderDocument, TermOrderTemplateCode } from "../types";
+import { renderOrderContentHtml } from "../../purchase-order-templates/lib/renderOrderTemplate";
 
 function esc(value: unknown) {
   return String(value ?? "")
@@ -213,6 +214,8 @@ function renderHaiLinh(doc: TermOrderDocument) {
 const TEMPLATES: Record<TermOrderTemplateCode, (doc: TermOrderDocument) => string> = {
   STANDARD: renderStandard,
   HAI_LINH: renderHaiLinh,
+  // Mẫu đơn của NCC lưu trong hệ thống (nội dung đã điền lưu trên đơn).
+  CUSTOM: (doc) => (doc.content ? renderOrderContentHtml(doc, doc.content) : renderStandard(doc)),
 };
 
 function renderDocument(doc: TermOrderDocument) {
@@ -247,6 +250,9 @@ export function openTermOrderDocumentsPrint(items: TermOrderDocument[]) {
           th, td { border: 1px solid #000; padding: 6px 8px; vertical-align: middle; }
           th { text-align: center; font-weight: 700; }
           .line2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+          p.sub { margin-left: 28px; }
+          p.split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+          mark.hole { background: none; }
           .hl { font-size: 14px; }
           .hl table { font-size: 13px; }
           .hl th, .hl td { padding: 4px 5px; }
