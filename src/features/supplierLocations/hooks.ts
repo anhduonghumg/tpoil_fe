@@ -3,7 +3,6 @@ import { SupplierLocationsApi } from "./api";
 import type {
   SupplierLocationListQuery,
   CreateSupplierLocationPayload,
-  UpdateSupplierLocationPayload,
   BatchUpdateSupplierLocationPayload,
   SaveWarehouseLossRateItem,
 } from "./types";
@@ -40,17 +39,6 @@ export function useCreateSupplierLocation() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.all });
       void invalidatePartyWarehouses(qc);
-    },
-  });
-}
-
-export function useUpdateSupplierLocation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (args: { id: string; data: UpdateSupplierLocationPayload }) =>
-      SupplierLocationsApi.update(args.id, args.data),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: keys.all });
     },
   });
 }

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button, Empty, Input, Pagination, Select, Skeleton, Space, Switch, Tag } from "antd";
 import { FilterOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";

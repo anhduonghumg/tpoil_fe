@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, DatePicker, Image, Input, Modal, Space, Table, Tabs, Tag, Typography, Upload } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { CameraOutlined, InboxOutlined, StopOutlined } from "@ant-design/icons";

@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Button, Drawer, Form, Input, Modal, Select, Space } from "antd";
+import { Form, Input, Modal, Select } from "antd";
 import type { Product, ProductUpsertPayload, QtyUom } from "../types";
 
 const UOM_OPTIONS: Array<{ label: string; value: QtyUom }> = [

@@ -1,4 +1,4 @@
-import { Select, Space, Tag } from "antd";
+import { Select, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Department, DeptType } from "../types";
 import ActionButtons from "../../../shared/ui/ActionButtons";

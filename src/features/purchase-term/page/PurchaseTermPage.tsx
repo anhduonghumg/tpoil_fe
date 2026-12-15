@@ -84,15 +84,6 @@ const PAYMENT_MODE_OPTIONS: { value: PaymentMode; label: string }[] = [
   { value: "POSTPAID", label: "Trả sau" },
 ];
 
-function money(value?: number | null) {
-  if (value === null || value === undefined) return EMPTY;
-  return (
-    <span className="data-grid-num">
-      {new Intl.NumberFormat("vi-VN").format(Math.round(Number(value)))}
-    </span>
-  );
-}
-
 function qty(value?: number | null) {
   if (value === null || value === undefined) return EMPTY;
   return (

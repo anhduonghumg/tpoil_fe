@@ -1,4 +1,3 @@
-import React from "react";
 import type { FormInstance } from "antd";
 import { Form, Input, Switch, Row, Col, Typography } from "antd";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";

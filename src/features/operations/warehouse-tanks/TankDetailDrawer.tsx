@@ -1,4 +1,3 @@
-import React from "react";
 import { Alert, Button, Drawer, Skeleton } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";

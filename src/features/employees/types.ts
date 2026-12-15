@@ -93,11 +93,6 @@ export type Employee = User & {
   }>;
 };
 
-export type Birthday = {
-  count: number;
-  items: BirthdayItem[];
-  month: number;
-};
 export type BirthdayItem = {
   id: string;
   fullName: string;

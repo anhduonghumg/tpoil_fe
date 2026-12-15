@@ -145,13 +145,6 @@ export interface ContractListQuery {
   pageSize?: number;
 }
 
-export interface ContractListResponse {
-  items: ContractListItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
 export interface ContractUpsertPayload {
   customerId?: string | null;
   contractTypeId: string;

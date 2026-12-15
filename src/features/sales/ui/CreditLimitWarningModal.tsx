@@ -1,4 +1,3 @@
-import React from "react";
 import { Alert, Checkbox, Descriptions, Modal, Typography } from "antd";
 import dayjs from "dayjs";
 import type { SalesOrderCreditPreview } from "../types";

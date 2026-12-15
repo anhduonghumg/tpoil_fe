@@ -3,8 +3,6 @@ import type { FormInstance } from "antd";
 import OverlayForm from "../../employees/ui/OverlayForm";
 import { useCreateUser, useUpdateUser, useUserDetail } from "../hooks";
 import UserCompactForm from "./UserCompactForm";
-import { UsersApi } from "../api";
-import { notify } from "../../../shared/lib/notification";
 
 type Mode = "create" | "edit";
 

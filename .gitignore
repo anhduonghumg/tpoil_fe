@@ -24,3 +24,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Rác chạy thử / tài liệu tham khảo — không đưa vào git
+/outputs/
+/work/

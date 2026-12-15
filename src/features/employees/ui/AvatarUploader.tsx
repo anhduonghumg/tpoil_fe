@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Cropper, { Area } from "react-easy-crop";
 import { App, Button, Flex, Slider, Upload } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
@@ -11,7 +11,6 @@ import {
 } from "../../../shared/utils/image";
 import CommonModal from "../../../shared/ui/CommonModal";
 import { notify } from "../../../shared/lib/notification";
-import { no } from "zod/locales";
 
 type Props = {
   open: boolean;
@@ -38,7 +37,6 @@ export default function AvatarUploader({
   const [zoom, setZoom] = useState(1);
   const [croppedPixels, setCroppedPixels] = useState<Area | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const resetAll = useCallback(() => {
     setImgSrc(null);

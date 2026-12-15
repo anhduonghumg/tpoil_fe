@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { PaymentPlanTag, type PaymentPlanSummary } from "../../banking/ui/PaymentPlanTag";
+import { PaymentPlanTag } from "../../banking/ui/PaymentPlanTag";
 import { Button, Empty, Tag } from "antd";
 import { EditOutlined, PrinterOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -315,10 +315,6 @@ export function PaymentOverview({
 
 const RETAIL_REGION = "VUNG_I";
 const LITERS_PER_BARREL = 158.987;
-
-function stageOf(data: TermPurchaseOrderDetail, type: string): TermPricingStage | undefined {
-  return data.pricingRuns?.flatMap((run) => run.stages || []).find((item) => item.stageType === type);
-}
 
 /** Đầu vào bảng sếp đã lưu (inputSnapshot). */
 function savedInputs(stage: TermPricingStage, data: TermPurchaseOrderDetail): BossSheetInputs {

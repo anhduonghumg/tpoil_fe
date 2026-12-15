@@ -103,11 +103,6 @@ function fmt(value?: number | null, digits = 0) {
   return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: digits }).format(Number(value));
 }
 
-function fmtFixed(value?: number | null, digits = 0) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
-  return new Intl.NumberFormat("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(value));
-}
-
 function roundNumber(value: number, digits = 3) {
   const factor = 10 ** digits;
   return Math.round((value + Number.EPSILON) * factor) / factor;
@@ -118,18 +113,6 @@ function formatPlainDecimalComma(value: number | string | null | undefined, digi
   const num = cleanNumber(value);
   if (!Number.isFinite(num)) return "";
   return Number(num).toFixed(digits).replace(".", ",");
-}
-
-function formatPercentRate(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "";
-  const num = cleanNumber(value);
-  if (num === undefined) return "";
-  return fmt(num * 100, 6);
-}
-
-function parsePercentRate(value?: string): number {
-  const num = cleanNumber(value);
-  return num === undefined ? NaN : num / 100;
 }
 
 function sanitizeNumericText(value: string) {
@@ -570,24 +553,6 @@ function SheetRow({
 
 function SheetText({ children }: { children: React.ReactNode }) {
   return <div style={{ minHeight: 24, display: "flex", justifyContent: "flex-end", alignItems: "center" }}>{children}</div>;
-}
-
-function RateAmountInput({ name, amount }: { name: keyof FormValues; amount: number }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "92px minmax(0, 1fr)", gap: 6, alignItems: "center" }}>
-      <Form.Item name={name} noStyle>
-        <InputNumber
-          min={0}
-          style={{ width: "100%" }}
-          precision={6}
-          parser={parsePercentRate}
-          formatter={formatPercentRate}
-          addonAfter="%"
-        />
-      </Form.Item>
-      <div style={{ textAlign: "right", fontWeight: 700 }}>{fmt(amount)}</div>
-    </div>
-  );
 }
 
 export function TermPricingSheetModal({ open, kind, data, initialStage, loading, onCancel, onSubmit }: Props) {

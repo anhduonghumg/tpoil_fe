@@ -59,13 +59,3 @@ export function collectFormsValues(tabForms: TabFormRef[]) {
   }
   return result;
 }
-
-export function resetAllForms(tabForms: TabFormRef[]) {
-  tabForms.forEach((tabForm) => {
-    try {
-      tabForm.form.resetFields();
-    } catch (error) {
-      console.warn(`Failed to reset form ${tabForm.key}:`, error);
-    }
-  });
-}

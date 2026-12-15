@@ -1,4 +1,3 @@
-import React from "react";
 import type { AuditRow } from "../types";
 
 export const SOURCE_LABEL: Record<string, string> = { WEB: "Web", SYSTEM: "Hệ thống tự động", IMPORT: "Nhập Excel" };

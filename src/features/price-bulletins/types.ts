@@ -91,24 +91,6 @@ export type PriceBulletinListItem = {
   emailLogs?: { status: "SENT" | "FAILED"; createdAt: string; error: string | null }[];
 };
 
-export type PriceImportLine = {
-  lineNo: number;
-  productNameRaw: string;
-  productId?: string;
-  regionId: string;
-  price: number;
-  effectiveFrom: string;
-  conflict?: {
-    type: "EXIST_SAME_DATE" | "OLDER_THAN_CURRENT";
-    message: string;
-  };
-};
-
-export type PriceImportPreviewResponse = {
-  effectiveFrom: string;
-  lines: PriceImportLine[];
-};
-
 /** Hộp thư gửi: mail hệ thống hoặc một tài khoản SMTP riêng. Mật khẩu không bao giờ trả về, chỉ báo đã có. */
 export type MoitSender = {
   mode: "SYSTEM" | "CUSTOM";

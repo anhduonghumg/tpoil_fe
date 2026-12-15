@@ -1,11 +1,6 @@
 import React from "react";
 import {
-  Card,
-  Col,
-  Row,
-  Select,
   Space,
-  Statistic,
   Tag,
   Typography,
   Upload,
@@ -50,32 +45,6 @@ export const StatusBadge: React.FC<{ status?: string }> = ({ status }) => {
   return <Tag color={color}>{status ? statusLabels[status] ?? status : "-"}</Tag>;
 };
 
-export const OperationsDashboardCard: React.FC<{
-  title: string;
-  values: Array<{ label: string; value: React.ReactNode }>;
-}> = ({ title, values }) => (
-  <Card title={title} style={{ height: "100%" }}>
-    <Row gutter={[12, 16]}>
-      {values.map((item) => (
-        <Col xs={12} lg={8} key={item.label}>
-          <Statistic title={item.label} value={item.value as any} />
-        </Col>
-      ))}
-    </Row>
-  </Card>
-);
-
-export const OperationModuleCard: React.FC<{
-  title: string;
-  description: string;
-  onClick?: () => void;
-}> = ({ title, description, onClick }) => (
-  <Card hoverable onClick={onClick}>
-    <Typography.Title level={4}>{title}</Typography.Title>
-    <Typography.Text type="secondary">{description}</Typography.Text>
-  </Card>
-);
-
 export const FileUploadField: React.FC<{
   value?: string;
   onChange?: (value?: string) => void;
@@ -108,38 +77,3 @@ export const FileUploadField: React.FC<{
     ) : null}
   </Space>
 );
-
-type SimpleSelectProps = {
-  value?: string;
-  onChange?: (value?: string) => void;
-  options?: Array<{ id: string; name?: string; code?: string; label?: string }>;
-  placeholder?: string;
-};
-
-const SimpleSelect: React.FC<SimpleSelectProps> = ({
-  value,
-  onChange,
-  options = [],
-  placeholder,
-}) => (
-  <Select
-    size="small"
-    allowClear
-    showSearch
-    value={value}
-    onChange={onChange}
-    placeholder={placeholder}
-    optionFilterProp="label"
-    options={options.map((x) => ({
-      value: x.id,
-      label: x.label || [x.code, x.name].filter(Boolean).join(" - "),
-    }))}
-  />
-);
-
-export const PartnerSelect = SimpleSelect;
-export const VesselSelect = SimpleSelect;
-export const WarehouseSelect = SimpleSelect;
-export const ProductSelect = SimpleSelect;
-export const VehicleSelect = SimpleSelect;
-export const DriverSelect = SimpleSelect;

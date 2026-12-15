@@ -1,4 +1,3 @@
-import React from "react";
 import { Button, Input, Select, Space } from "antd";
 import type { BankImportTemplateListQuery } from "../types";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";

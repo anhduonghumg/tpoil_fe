@@ -55,28 +55,8 @@ export function useDeleteManyUsers() {
   });
 }
 
-export const useDepartments = () =>
-  useQuery({
-    queryKey: ["meta", "departments"],
-    queryFn: UsersApi.departments,
-  });
-
-export const useRoles = () =>
-  useQuery({ queryKey: ["meta", "roles"], queryFn: UsersApi.roles });
-
 export const useLeaders = () =>
   useQuery({
     queryKey: ["employees", "roles"],
     queryFn: UsersApi.roles,
-  });
-
-export const useBirthday = (month: number) =>
-  useQuery({
-    queryKey: ["employees", "birthdays", month],
-    queryFn: () => UsersApi.birthdays(month),
-    staleTime: 1000 * 60 * 60 * 24,
-    gcTime: 1000 * 60 * 60 * 24,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: 1,
   });

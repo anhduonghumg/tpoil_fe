@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -19,7 +19,6 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import type { ColumnsType } from "antd/es/table";
 import {
   ArrowLeftOutlined,
   DollarOutlined,
@@ -48,9 +47,6 @@ import { FileUploadField } from "./components";
 import { operationsApi } from "./api";
 import type { PagedResult, Vessel } from "./ship-master.types";
 import type {
-  AgentRegistration,
-  CharterInsurance,
-  CharterInspection,
   ShipCharterAppendix,
   ShipCharterContract,
   ShipCharterDashboard,

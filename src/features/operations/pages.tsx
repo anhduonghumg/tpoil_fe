@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -14,7 +14,6 @@ import {
   Space,
   Switch,
   Table,
-  Tag,
   Tooltip,
   Tabs,
   Typography,
@@ -34,8 +33,6 @@ import dayjs from "dayjs";
 import { CustomerSelect } from "../../shared/ui/CustomerSelect";
 import type { CustomerSelectRole } from "../../shared/ui/CustomerSelect";
 import { notify } from "../../shared/lib/notification";
-import { extractApiError } from "../../shared/lib/httpError";
-import { http } from "../../shared/lib/http";
 import { exportExcelWorkbook } from "../../shared/utils/exportExcelExcelJS";
 import {
   FilterButton,
@@ -332,7 +329,6 @@ export const ShipCharterContractListPage = () => (
     ]}
   />
 );
-export const ShipCharterContractFormPage = ShipCharterContractListPage;
 
 export const ShipCharterAppendixListPage = () => (
   <CrudPage
@@ -715,82 +711,6 @@ export const ShipCharterOrderDetailPage: React.FC = () => {
   );
 };
 
-export const StorageRentalContractPage = () => (
-  <CrudPage
-    title="Hợp đồng thuê kho"
-    resource="storageContracts"
-    save={(data, id) =>
-      operationsApi.saveStorageContract(
-        {
-          ...data,
-          supplierLocationIds: data.supplierLocationIds
-            ? String(data.supplierLocationIds)
-                .split(",")
-                .map((x) => x.trim())
-            : [],
-          lossRates: data.lossRatesJson ? JSON.parse(data.lossRatesJson) : [],
-          feeTiers: data.feeTiersJson ? JSON.parse(data.feeTiersJson) : [],
-          lossRatesJson: undefined,
-          feeTiersJson: undefined,
-        },
-        id
-      )
-    }
-    columns={[
-      { title: "Số hợp đồng", dataIndex: "contractNo" },
-      { title: "Bên cho thuê", render: (_: any, x: any) => x.lessor?.name },
-      {
-        title: "Hiệu lực",
-        render: (_: any, x: any) =>
-          `${date(x.effectiveFrom)} - ${date(x.effectiveTo)}`,
-      },
-      {
-        title: "Trạng thái",
-        render: (_: any, x: any) => <StatusBadge status={x.status} />,
-      },
-    ]}
-    fields={[
-      { name: "contractNo", label: "Số hợp đồng", required: true },
-      {
-        name: "lessorCustomerId",
-        label: "Bên cho thuê",
-        kind: "customer",
-        required: true,
-      },
-      { name: "effectiveFrom", label: "Hiệu lực từ", kind: "date" },
-      { name: "effectiveTo", label: "Hiệu lực đến", kind: "date" },
-      {
-        name: "status",
-        label: "Trạng thái",
-        kind: "select",
-        options: optionsOf("status", [
-          "DRAFT",
-          "ACTIVE",
-          "EXPIRED",
-          "TERMINATED",
-        ]),
-      },
-      {
-        name: "supplierLocationIds",
-        label: "ID kho (phân cách bằng dấu phẩy)",
-        required: true,
-      },
-      {
-        name: "lossRatesJson",
-        label:
-          "Tỷ lệ hao hụt (JSON: productGroup, storageLossRatePercent, issueLossRatePercent)",
-      },
-      {
-        name: "feeTiersJson",
-        label: "Bậc giá thuê (JSON: conditionText, unitPriceVndPerLiter)",
-      },
-      { name: "fileUrl", label: "File hợp đồng", kind: "file" },
-      { name: "note", label: "Ghi chú" },
-    ]}
-  />
-);
-export const StorageRentalContractFormPage = StorageRentalContractPage;
-
 type MatrixMetric =
   | "total"
   | "actual"
@@ -850,11 +770,6 @@ function inventoryAreaNameOf(row: any) {
     row.supplierLocation?.name ??
     "Chưa phân khu vực"
   );
-}
-
-function releaseQtyOf(row: any, code: "TP" | "NCC" | "UNCLASSIFIED") {
-  if (row.releaseTotals) return numberOf(row.releaseTotals[code]);
-  return releaseCodeOf(row) === code ? metricValue(row, "total") : 0;
 }
 
 function metricValue(row: any, metric: MatrixMetric) {

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Modal, Input, Space, Button } from "antd";
 import { CopyOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useResetUserPassword } from "../hooks";

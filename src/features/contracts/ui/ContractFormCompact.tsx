@@ -12,13 +12,11 @@ import {
 } from "antd";
 import type { FormInstance } from "antd";
 import type { Dayjs } from "dayjs";
-import type { ContractKind, ContractStatus, RiskLevel } from "../types";
+import type { ContractStatus, RiskLevel } from "../types";
 import { CustomerSelect } from "../../../shared/ui/CustomerSelect";
 import ContractTypeSelect from "../../../shared/ui/ContractTypeSelect";
 
 const { TextArea } = Input;
-
-export type ContractFormMode = "create" | "edit";
 
 export interface ContractFormValues {
   customerId?: string | null;

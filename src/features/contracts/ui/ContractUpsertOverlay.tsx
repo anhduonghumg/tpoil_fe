@@ -10,9 +10,8 @@ import {
   useContractsForRenewal,
   useCreateContractAttachment, // <-- NEW
 } from "../hooks";
-import type { Contract, ContractFormValues, ContractKind } from "../types";
+import type { Contract, ContractFormValues } from "../types";
 import type { ContractUpsertPayload } from "../types";
-import { useDepartmentWorkspaceContext } from "../../workspaces/context";
 import OverlayForm from "../../employees/ui/OverlayForm";
 import {
   ContractAttachmentsCreateSection,

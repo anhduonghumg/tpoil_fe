@@ -21,15 +21,6 @@ export type SupplierInvoiceImportStatus =
   | "PROCESSING"
   | "FAILED";
 
-export type PurchaseOrderBusinessTab =
-  | "ALL"
-  | "PENDING_APPROVAL"
-  | "PENDING_RECEIPT"
-  | "PENDING_INVOICE"
-  | "PENDING_PAYMENT"
-  | "PAID"
-  | "CANCELLED";
-
 export type PurchaseOrderBusinessState =
   | "PENDING_APPROVAL"
   | "PENDING_RECEIPT"

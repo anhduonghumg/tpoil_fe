@@ -2,7 +2,6 @@
 import { useEffect } from "react";
 import { Card, Tabs, Space, Typography, Tag, Skeleton, App } from "antd";
 import { useNavigate, useParams } from "react-router-dom";
-import dayjs from "dayjs";
 import { useUserDetail } from "../hooks";
 import type { User } from "../types";
 import PersonalForm from "../ui/PersonalForm";
@@ -10,7 +9,6 @@ import CitizenForm from "../ui/CitizenForm";
 import ContactForm from "../ui/ContactForm";
 import EmploymentForm from "../ui/EmploymentForm";
 import FinanceForm from "../ui/FinanceForm";
-import { notify } from "../../../shared/lib/notification";
 import { titleLabel } from "../../../shared/constants/labels";
 
 export default function UserDetail() {

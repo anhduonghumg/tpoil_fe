@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Tabs, Typography } from "antd";
 import { useSearchParams } from "react-router-dom";
 import { PriceBulletinsPage } from "../price-bulletins/page/PriceBulletinsPage";

@@ -1,4 +1,3 @@
-import React from "react";
 import { partsTotal, percentText, qtyText, STATUSES, tankLevel, uomText } from "./model";
 import type { TankRow, TankStatus } from "./types";
 

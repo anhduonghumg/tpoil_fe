@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, Space, Typography, Modal } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { UsersTable, UserTableFilters } from "../ui/UsersTable";

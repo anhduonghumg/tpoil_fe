@@ -1,4 +1,3 @@
-import React from "react";
 import { Button, Drawer, Skeleton } from "antd";
 import { useNavigate } from "react-router-dom";
 import { useWorkflowCase } from "../hooks";

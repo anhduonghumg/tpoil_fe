@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, Card, Flex, Space, Tooltip, message } from "antd";
+import { Button, Flex, Space, Tooltip } from "antd";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { ContractTypeToolbar } from "../ui/ContractTypeToolbar";

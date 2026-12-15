@@ -7,7 +7,6 @@ import type {
   CommercialLotWithdrawalListQuery,
   CommercialLotWithdrawalListResult,
   CreateLotWithdrawalPayload,
-  CommercialPaymentRequest,
 } from "./types";
 
 const keys = {
@@ -34,13 +33,6 @@ export function useCommercialLotDetail(id?: string) {
     queryKey: keys.detail(id),
     queryFn: () => CommercialLotsApi.detail(id!),
     enabled: Boolean(id),
-  });
-}
-
-export function useCommercialLotPaymentRequests() {
-  return useQuery<CommercialPaymentRequest[]>({
-    queryKey: keys.paymentRequests,
-    queryFn: CommercialLotsApi.listPaymentRequests,
   });
 }
 
@@ -149,15 +141,6 @@ export function useCreateCommercialLotPaymentRequest(id?: string) {
     },
     onError: (error) =>
       showLotError(error, "Không tạo được đề nghị thanh toán"),
-  });
-}
-
-export function useCommercialLotPaymentAction(id?: string) {
-  const refresh = useRefreshLot(id);
-  return useMutation({
-    mutationFn: ({ requestId, action, note }: any) => CommercialLotsApi.paymentAction(id!, requestId, action, note),
-    onSuccess: refresh,
-    onError: (error) => showLotError(error, "Không cập nhật được đề nghị thanh toán"),
   });
 }
 

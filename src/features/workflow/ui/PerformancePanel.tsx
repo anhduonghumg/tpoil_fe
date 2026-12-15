@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Table } from "antd";
 import { useWorkflowPerformance } from "../hooks";
 import { PREV_WORD, NEXT_WORD, isCurrentPeriod, deptColor } from "../lib";

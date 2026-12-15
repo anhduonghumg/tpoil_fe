@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Button,
   DatePicker,
@@ -35,12 +35,6 @@ type Props = {
 };
 
 const fmt = (d?: string | null) => (d ? dayjs(d).format("DD/MM/YYYY") : "");
-
-function displayValidToInclusive(validTo?: string | null) {
-  if (!validTo) return null;
-  // BE dùng validTo > d (exclusive), FE hiển thị inclusive => trừ 1 ngày
-  return dayjs(validTo).subtract(1, "day").format("DD/MM/YYYY");
-}
 
 const formatDateOnly = (v?: string | null) => {
   if (!v) return "—";

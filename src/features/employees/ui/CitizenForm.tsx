@@ -7,7 +7,6 @@ import {
   Input,
   Row,
   Select,
-  App,
   Space,
   Image,
   Popconfirm,
@@ -34,7 +33,6 @@ export default function CitizenForm({
 }) {
   const [internal] = Form.useForm();
   const form = externalForm ?? internal;
-  const { message } = App.useApp();
 
   const c = data?.citizen;
   const init = {

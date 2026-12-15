@@ -17,16 +17,6 @@ export const accountText = (account?: Pick<BankAccountOption, "bankCode" | "acco
 export type StatusMeta = { label: string; color?: string };
 
 /** Trạng thái hồ sơ chi ngoài mua hàng. */
-export const GENERAL_REQUEST_STATUS: Record<string, StatusMeta> = {
-  PENDING_APPROVAL: { label: "Chờ phê duyệt", color: "gold" },
-  REJECTED: { label: "Từ chối", color: "red" },
-  APPROVED: { label: "Chờ kiểm tra", color: "blue" },
-  BANK_VERIFIED: { label: "Sẵn sàng lập lệnh", color: "cyan" },
-  BANK_RETURNED: { label: "Trả lại hồ sơ", color: "orange" },
-  PARTIALLY_PAID: { label: "Trả một phần", color: "geekblue" },
-  PAID: { label: "Đã thanh toán", color: "green" },
-  CANCELLED: { label: "Đã hủy" },
-};
 
 /** Trạng thái đề nghị thanh toán mua hàng (lô thương mại / TERM). */
 export const COMMERCIAL_REQUEST_STATUS: Record<string, StatusMeta> = {

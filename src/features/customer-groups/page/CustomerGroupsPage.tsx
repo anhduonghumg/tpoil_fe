@@ -1,6 +1,6 @@
 // features/customer-groups/page/CustomerGroupsPage.tsx
 import React, { useMemo, useState } from "react";
-import { Card, Space, Typography } from "antd";
+import { Space } from "antd";
 import { CustomerGroupFilters } from "../ui/CustomerGroupFilters";
 import { CustomerGroupTable } from "../ui/CustomerGroupTable";
 import { CustomerGroupUpsertOverlay } from "../ui/CustomerGroupUpsertOverlay";

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Alert, Button, Card, Input, InputNumber, Modal, Space, Table, Tag, Typography } from "antd";
-import { CheckOutlined, EditOutlined, FileAddOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
+import { CheckOutlined, FileAddOutlined, PlusOutlined, StopOutlined } from "@ant-design/icons";
 import { useCan } from "../../../shared/authz/useCan";
 import { PERMS } from "../../../shared/authz/perms";
 import {

@@ -83,7 +83,7 @@ export default function SignFilePage() {
     let cancelled = false;
     void pdf.getPage(pageNo).then((page) => {
       if (cancelled || !canvasRef.current) return;
-      const [x0, y0, x1, y1] = page.view;
+      const [x0, y0, x1] = page.view;
       const scale = VIEW_WIDTH / (x1 - x0);
       const viewport = page.getViewport({ scale, rotation: 0 });
       const canvas = canvasRef.current;

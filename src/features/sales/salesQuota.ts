@@ -144,25 +144,6 @@ export function useBulkApplySalesQuotas() {
   });
 }
 
-export function useSaveSalesQuota() {
-  const refresh = useRefreshQuotas();
-  return useMutation({
-    mutationFn: (input: { id?: string; data: Parameters<typeof SalesQuotasApi.create>[0] }) =>
-      input.id
-        ? SalesQuotasApi.update(input.id, {
-            quotaQty: input.data.quotaQty,
-            endsAt: input.data.endsAt ?? null,
-            note: input.data.note ?? null,
-          })
-        : SalesQuotasApi.create(input.data),
-    onSuccess: (_, input) => {
-      refresh();
-      notify.success(input.id ? "Đã cập nhật hạn mức bán" : "Đã đặt hạn mức bán");
-    },
-    onError: onError("Không lưu được hạn mức bán"),
-  });
-}
-
 export function useCloseSalesQuota() {
   const refresh = useRefreshQuotas();
   return useMutation({

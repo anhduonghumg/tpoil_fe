@@ -1,6 +1,6 @@
 // features/customer-groups/ui/CustomerGroupTable.tsx
 import React from "react";
-import { Button, Popconfirm, Space, Typography } from "antd";
+import { Typography } from "antd";
 import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";
 import type { CustomerGroup } from "../types";

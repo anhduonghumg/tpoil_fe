@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Input, Modal, Radio, Space, Typography } from "antd";
 import dayjs from "dayjs";
 import { http } from "../../../shared/lib/http";

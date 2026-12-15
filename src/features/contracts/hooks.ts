@@ -5,7 +5,6 @@ import { notify } from "../../shared/lib/notification";
 import { extractApiError } from "../../shared/lib/httpError";
 import type {
   Contract,
-  ContractAttachment,
   ContractExpiryListResult,
   ContractExpiryReportQuery,
   ContractImportRow,
@@ -16,7 +15,6 @@ import type {
 import type { Paged } from "../../shared/lib/types";
 import type {
   CreateContractAttachmentPayload,
-  UpdateContractAttachmentPayload,
 } from "./api";
 
 const CONTRACTS_QUERY_KEY = "contracts";
@@ -98,19 +96,6 @@ export function useDeleteContract() {
 
 // ===== ATTACHMENTS =====
 
-export function useContractAttachments(contractId?: string) {
-  return useQuery<ContractAttachment[]>({
-    queryKey: [CONTRACT_ATTACHMENTS_QUERY_KEY, contractId],
-    queryFn: () => {
-      if (!contractId) {
-        throw new Error("Missing contractId");
-      }
-      return ContractsApi.listAttachments(contractId);
-    },
-    enabled: !!contractId,
-  });
-}
-
 export function useCreateContractAttachment() {
   const queryClient = useQueryClient();
 
@@ -125,50 +110,11 @@ export function useCreateContractAttachment() {
   });
 }
 
-export function useUpdateContractAttachment() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (args: {
-      id: string;
-      contractId: string;
-      body: UpdateContractAttachmentPayload;
-    }) => ContractsApi.updateAttachment(args.id, args.body),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: [CONTRACT_ATTACHMENTS_QUERY_KEY, variables.contractId],
-      });
-    },
-  });
-}
-
-export function useDeleteContractAttachment() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (args: { id: string; contractId: string }) =>
-      ContractsApi.deleteAttachment(args.id),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: [CONTRACT_ATTACHMENTS_QUERY_KEY, variables.contractId],
-      });
-    },
-  });
-}
-
 // ===== CONTRACT EXPIRY REPORT =====
 export function useContractsExpiryReport(filters: ContractExpiryReportQuery) {
   return useQuery<ContractExpiryListResult>({
     queryKey: [CONTRACTS_QUERY_KEY, "expiryReport", filters],
     queryFn: () => ContractsApi.getContractExpiryReport(filters),
-  });
-}
-
-export function useExportContractsExpiryReport(
-  filters: ContractExpiryReportQuery
-) {
-  return useMutation({
-    mutationFn: () => ContractsApi.exportContractExpiryReport(filters),
   });
 }
 

@@ -38,7 +38,6 @@ import type {
   ConfirmQuickEntryPayload,
   CreateAliasPayload,
   CreateInternalSalesOrderPayload,
-  CreateSalesOrderFromPurchasePayload,
   CreateSalesOrderPayload,
   CreateSalesOrderAdjustmentPayload,
   CreateWithdrawalPayload,
@@ -51,7 +50,6 @@ import type {
   SalesApprovalType,
   SalesDeliveryStatus,
   SalesInvoiceStatus,
-  UnissuedInvoiceSource,
   SalesOrderKind,
   SalesOrderStatus,
   SalesWithdrawalStatus,
@@ -154,45 +152,6 @@ export function useCreateSalesOrder() {
     },
     onError: (error) =>
       notify.error(extractApiError(error).message || "Không tạo được đơn đặt hàng"),
-  });
-}
-
-function useRefreshLinkedOrders(purchaseOrderId?: string) {
-  const client = useQueryClient();
-  return () => {
-    client.invalidateQueries({ queryKey: ["purchaseOrders"] });
-    if (purchaseOrderId) {
-      client.invalidateQueries({
-        queryKey: ["purchaseOrders", "detail", purchaseOrderId],
-      });
-    }
-  };
-}
-
-export function useCreateSalesOrderFromPurchase(purchaseOrderId?: string) {
-  const refresh = useRefreshLinkedOrders(purchaseOrderId);
-  return useMutation({
-    mutationFn: (payload: CreateSalesOrderFromPurchasePayload) =>
-      SalesOrdersApi.createFromPurchaseOrder(purchaseOrderId!, payload),
-    onSuccess: () => {
-      refresh();
-      notify.success("Đã tạo đơn đặt hàng kinh doanh và gắn với đơn mua");
-    },
-    onError: (error) =>
-      notify.error(extractApiError(error).message || "Không tạo được đơn đặt hàng"),
-  });
-}
-
-export function useUnlinkSalesOrder(purchaseOrderId?: string) {
-  const refresh = useRefreshLinkedOrders(purchaseOrderId);
-  return useMutation({
-    mutationFn: () => SalesOrdersApi.unlinkPurchaseOrder(purchaseOrderId!),
-    onSuccess: () => {
-      refresh();
-      notify.success("Đã bỏ liên kết đơn đặt hàng");
-    },
-    onError: (error) =>
-      notify.error(extractApiError(error).message || "Không bỏ được liên kết"),
   });
 }
 
@@ -1251,14 +1210,6 @@ export function useReceivableDetail(id?: string) {
   });
 }
 
-export function useReceivableAging(customerPartyId?: string, enabled = true, asOf?: string) {
-  return useQuery({
-    queryKey: ["receivables", "aging", customerPartyId, asOf],
-    queryFn: () => ReceivablesApi.aging(customerPartyId, asOf),
-    enabled,
-  });
-}
-
 export function useBankReceiptSuggestions(bankTransactionId?: string, enabled = true) {
   return useQuery({
     queryKey: ["receivables", "receiptSuggestions", bankTransactionId],
@@ -1310,14 +1261,6 @@ export function usePartyDebt(
     queryKey: ["receivables", "partyDebt", query],
     queryFn: () => ReceivablesApi.partyDebt(query),
     enabled,
-  });
-}
-
-export function useCustomerBalance(customerPartyId?: string) {
-  return useQuery({
-    queryKey: ["receivables", "customerBalance", customerPartyId],
-    queryFn: () => ReceivablesApi.customerBalance(customerPartyId!),
-    enabled: Boolean(customerPartyId),
   });
 }
 

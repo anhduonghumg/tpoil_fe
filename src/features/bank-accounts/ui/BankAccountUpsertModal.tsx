@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Form, Input, Modal, Select, Switch } from "antd";
 import type { BankAccount, UpsertBankAccountPayload } from "../types";
 

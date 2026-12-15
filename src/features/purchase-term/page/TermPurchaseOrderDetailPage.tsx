@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
-  Card,
   Alert,
   Checkbox,
-  Collapse,
   DatePicker,
   Descriptions,
   Empty,
@@ -13,7 +11,6 @@ import {
   InputNumber,
   message,
   Modal,
-  Progress,
   Select,
   Space,
   Spin,
@@ -25,19 +22,13 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
-  ArrowLeftOutlined,
-  CalculatorOutlined,
-  CheckCircleFilled,
   CheckOutlined,
-  CloseOutlined,
   DownloadOutlined,
   EditOutlined,
   EyeOutlined,
   PaperClipOutlined,
   PlusOutlined,
   StopOutlined,
-  FileDoneOutlined,
-  FileTextOutlined,
   PrinterOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -83,13 +74,12 @@ import type {
   TermPrintDocument,
   TermPurchaseOrderDetail,
   TermPurchaseOrderLine,
-  TermWorkflowStep,
 } from "../types";
 import { TermReceiptModal } from "../ui/TermReceiptModal";
 import { TermReceiptLossComparison } from "../ui/TermReceiptLossComparison";
 import { hasVesselTransport } from "../lib/receiptLossComparison";
 import { CommonTable } from "../../../shared/ui/CommonTable";
-import { MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
+import { MobileList, MobileListItem, MobileListValues } from "../../../shared/ui/MobileList";
 import { useIsMobile } from "../../../shared/ui/mobile";
 import { TermBossSheetModal, printBossSheet } from "../ui/TermBossSheetModal";
 import { BossTab, PaymentOverview, ShipOverview } from "../ui/TermDetailTabs";
@@ -100,10 +90,8 @@ import { TermLogisticsCostModal, TermShipmentModal } from "../ui/TermLogisticsMo
 import { openTermOrderDocumentsPrint } from "../lib/printTermOrderDocuments";
 import { openTermPaymentRequestPrint } from "../lib/printTermPaymentRequest";
 import {
-  AttentionList,
   ContractInfo,
   DossierPanel,
-  MoneyFlow,
   PaymentRequestTable,
   PricingCompare,
   Section,
@@ -113,7 +101,7 @@ import {
   type TermDetailTab,
 } from "../ui/TermDetailLayout";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 type PricingKind = "ESTIMATE" | "BILL_NORMALIZE" | "FINAL" | "BOSS_SHEET";
 
@@ -275,8 +263,6 @@ export default function TermPurchaseOrderDetailPage() {
     setReceiptOpen(false);
     setReceiptTarget(null);
   };
-  const hasEstimate = !!pricing?.estimate;
-  const hasBill = !!pricing?.bill;
   const hasFinal = !!pricing?.final;
 
   const runCurrentAction = () => {
@@ -431,7 +417,6 @@ export default function TermPurchaseOrderDetailPage() {
       voidingId={voidReceiptMutation.isPending ? (voidReceiptMutation.variables as string) : undefined}
     />
   );
-  const lossRate = facts.billQty ? (facts.lossQty / facts.billQty) * 100 : 0;
   const tabContent: Record<TermDetailTab, React.ReactNode> = {
     // Tổng quan: tiến độ theo hộp việc + con số chốt; bảng chi tiết ở các tab.
     overview: <TermOverviewPanel data={data} facts={facts} attention={attention} onGoTab={goTab} />,
@@ -1533,99 +1518,6 @@ function GoodsAndReceiptSection({ mobile, data, onReceive, onOpenReceipt, onConf
         pagination={false}
         locale={{ emptyText: "Chưa có phiếu giao nhận" }}
       />
-    </div>
-  );
-}
-
-type PricingStageRow = { kind: PricingKind; title: string; stage?: TermPricingStage; disabled?: boolean };
-
-function PricingSection({ mobile, estimate, bill, final, boss, latest, hasConfirmedReceipt, canSkipEstimate, onCreate }: { mobile?: boolean; estimate?: TermPricingStage; bill?: TermPricingStage; final?: TermPricingStage; boss?: TermPricingStage; latest?: TermPricingStage; hasConfirmedReceipt: boolean; canSkipEstimate?: boolean; onCreate: (kind: PricingKind) => void }) {
-  const rows: PricingStageRow[] = [
-    { kind: "ESTIMATE", title: "Bảng tạm tính", stage: estimate },
-    { kind: "BILL_NORMALIZE", title: "Bảng xuất hóa đơn", stage: bill, disabled: (!estimate && !canSkipEstimate) || !hasConfirmedReceipt },
-    { kind: "FINAL", title: "Bảng chính thức", stage: final, disabled: !bill },
-    { kind: "BOSS_SHEET", title: "Bảng sếp", stage: boss, disabled: !hasConfirmedReceipt },
-  ];
-  const actionButton = (row: PricingStageRow) => (
-    <Button size="small" type={row.stage ? "default" : "primary"} ghost={!row.stage && !row.disabled} disabled={row.disabled} onClick={() => onCreate(row.kind)}>
-      {row.stage ? "Xem" : "Lập"}
-    </Button>
-  );
-
-  const columns: ColumnsType<PricingStageRow> = [
-    {
-      title: "Bảng giá",
-      key: "title",
-      width: 190,
-      render: (_, row) => (
-        <div className="data-grid-stack">
-          <span className="data-grid-strong data-grid-clip">{row.title}</span>
-          <span className="data-grid-sub" style={{ color: row.stage ? "#16a34a" : undefined }}>
-            {row.stage ? "Đã lập" : row.disabled ? "Chưa đủ điều kiện" : "Chưa lập"}
-          </span>
-        </div>
-      ),
-    },
-    { title: "Đơn giá (đ/L)", key: "unit", width: 130, align: "right", render: (_, row) => <QtyCell value={row.stage?.unitVndPerLiter == null ? null : Math.round(row.stage.unitVndPerLiter * 100) / 100} /> },
-    { title: "Tổng tiền (đ)", key: "total", width: 160, align: "right", render: (_, row) => <QtyCell value={row.stage?.totalAmountVnd == null ? null : Math.round(row.stage.totalAmountVnd)} /> },
-    { title: "Tỷ giá", key: "fx", width: 110, align: "right", render: (_, row) => <QtyCell value={row.stage?.fxRate} /> },
-    { title: "MOPS (USD/thùng)", key: "mops", width: 140, align: "right", render: (_, row) => <QtyCell value={row.stage?.mopsAvgUsdPerBbl} /> },
-    { title: "", key: "action", width: 80, align: "center", render: (_, row) => actionButton(row) },
-  ];
-
-  const latestTitle = latest ? `Bảng giá mới nhất: ${stageTitle(latest.stageType as PricingKind)}` : null;
-
-  if (mobile) {
-    return (
-      <div>
-        <MobileList>
-          {rows.map((row) => (
-            <MobileListItem
-              key={row.kind}
-              title={row.title}
-              status={row.stage ? <Tag color="green">Đã lập</Tag> : <Tag>{row.disabled ? "Chưa đủ điều kiện" : "Chưa lập"}</Tag>}
-            >
-              {row.stage ? (
-                <MobileListValues
-                  items={[
-                    { label: "Đơn giá", value: row.stage.unitVndPerLiter == null ? "--" : `${fmt(row.stage.unitVndPerLiter, 2)} đ/L` },
-                    { label: "Tổng tiền", value: row.stage.totalAmountVnd == null ? "--" : `${fmt(row.stage.totalAmountVnd)} đ` },
-                    { label: "Tỷ giá", value: row.stage.fxRate == null ? "--" : fmt(row.stage.fxRate, 2) },
-                  ]}
-                />
-              ) : null}
-              <div style={{ marginTop: 4 }}>{actionButton(row)}</div>
-            </MobileListItem>
-          ))}
-        </MobileList>
-        {latest ? (
-          <div style={{ marginTop: 10 }}>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>{latestTitle}</div>
-            <MobileList>
-              <MobileListItem title={stageTitle(latest.stageType as PricingKind)}>
-                <MobileListValues
-                  items={(latest.sheetRows || []).map((row) => ({
-                    label: row.label,
-                    value: row.calculatedValue == null ? "--" : `${fmt(row.calculatedValue, row.unit?.includes("USD") ? 6 : 0)}${row.unit ? ` ${row.unit}` : ""}`,
-                  }))}
-                />
-              </MobileListItem>
-            </MobileList>
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <CommonTable<PricingStageRow> tableKey="purchase-term-detail-pricing" rowKey="kind" columns={columns} dataSource={rows} pagination={false} />
-      {latest ? (
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>{latestTitle}</div>
-          <TermPricingSheetTable rows={latest.sheetRows || []} />
-        </div>
-      ) : null}
     </div>
   );
 }

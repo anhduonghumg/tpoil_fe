@@ -1,4 +1,4 @@
-import { Badge, Dropdown, Input, Spin, Tree } from "antd";
+import { Badge, Dropdown, Spin, Tree } from "antd";
 import { useMemo, useState } from "react";
 import { useDeptTree } from "../hooks";
 import type { DataNode } from "antd/es/tree";
@@ -20,7 +20,7 @@ export default function DepartmentTree({
   onDelete: (id: string) => void;
 }) {
   const { data, isLoading } = useDeptTree();
-  const [q, setQ] = useState("");
+  const [q] = useState("");
   const nodes: DataNode[] = useMemo(() => {
     const match = (s: string) => s.toLowerCase().includes(q.toLowerCase());
     const map = (arr: any[]): DataNode[] =>

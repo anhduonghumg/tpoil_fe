@@ -15,8 +15,6 @@ import type {
   GenerateTermOrderDocumentPayload,
   TermPurchaseOrderListQuery,
   UpdateTermGoodsReceiptPayload,
-  UpdateTermLogisticsCostPayload,
-  UpdateTermShipmentPayload,
 } from "./types";
 
 const qk = {
@@ -409,20 +407,6 @@ export function useTermSettlementActions(orderId?: string) {
   return { confirm, cancel, recordRefund, undoRefund };
 }
 
-export function useFetchVcbFxRate() {
-  return useMutation({
-    mutationFn: (params?: { date?: string; currencyCode?: string }) =>
-      TermPurchaseOrdersApi.getVcbFxRate(params),
-  });
-}
-
-export function useFetchEnvironmentTax() {
-  return useMutation({
-    mutationFn: (params: { productId: string; date: string }) =>
-      TermPurchaseOrdersApi.getEnvironmentTax(params),
-  });
-}
-
 export function useCreateTermShipment(orderId?: string) {
   const qc = useQueryClient();
 
@@ -437,33 +421,6 @@ export function useCreateTermShipment(orderId?: string) {
   });
 }
 
-export function useUpdateTermShipment(orderId?: string) {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (args: { shipmentId: string; data: UpdateTermShipmentPayload }) =>
-      TermPurchaseOrdersApi.updateShipment(orderId!, args.shipmentId, args.data),
-    onSuccess: () => {
-      invalidateTerm(qc, orderId);
-      notify.success("Đã cập nhật chuyến vận chuyển");
-    },
-    onError: (e: any) => notifyApiError(e, "Cập nhật chuyến vận chuyển thất bại"),
-  });
-}
-
-export function useDeleteTermShipment(orderId?: string) {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (shipmentId: string) => TermPurchaseOrdersApi.deleteShipment(orderId!, shipmentId),
-    onSuccess: () => {
-      invalidateTerm(qc, orderId);
-      notify.success("Đã xóa chuyến vận chuyển");
-    },
-    onError: (e: any) => notifyApiError(e, "Xóa chuyến vận chuyển thất bại"),
-  });
-}
-
 export function useCreateTermLogisticsCost(orderId?: string) {
   const qc = useQueryClient();
 
@@ -475,33 +432,6 @@ export function useCreateTermLogisticsCost(orderId?: string) {
       notify.success("Đã tạo chi phí logistics");
     },
     onError: (e: any) => notifyApiError(e, "Tạo chi phí logistics thất bại"),
-  });
-}
-
-export function useUpdateTermLogisticsCost(orderId?: string) {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (args: { costId: string; data: UpdateTermLogisticsCostPayload }) =>
-      TermPurchaseOrdersApi.updateLogisticsCost(orderId!, args.costId, args.data),
-    onSuccess: () => {
-      invalidateTerm(qc, orderId);
-      notify.success("Đã cập nhật chi phí logistics");
-    },
-    onError: (e: any) => notifyApiError(e, "Cập nhật chi phí logistics thất bại"),
-  });
-}
-
-export function useDeleteTermLogisticsCost(orderId?: string) {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (costId: string) => TermPurchaseOrdersApi.deleteLogisticsCost(orderId!, costId),
-    onSuccess: () => {
-      invalidateTerm(qc, orderId);
-      notify.success("Đã xóa chi phí logistics");
-    },
-    onError: (e: any) => notifyApiError(e, "Xóa chi phí logistics thất bại"),
   });
 }
 

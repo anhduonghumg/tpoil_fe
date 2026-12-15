@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import { dayText, numberText, shortMoney, uomText } from "./format";
 import type { Customer360 } from "./types";

@@ -1,6 +1,3 @@
-// src/shared/api/uploads.ts
-export type UploadResult = { url: string };
-
 export async function uploadImage(
   blob: Blob,
   folder: string,

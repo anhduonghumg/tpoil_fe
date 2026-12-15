@@ -31,11 +31,6 @@ export interface UpdateContractAttachmentPayload {
   category?: string;
 }
 
-export interface CreateContractAttachmentsPayload {
-  contractId: string;
-  items: UpdateContractAttachmentPayload[];
-}
-
 export const ContractsApi = {
   list: (query: ContractListQuery): Promise<Paged<Contract>> =>
     apiCall<ApiResponse<Paged<Contract>>>("contracts.list", {

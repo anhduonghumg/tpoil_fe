@@ -42,28 +42,3 @@ export function BankingKpis({ items, activeKey }: { items: BankingKpiItem[]; act
     </div>
   );
 }
-
-export function BankingSection({
-  title,
-  hint,
-  extra,
-  children,
-}: {
-  title: React.ReactNode;
-  hint?: React.ReactNode;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="banking-section">
-      <div className="banking-section-head">
-        <div className="banking-section-title">
-          {title}
-          {hint ? <small>{hint}</small> : null}
-        </div>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
-}

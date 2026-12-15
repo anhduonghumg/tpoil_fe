@@ -36,7 +36,6 @@ import type {
   QuickEntryConfirmResult,
   QuickConfirmDeliveriesResult,
   QuickEntryPreview,
-  ReceivableAgingRow,
   ReceivableAgingResult,
   BankReceiptSuggestions,
   AnnualCreditIndicatorsResult,

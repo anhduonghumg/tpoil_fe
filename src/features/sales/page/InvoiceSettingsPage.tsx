@@ -41,7 +41,6 @@ import { vatInvoiceLabel } from "../../tax-rates/types";
 import type {
   InvoiceEnvironment,
   MisaConnectionResult,
-  MisaEnvironmentConfig,
   MisaTemplate,
   UpdateMisaSettingsPayload,
 } from "../types";

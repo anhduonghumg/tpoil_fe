@@ -1,4 +1,3 @@
-import React from "react";
 import { Button, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import { CommonTable } from "../../../shared/ui/CommonTable";
 import type { ColumnsType } from "antd/es/table";

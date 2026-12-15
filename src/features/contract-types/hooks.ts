@@ -15,13 +15,6 @@ export const useContractType = (id?: string, enabled: boolean = true) =>
     enabled: !!id && enabled,
   });
 
-export const useContractTypeALl = () => {
-  useQuery({
-    queryKey: ["contractTypes", "all"],
-    queryFn: () => ContractTypesApi.all(),
-  });
-};
-
 export const useCreateContractType = () => {
   const qc = useQueryClient();
   return useMutation({

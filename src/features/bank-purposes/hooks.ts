@@ -21,13 +21,6 @@ export function useBankPurposeList(params: BankTransactionPurposeListQuery) {
   });
 }
 
-export function useAllBankPurposes() {
-  return useQuery({
-    queryKey: bankPurposeKeys.options,
-    queryFn: () => BankPurposesApi.all(),
-  });
-}
-
 export function useCreateBankPurpose() {
   const qc = useQueryClient();
 

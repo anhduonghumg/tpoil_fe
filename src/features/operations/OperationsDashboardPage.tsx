@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button, Select, Tag, Tooltip, Typography } from "antd";
 import {
   AlertOutlined,
@@ -12,7 +12,6 @@ import {
   RocketOutlined,
   SwapOutlined,
   TruckOutlined,
-  WarningOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { useDepartmentWorkspaceContext } from "../workspaces/context";

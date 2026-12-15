@@ -1,6 +1,6 @@
 // src/shared/hooks/useUploadImage.ts
 import { useState } from "react";
-import { uploadFile, uploadImage } from "../api/uploads";
+import { uploadFile } from "../api/uploads";
 
 export function useUploadFile(folder: string, defaultName = "image") {
   const [loading, setLoading] = useState(false);

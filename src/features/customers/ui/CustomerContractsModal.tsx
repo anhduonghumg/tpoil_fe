@@ -3,7 +3,6 @@ import dayjs from "dayjs";
 import { useMemo, useState } from "react";
 import { useUnassignContracts } from "../hooks";
 import type { CustomerContractOverviewItem } from "../types";
-import { notify } from "../../../shared/lib/notification";
 
 const { Text } = Typography;
 

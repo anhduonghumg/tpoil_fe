@@ -1,4 +1,3 @@
-import React from "react";
 import { Alert, Card, Skeleton, Space, Statistic, Table, Tag, Tooltip, Typography } from "antd";
 import "../sales.css";
 import type { ColumnsType } from "antd/es/table";

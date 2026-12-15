@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Select, Space, Table, Tag } from "antd";
+import { Select, Space, Tag } from "antd";
 import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import {

@@ -6,7 +6,6 @@ import { useMemo } from "react";
 const KEY = ["auth", "me"];
 
 export const useMe = () => {
-  const qc = useQueryClient();
   const initial = useMemo(() => loadUserFromCache(), []);
 
   return useQuery<User>({

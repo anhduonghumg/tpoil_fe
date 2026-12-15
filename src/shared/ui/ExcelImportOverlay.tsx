@@ -8,7 +8,6 @@ import {
   Space,
   Typography,
   Progress,
-  message,
 } from "antd";
 import type { UploadProps } from "antd";
 import { InboxOutlined } from "@ant-design/icons";

@@ -1,4 +1,3 @@
-import React from "react";
 import { Tooltip } from "antd";
 import dayjs from "dayjs";
 import type { CommercialLotOpenTask, CommercialLotPurchase } from "../types";

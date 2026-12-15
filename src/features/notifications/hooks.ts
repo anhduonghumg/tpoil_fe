@@ -72,14 +72,6 @@ export function useMarkAllNotificationsRead() {
   });
 }
 
-export function useArchiveNotification() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: NotificationsApi.archive,
-    onSuccess: () => client.invalidateQueries({ queryKey: notificationKeys.all }),
-  });
-}
-
 export function useNotificationRealtime(enabled = true) {
   const client = useQueryClient();
 

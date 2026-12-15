@@ -68,20 +68,6 @@ const ORDER_STATUS_COLORS: Record<SalesOrderStatus, string> = {
 };
 
 /** Nhóm trạng thái cho tab "Đang chạy" — mọi đơn Sale còn phải theo dõi. */
-export const WORKING_STATUSES: SalesOrderStatus[] = [
-  "DRAFT",
-  "PENDING_REVIEW",
-  "CONFIRMED",
-  "REJECTED",
-  "AWAITING_STOCK",
-  "PARTIALLY_RESERVED",
-  "RESERVED",
-  "WAREHOUSE_PROCESSING",
-  "PARTIALLY_DELIVERED",
-  "DELIVERED",
-  "AWAITING_RECONCILIATION",
-  "AWAITING_INVOICE",
-];
 
 export function OrderStatusTag({ status }: { status: SalesOrderStatus }) {
   return (
@@ -341,17 +327,6 @@ export function lineNetAmount(line: {
 }
 
 /** Độ tin cậy của nhập nhanh: dưới 0.75 thì bắt Sale nhìn lại. */
-export function ConfidenceTag({ value }: { value: number }) {
-  const percent = Math.round(value * 100);
-  const color = value >= 0.9 ? "green" : value >= 0.75 ? "gold" : "red";
-  return (
-    <Tooltip title="Độ tin cậy khi khớp dữ liệu">
-      <Tag color={color} style={{ marginInlineEnd: 0 }}>
-        {percent}%
-      </Tag>
-    </Tooltip>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Số tiền viết bằng chữ                                               */

@@ -216,18 +216,6 @@ function formatPlainDecimalComma(
   return Number(num).toFixed(digits).replace(".", ",");
 }
 
-function formatPercentRate(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "";
-  const num = cleanNumber(value);
-  if (num === undefined) return "";
-  return fmt(num * 100, 6);
-}
-
-function parsePercentRate(value?: string): number {
-  const num = cleanNumber(value);
-  return num === undefined ? NaN : num / 100;
-}
-
 function sanitizeNumericText(value: string) {
   const cleaned = value.replace(/[^\d.,]/g, "");
   const commaIndex = cleaned.indexOf(",");
@@ -285,7 +273,6 @@ function calculatePreview(values?: FormValues) {
     cleanNumber(values?.billBarrelQty) ?? (qty ? qty / 159 : 0);
   const amountUsd = fobUsdPerBbl * billBarrelQty;
   const amountVnd = amountUsd * fxRate;
-  const baseVndPerLiter = fxRate ? (fobUsdPerBbl * fxRate) / 159 : 0;
   const billTotal =
     amountVnd +
     inspectionFeeVnd +
@@ -510,37 +497,6 @@ function SheetText({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-    </div>
-  );
-}
-
-function RateAmountInput({
-  name,
-  amount,
-}: {
-  name: keyof FormValues;
-  amount: number;
-}) {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "92px minmax(0, 1fr)",
-        gap: 6,
-        alignItems: "center",
-      }}
-    >
-      <Form.Item name={name} noStyle>
-        <InputNumber
-          min={0}
-          style={{ width: "100%" }}
-          precision={6}
-          parser={parsePercentRate}
-          formatter={formatPercentRate}
-          addonAfter="%"
-        />
-      </Form.Item>
-      <div style={{ textAlign: "right", fontWeight: 700 }}>{fmt(amount)}</div>
     </div>
   );
 }

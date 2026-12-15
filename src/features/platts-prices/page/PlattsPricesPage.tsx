@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -11,7 +11,6 @@ import {
   Space,
   Table,
   Tag,
-  Typography,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -27,7 +26,6 @@ import {
 import type { PlattsQuote } from "../types";
 import { PlattsQuickPasteModal } from "../ui/PlattsQuickPasteModal";
 
-const { Title, Text } = Typography;
 
 type ProductItem = {
   id: string;

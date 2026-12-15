@@ -1,4 +1,3 @@
-import React from "react";
 import { Button, Collapse, Drawer, Empty, Skeleton } from "antd";
 import { HistoryOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";

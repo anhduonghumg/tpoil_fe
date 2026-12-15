@@ -6,7 +6,6 @@ import {
   Tag,
   Space,
   Button,
-  Alert,
   Switch,
   Typography,
   Spin,
@@ -17,7 +16,6 @@ import {
   ExclamationCircleFilled,
   LoadingOutlined,
 } from "@ant-design/icons";
-import { useQueryClient } from "@tanstack/react-query";
 import { notify, notifyApiError } from "../../../shared/lib/notification";
 
 import {
@@ -45,7 +43,6 @@ export const PriceImportPdfModal: React.FC<{
   open: boolean;
   onClose: () => void;
 }> = ({ open, onClose }) => {
-  const qc = useQueryClient();
   const [runId, setRunId] = useState<string>();
   const [isOverride, setIsOverride] = useState(false);
 
@@ -65,7 +62,6 @@ export const PriceImportPdfModal: React.FC<{
   const effectiveFrom = payload?.effectiveFrom || "";
   const stats = payload?.stats;
   const conflict = payload?.conflict;
-  const warnings = payload?.warnings || [];
 
   const lines: any[] = useMemo(() => {
     if (!payload?.lines) return [];

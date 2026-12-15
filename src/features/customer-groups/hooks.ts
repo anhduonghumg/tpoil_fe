@@ -36,14 +36,6 @@ export function useCustomerGroupDetail(id?: string) {
   });
 }
 
-export function useCustomerGroupSelect(q: CustomerGroupSelectQuery) {
-  return useQuery({
-    queryKey: CUSTOMER_GROUP_QK.select(q),
-    queryFn: () => CustomerGroupsApi.select(q),
-    staleTime: 30_000,
-  });
-}
-
 export function useCreateCustomerGroup() {
   const qc = useQueryClient();
   return useMutation({

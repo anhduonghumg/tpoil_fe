@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Button, Empty, Segmented, Skeleton, Tooltip, Typography } from "antd";
 import { CheckSquareOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";

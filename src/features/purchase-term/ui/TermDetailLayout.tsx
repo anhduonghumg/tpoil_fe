@@ -1,5 +1,5 @@
 import React from "react";
-import { PaymentPlanTag, type PaymentPlanSummary } from "../../banking/ui/PaymentPlanTag";
+import { PaymentPlanTag } from "../../banking/ui/PaymentPlanTag";
 import { Button, Descriptions, Dropdown, Empty, Tag, Tooltip, Typography } from "antd";
 import type { MenuProps } from "antd";
 import {

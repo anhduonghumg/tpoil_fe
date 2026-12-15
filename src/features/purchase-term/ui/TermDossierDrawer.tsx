@@ -1,4 +1,3 @@
-import React from "react";
 import { Alert, Button, Checkbox, Drawer, Empty, Popconfirm, Space, Tag, Tooltip, Upload } from "antd";
 import { DeleteOutlined, PaperClipOutlined, SwapOutlined, UploadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";

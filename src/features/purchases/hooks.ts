@@ -176,26 +176,6 @@ export const supplierInvoiceKeys = {
     ["supplierInvoices", "importPdfResult", runId] as const,
 };
 
-export function useImportSupplierInvoicePdf() {
-  return useMutation({
-    mutationFn: (formData: FormData) =>
-      PurchasesApi.importSupplierInvoicePdf(formData),
-  });
-}
-
-export function useSupplierInvoiceImportPdfResult(runId?: string) {
-  return useQuery({
-    queryKey: supplierInvoiceKeys.importPdfResult(runId),
-    queryFn: () => PurchasesApi.getSupplierInvoiceImportPdfResult(runId!),
-    enabled: !!runId,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (!status) return false;
-      return status === "QUEUED" || status === "PROCESSING" ? 1500 : false;
-    },
-  });
-}
-
 export function useCreateSupplierInvoice() {
   return useMutation({
     mutationFn: PurchasesApi.createSupplierInvoice,
@@ -316,12 +296,5 @@ export const useCancelManyPurchaseOrders = () => {
       }
     },
     onError: () => notify.error("Hủy hàng loạt thất bại"),
-  });
-};
-
-export const usePurchaseOrderTabCounts = (params: PurchaseOrderListQuery) => {
-  return useQuery({
-    queryKey: ["purchaseOrders", "tabCounts", params],
-    queryFn: () => PurchasesApi.getTabCounts(params),
   });
 };
