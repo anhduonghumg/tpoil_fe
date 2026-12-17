@@ -1,4 +1,6 @@
 export const PERMS = {
+  ARCHIVE_VIEW: "archive.view",
+  ARCHIVE_MANAGE: "archive.manage",
   // Users
   USERS_VIEW: "users.view",
   USERS_CREATE: "users.create",

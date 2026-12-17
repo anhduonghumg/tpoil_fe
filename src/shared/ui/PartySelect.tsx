@@ -18,7 +18,8 @@ interface PartySelectItem {
   code: string;
   name: string;
   taxCode?: string | null;
-  merchantRole?: "TNPP" | "TNDM" | "TNDL" | null;
+  /** Mã loại thương nhân trong danh mục (VD TNPP). */
+  merchantRole?: string | null;
 
   isCustomer?: boolean;
   isSupplier?: boolean;
@@ -37,7 +38,7 @@ export interface PartySelectProps
   value?: OptionValue | null;
   onChange?: (value: OptionValue | null) => void;
   partyRole?: PartyRole;
-  /** NgÃ y chÃ©n thá»¥c tá»« Ä‘á»ƒ lá»c Ä‘Ãºng loáº¡i thÆ°Æ¡ng nhÃ¢n cÃ²n hiá»‡u lá»±c. */
+  /** Ngày chính xác cần xét, để lọc đúng loại thương nhân còn hiệu lực. */
   effectiveAt?: string;
   pageSize?: number;
   /** "code" keeps the picked value short; the dropdown still shows the full name. */

@@ -20,6 +20,7 @@ import type { MenuProps } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
+  ExportOutlined,
   EyeOutlined,
   MergeCellsOutlined,
   MoreOutlined,
@@ -58,6 +59,7 @@ import { extractApiError } from "../../../shared/lib/httpError";
 import { useQueryClient } from "@tanstack/react-query";
 import type { SalesOrder, SalesOrderKind, SalesOrderLine, SalesOrderStatus } from "../types";
 import { InternalSalesOrderModal } from "../ui/InternalSalesOrderModal";
+import { NccReleaseListModal } from "../ui/NccReleaseListModal";
 import { DraftDiscountCell } from "../ui/DraftDiscountCell";
 import { QuickEntryPanel } from "../ui/QuickEntryPanel";
 import type { QuickEntryDraftCache, QuickEntryMode } from "../ui/QuickEntryPanel";
@@ -245,6 +247,7 @@ export default function SalesOrdersPage() {
   const [page, setPage] = useState(1);
   const [filterOpen, setFilterOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [nccReleaseOpen, setNccReleaseOpen] = useState(false);
   /** Đơn đang mở để sửa; modal tạo mới và modal sửa dùng chung component. */
   const [editOrder, setEditOrder] = useState<SalesOrder>();
   /** Đơn đang chờ xác nhận bỏ đi (xóa nháp hoặc hủy đơn đã qua duyệt). */
@@ -1171,6 +1174,11 @@ export default function SalesOrdersPage() {
                   </button>
                 );
               })}
+              <PermissionGate need={PERMS.SALES_VIEW}>
+                <Button size="small" icon={<ExportOutlined />} onClick={() => setNccReleaseOpen(true)}>
+                  Lệnh xuất NCC
+                </Button>
+              </PermissionGate>
               {SHOW_CREATE_ORDER_BUTTON ? (
                 <PermissionGate need={PERMS.SALES_CREATE}>
                   <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
@@ -1670,6 +1678,7 @@ export default function SalesOrdersPage() {
       </Modal>
       {reprint.modal}
 
+      <NccReleaseListModal open={nccReleaseOpen} onClose={() => setNccReleaseOpen(false)} />
       <InternalSalesOrderModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}

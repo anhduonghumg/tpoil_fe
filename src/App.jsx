@@ -3,7 +3,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createAppQueryClient, installUnhandledApiErrorReporter } from "./shared/lib/queryClient";
 import "./App.css";
 import AppInit from "./app/AppInit";
-import { AuthzProvider } from "./shared/authz/AuthzProvider";
 
 const themeTokens = {
   token: {

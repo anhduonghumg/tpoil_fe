@@ -93,7 +93,6 @@ export default function UsersPage() {
       toolbar={toolbar}
       onFilterChange={onFilterChange}
       onChangePage={(page, pageSize) => setPaging({ page, pageSize })}
-      onEdit={onEdit}
       onAction={onAction}
     />
     <UserUpsertOverlay mode={mode} open={upsertOpen} userId={selectedUserId} onClose={() => setUpsertOpen(false)} onSuccess={() => setUpsertOpen(false)} />

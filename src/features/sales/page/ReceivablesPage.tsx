@@ -1,3 +1,4 @@
+import { PaymentReliability } from "../ui/PaymentReliability";
 import React, { useState } from "react";
 import {
   Button,
@@ -64,7 +65,7 @@ const SCOPE_FILTERS = [
   { value: "ALL", label: "Tất cả" },
 ];
 
-type ReceivableTab = "items" | "indicators" | "annual-indicators" | "party";
+type ReceivableTab = "reliability" | "items" | "indicators" | "annual-indicators" | "party";
 type IndicatorPeriod = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 
 const PERIOD_OPTIONS: Array<{ value: IndicatorPeriod; label: string }> = [
@@ -113,7 +114,7 @@ function periodRange(period: IndicatorPeriod) {
 
 export default function ReceivablesPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<ReceivableTab>("items");
+  const [tab, setTab] = useState<ReceivableTab>(() => new URLSearchParams(window.location.search).get("tab") === "reliability" ? "reliability" : "items");
   const [scope, setScope] = useState("OPEN");
   const [customerPartyId, setCustomerPartyId] = useState<string>();
   // Kế toán phụ trách khách (Party.accountingOwnerEmpId). Giữ cả tên để hiện trên thẻ điều
@@ -241,7 +242,7 @@ export default function ReceivablesPage() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           Kế toán phụ trách
         </Typography.Text>
-        <EmployeeSelect
+        <EmployeeSelect departmentCode="TCKT"
           allowClear
           style={{ width: "100%" }}
           placeholder="Mọi kế toán"
@@ -793,16 +794,17 @@ export default function ReceivablesPage() {
           setTab(key as ReceivableTab);
           setFilterOpen(false);
         }}
-        tabBarExtraContent={{ right: toolbar }}
+        tabBarExtraContent={{ right: tab === "reliability" ? null : toolbar }}
         items={[
           { key: "items", label: "Chi tiết công nợ" },
           { key: "indicators", label: "Chỉ số công nợ" },
           { key: "annual-indicators", label: "Đánh giá hạn mức năm" },
+          { key: "reliability", label: "Uy tín trả hẹn" },
           { key: "party", label: "Công nợ hai chiều" },
         ]}
       />
 
-      <FilterTags items={filterTags} />
+      {tab === "reliability" ? <PaymentReliability /> : <FilterTags items={filterTags} />}
 
       {tab === "items" ? (
         <>

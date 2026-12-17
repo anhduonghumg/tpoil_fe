@@ -59,7 +59,10 @@ eq(getAuthorizedMenu(permissionsFixture, new Set(['sales.invoice.view'])).map(it
 eq(getAuthorizedMenu(permissionsFixture, new Set()).length, 0);
 eq(getAuthorizedMenu(permissionsFixture, new Set(['system.rbac.admin'])).length, 2);
 const router = fs.readFileSync(path.join(root, 'src/app/router.tsx'), 'utf8');
-const paths = new Set([...router.matchAll(/path:\s*["']([^"']+)["']/g)].map(match => '/' + match[1].replace(/^\//, '')));
+// Đoạn tùy chọn (VD "/sales/customer-360/:id?") khớp cả khi không có đoạn đó: thêm cả bản bỏ đoạn tùy chọn.
+const paths = new Set([...router.matchAll(/path:\s*["']([^"']+)["']/g)]
+  .map(match => '/' + match[1].replace(/^\//, ''))
+  .flatMap(p => p.includes('?') ? [p, p.replace(/\/[^/]+\?/g, '') || '/'] : [p]));
 paths.add('/contracts/expiry-report');
 for (const workspace of DEFAULT_WORKSPACES) {
   const items = flat(WORKSPACE_MENU[workspace.key]);

@@ -46,13 +46,12 @@ interface Props {
   toolbar?: ReactNode;
   onFilterChange: (filters: UserTableFilters) => void;
   onChangePage: (page: number, pageSize: number) => void;
-  onEdit: (id: string) => void;
   onAction: (id: string, action: ActionKey) => void;
 }
 
 export const UsersTable: React.FC<Props> = ({
   loading, data, total, page, pageSize, filters, toolbar, onFilterChange,
-  onChangePage, onEdit, onAction,
+  onChangePage, onAction,
 }) => {
   const columnTools = useMemo(() => {
     const textTool = (key: keyof UserTableFilters, label: string) => ({

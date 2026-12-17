@@ -30,7 +30,7 @@ const RISK_LABELS: Record<string, string> = {
 
 /**
  * Chiều không còn là thuộc tính của hợp đồng mà suy ra từ loại thương nhân của đối tác:
- * lọc "bán được" ra TNPP + TNDL, "mua được" ra TNPP + TNDM. Hợp đồng với TNPP vì thế
+ * lọc "bán được" / "mua được" theo chiều của loại trong danh mục loại thương nhân. Hợp đồng với TNPP vì thế
  * xuất hiện ở cả hai bên.
  */
 const KIND_LABELS: Record<ContractKind, string> = {

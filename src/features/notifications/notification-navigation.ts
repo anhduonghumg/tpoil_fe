@@ -27,6 +27,11 @@ export function notificationPath(item: CommonNotification) {
   if (item.entityType === "SALES_TRANSPORT_REQUEST") return "/operations/sales-transport-requests";
   if (item.entityType === "SALES_INVOICE" && item.entityId && ["sales.invoice.accounting_changed", "sales.invoice.accounting_reviewed"].includes(item.eventType)) return `/sales/invoice-changes/${item.entityId}`;
   if (item.entityType === "SALES_INVOICE") return "/sales/invoices";
+  if (item.eventType === "sales.promise.unusual") {
+    const customer = item.metadata?.customerPartyId;
+    const from = item.metadata?.fromDate;
+    return "/sales/receivables?" + new URLSearchParams({ tab: "reliability", ...(typeof customer === "string" ? { customer } : {}), ...(typeof from === "string" ? { from } : {}) });
+  }
   if (item.category === "SALES_RECEIVABLE") return "/sales/receivables";
   if (item.entityType === "PURCHASE_RECEIPT") return "/operations/inventory-receipts";
   if (item.entityType === "SHIP_CHARTER_ORDER" && item.entityId) return `/operations/charter-orders/${item.entityId}`;

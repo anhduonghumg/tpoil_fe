@@ -251,10 +251,10 @@ export const BankingApi = {
 
   paymentQueue: () => apiCall<PaymentQueueResponse>("banking.paymentQueue").then(unwrap) as Promise<PaymentQueueResponse>,
 
-  outgoingQueue: (query: { bankAccountId?: string; keyword?: string; importId?: string }) =>
+  outgoingQueue: (query: { bankAccountId?: string; keyword?: string; importId?: string; fromDate?: string; toDate?: string }) =>
     apiCall<OutgoingQueueResponse>("banking.outgoingQueue", { query }).then(unwrap) as Promise<OutgoingQueueResponse>,
 
-  outgoingDone: (query: { bankAccountId?: string; keyword?: string; importId?: string; page: number; pageSize: number }) =>
+  outgoingDone: (query: { bankAccountId?: string; keyword?: string; importId?: string; fromDate?: string; toDate?: string; page: number; pageSize: number }) =>
     apiCall("banking.outgoingDone", { query }).then(unwrap) as Promise<{ total: number; page: number; pageSize: number; rows: OutgoingDoneRow[] }>,
 
   outgoingForTarget: (keys: string[]) =>

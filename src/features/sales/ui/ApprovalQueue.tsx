@@ -22,6 +22,7 @@ import {
   CloseOutlined,
   EditOutlined,
   EyeOutlined,
+  ExportOutlined,
   MoreOutlined,
   RollbackOutlined,
   WarningOutlined,
@@ -30,6 +31,8 @@ import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { PartySelect } from "../../../shared/ui/PartySelect";
+import { useAppSession } from "../../../shared/authz/AppSessionProvider";
+import { PERMS } from "../../../shared/authz/perms";
 import { FilterButton, FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
 import { CommonTable, DateColumnFilter, TextColumnFilter } from "../../../shared/ui/CommonTable";
 import type { CommonColumnTool } from "../../../shared/ui/CommonTable";
@@ -331,6 +334,8 @@ export function ApprovalQueue({
   toolbarSlot?: HTMLElement | null;
 }) {
   const navigate = useNavigate();
+  /** Người duyệt kiêm kho được chọn duyệt xong xuất kho luôn, khỏi vào màn Xuất kho bấm lần hai. */
+  const canIssue = useAppSession().permissions.has(PERMS.SALES_DELIVERY_CONFIRM);
   const [status, setStatus] = useState<SalesApprovalStatus>("PENDING");
   const [type, setType] = useState<SalesApprovalType | "ALL">("ALL");
   const [kind, setKind] = useState<SalesOrderKind | "ALL">("ALL");
@@ -392,6 +397,21 @@ export function ApprovalQueue({
     return Boolean(
       decideManyMutation.isPending &&
         decideManyMutation.variables?.decision === "APPROVE" &&
+        decideManyMutation.variables.ids.some((id) => requestIds.has(id)),
+    );
+  };
+
+  /** Đơn lẻ mới sinh lệnh xuất ngay khi duyệt; đơn lô chờ khách rút, đối ứng chờ mua về. */
+  const isIssuable = (group: QueueGroup) =>
+    canIssue &&
+    group.decidable.length > 0 &&
+    group.head.salesOrder?.kind === "SINGLE";
+
+  const isGroupIssuing = (group: QueueGroup) => {
+    const requestIds = new Set(group.decidable.map((request) => request.id));
+    return Boolean(
+      decideManyMutation.isPending &&
+        decideManyMutation.variables?.issue &&
         decideManyMutation.variables.ids.some((id) => requestIds.has(id)),
     );
   };
@@ -965,7 +985,7 @@ export function ApprovalQueue({
       key: "actions",
       // Rộng theo số nút của tab: chờ duyệt có duyệt + từ chối + ⋮, đã duyệt có trả về + ⋮,
       // các tab còn lại chỉ còn ⋮. Hẹp hơn mức này là nút ⋮ bị cắt thành "...".
-      width: status === "PENDING" ? 96 : status === "APPROVED" ? 68 : 40,
+      width: status === "PENDING" ? (canIssue ? 124 : 96) : status === "APPROVED" ? 68 : 40,
       fixed: "right",
       className: "data-grid-actions",
       onCell: orderCell,
@@ -985,6 +1005,18 @@ export function ApprovalQueue({
                     onClick={() => void approveGroups([group]).catch(() => undefined)}
                   />
                 </Tooltip>
+                {isIssuable(group) && (
+                  <Tooltip title="Duyệt + xuất kho (theo số kế hoạch, lô FIFO đề xuất)">
+                    <Button
+                      size="small"
+                      icon={<ExportOutlined />}
+                      loading={isGroupIssuing(group)}
+                      onClick={() =>
+                        void approveGroups([group], { issue: true }).catch(() => undefined)
+                      }
+                    />
+                  </Tooltip>
+                )}
                 <Tooltip title="Từ chối">
                   <Button
                     danger
@@ -1079,10 +1111,19 @@ export function ApprovalQueue({
     closeDecision();
   };
 
-  const approveGroups = async (groupsToApprove: QueueGroup[]) => {
+  const approveGroups = async (
+    groupsToApprove: QueueGroup[],
+    options: { issue?: boolean } = {},
+  ) => {
     const requests = groupsToApprove.flatMap((group) => group.decidable);
     if (!requests.length) return;
-    if (requests.length === 1) {
+    if (options.issue) {
+      await decideManyMutation.mutateAsync({
+        ids: requests.map((request) => request.id),
+        decision: "APPROVE",
+        issue: true,
+      });
+    } else if (requests.length === 1) {
       await decideMutation.mutateAsync({ id: requests[0].id, decision: "APPROVE" });
     } else {
       await decideManyMutation.mutateAsync({
@@ -1177,6 +1218,18 @@ export function ApprovalQueue({
             >
               Duyệt {selected.length}
             </Button>
+            {selectedGroups.some(isIssuable) && (
+              <Button
+                size="small"
+                icon={<ExportOutlined />}
+                loading={selectedGroups.some(isGroupIssuing)}
+                onClick={() =>
+                  void approveGroups(selectedGroups, { issue: true }).catch(() => undefined)
+                }
+              >
+                Duyệt + xuất kho {selected.length}
+              </Button>
+            )}
           </Space>
         </div>
       )}

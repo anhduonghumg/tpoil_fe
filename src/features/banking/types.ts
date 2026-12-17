@@ -306,6 +306,8 @@ export type BankTransactionListQuery = {
   keyword?: string;
   matchStatus?: BankTxnMatchStatus;
   reconciliationStatus?: BankTxnReconciliationStatus;
+  /** Màn tra cứu: OPEN = chưa khớp xong, MATCHED = đã khớp đủ, IGNORED = đã bỏ qua. */
+  state?: "OPEN" | "MATCHED" | "IGNORED";
   direction?: BankTxnDirection;
   confirmed?: "true" | "false" | "";
 };

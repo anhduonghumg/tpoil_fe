@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Segmented, Typography } from "antd";
-import { ImportOutlined, PlusOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, ImportOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { useBankTransactionDetail } from "../hooks";
 import type { BankTransactionItem } from "../types";
@@ -16,8 +16,9 @@ import "../banking.css";
 type Direction = "out" | "in" | "all";
 
 /**
- * Đối soát sao kê: một chỗ cho mọi dòng sao kê. Tiền ra → hồ sơ chi (mua TM, bảng kê TERM, chi
- * khác); tiền vào → công nợ khách (dùng chung màn Thu tiền của bán hàng); tất cả → tra cứu.
+ * Đối soát sao kê: một chỗ cho mọi dòng sao kê. Hàng chuyển chỉ có hai việc cần làm — Tiền ra →
+ * hồ sơ chi (mua TM, bảng kê TERM, chi khác); Tiền vào → công nợ khách (dùng chung màn Thu tiền
+ * của bán hàng). Tra cứu toàn bộ giao dịch là nút riêng, để không lẫn "xem lại" với "xử lý".
  * Import xong mở thẳng các dòng của lô vừa import.
  */
 export default function BankingReconcilePage() {
@@ -41,27 +42,33 @@ export default function BankingReconcilePage() {
     setSearchParams(next, { replace: true });
   };
 
-  const switcher = (
-    <Segmented<Direction>
-      size="small"
-      value={direction}
-      onChange={(value) => update({ direction: value === "out" ? undefined : value })}
-      options={[
-        { value: "out", label: "Tiền ra" },
-        { value: "in", label: "Tiền vào" },
-        { value: "all", label: "Tất cả giao dịch" },
-      ]}
-    />
-  );
+  const lookup = direction === "all";
 
   return (
     <div className="bank-page">
       <div className="bank-page-header">
-        <Typography.Title level={4}>
-          Ngân hàng <span className="bank-page-separator">/</span> Đối soát sao kê
-        </Typography.Title>
+        <div className="bank-page-heading">
+          <Typography.Title level={4}>
+            Ngân hàng <span className="bank-page-separator">/</span> {lookup ? "Tra cứu sao kê" : "Đối soát sao kê"}
+          </Typography.Title>
+          {lookup ? null : (
+            <Segmented<Direction>
+              className="bank-direction-switch"
+              value={direction}
+              onChange={(value) => update({ direction: value === "out" ? undefined : value })}
+              options={[
+                { value: "out", label: "Tiền ra" },
+                { value: "in", label: "Tiền vào" },
+              ]}
+            />
+          )}
+        </div>
         <div className="bank-page-actions">
-          {switcher}
+          {lookup ? (
+            <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => update({ direction: undefined })}>Về đối soát</Button>
+          ) : (
+            <Button size="small" icon={<SearchOutlined />} onClick={() => update({ direction: "all", import: undefined })}>Tra cứu sao kê</Button>
+          )}
           <Button size="small" icon={<PlusOutlined />} onClick={() => setManualOpen(true)}>Thêm giao dịch</Button>
           <Button size="small" type="primary" icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>Import sao kê</Button>
         </div>

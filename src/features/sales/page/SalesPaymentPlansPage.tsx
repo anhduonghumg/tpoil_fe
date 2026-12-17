@@ -158,7 +158,7 @@ export default function SalesPaymentPlansPage() {
       label: "Lọc kế toán phụ trách",
       active: Boolean(accountingOwnerEmpId),
       render: (close) => (
-        <EmployeeSelect
+        <EmployeeSelect departmentCode="TCKT"
           size="small"
           allowClear
           value={accountingOwnerEmpId}

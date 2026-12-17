@@ -7,7 +7,6 @@ import { Link } from "react-router-dom";
 import { CommonTable } from "../../../shared/ui/CommonTable";
 import { MobileActiveFilters, MobileList, MobileListItem, MobileListToolbar, MobileListValues } from "../../../shared/ui/MobileList";
 import { useIsMobile } from "../../../shared/ui/mobile";
-import { RefreshButton } from "../../../shared/ui/TableFilter";
 import { notify } from "../../../shared/lib/notification";
 import {
   useBankAccountsOptions,
@@ -22,6 +21,7 @@ import {
 import type { OutgoingDoneRow, OutgoingGroup, OutgoingQueueRow, OutgoingSuggestion } from "../types";
 import { accountText, formatMoney, sourceTag } from "../lib/format";
 import { TxnMatchDrawer } from "./TxnMatchDrawer";
+import { BankFilterBar, rangeQuery, type DateRange } from "./BankFilterBar";
 import "../../../shared/ui/data-grid.css";
 import "../banking.css";
 
@@ -66,6 +66,7 @@ export function OutgoingReconcilePanel({
   const [searchText, setSearchText] = useState("");
   const [keyword, setKeyword] = useState("");
   const [bankAccountId, setBankAccountId] = useState<string>();
+  const [range, setRange] = useState<DateRange>(null);
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [withPairs, setWithPairs] = useState(true);
   const [donePage, setDonePage] = useState(1);
@@ -77,7 +78,7 @@ export function OutgoingReconcilePanel({
   const [unmatchRow, setUnmatchRow] = useState<OutgoingDoneRow | null>(null);
   const [unmatchReason, setUnmatchReason] = useState("");
 
-  const filter = { bankAccountId, keyword: keyword || undefined, importId };
+  const filter = { bankAccountId, keyword: keyword || undefined, importId, ...rangeQuery(range) };
   const queueQuery = useOutgoingQueue(filter);
   const accountsQuery = useBankAccountsOptions();
   const autoMatch = useOutgoingAutoMatch();
@@ -91,8 +92,8 @@ export function OutgoingReconcilePanel({
   /* Chưa chọn tab: mở nhóm đầu tiên đang có việc, khỏi bấm qua bảng trống. */
   const activeTab: Tab = tab ?? ((["sure", "review", "unknown", "internal"] as Tab[]).find((key) => (counts?.[key as OutgoingGroup] ?? 0) > 0) ?? "sure");
   const doneQuery = useOutgoingDone({ ...filter, page: donePage, pageSize: 30 }, activeTab === "done");
-  useEffect(() => { setSelectedKeys([]); setMobilePage(1); }, [activeTab, keyword, bankAccountId, importId]);
-  useEffect(() => setDonePage(1), [keyword, bankAccountId, importId]);
+  useEffect(() => { setSelectedKeys([]); setMobilePage(1); }, [activeTab, keyword, bankAccountId, importId, range]);
+  useEffect(() => setDonePage(1), [keyword, bankAccountId, importId, range]);
 
   const rows = useMemo(() => (queueQuery.data?.rows ?? []).filter((row) => row.group === activeTab), [queueQuery.data, activeTab]);
   const selectedRows = rows.filter((row) => selectedKeys.includes(row.id));
@@ -246,12 +247,17 @@ export function OutgoingReconcilePanel({
   const accountOptions = ((accountsQuery.data ?? []) as any[]).map((item) => ({ value: item.id, label: accountText(item) }));
 
   const toolbar = (
-    <div className="bank-tabs-extra">
-      <Input allowClear size="small" style={{ width: 220 }} prefix={<SearchOutlined />} placeholder="Nội dung, người nhận, mã GD" value={searchText}
-        onChange={(event) => { setSearchText(event.target.value); if (!event.target.value) setKeyword(""); }} onPressEnter={() => setKeyword(searchText.trim())} />
-      <Select size="small" allowClear placeholder="Mọi tài khoản" style={{ width: 170 }} value={bankAccountId} onChange={setBankAccountId} options={accountOptions} />
-      <RefreshButton loading={queueQuery.isFetching} onClick={() => { queueQuery.refetch(); if (activeTab === "done") doneQuery.refetch(); }} />
-    </div>
+    <BankFilterBar
+      keyword={keyword}
+      onKeyword={setKeyword}
+      accounts={(accountsQuery.data ?? []) as any[]}
+      bankAccountId={bankAccountId}
+      onBankAccount={setBankAccountId}
+      range={range}
+      onRange={setRange}
+      loading={queueQuery.isFetching}
+      onRefresh={() => { queueQuery.refetch(); if (activeTab === "done") doneQuery.refetch(); }}
+    />
   );
 
   const undeclared = [...new Set(rows.map((row) => row.recognition?.undeclaredCompanyAccount).filter(Boolean))];
@@ -262,9 +268,12 @@ export function OutgoingReconcilePanel({
       {mobile ? (
         <Select size="small" style={{ width: "100%", marginBottom: 8 }} value={activeTab} onChange={(key) => setTab(key)} options={tabItems.map((item) => ({ value: item.key, label: `${TAB_LABEL[item.key as Tab]}${item.key !== "done" ? ` (${counts?.[item.key as OutgoingGroup] ?? 0})` : ""}` }))} />
       ) : (
-        <div className="bank-tabs">
-          <Tabs activeKey={activeTab} items={tabItems} onChange={(key) => setTab(key as Tab)} tabBarExtraContent={{ left: headerExtra, right: toolbar }} />
-        </div>
+        <>
+          {toolbar}
+          <div className="bank-tabs">
+            <Tabs activeKey={activeTab} items={tabItems} onChange={(key) => setTab(key as Tab)} tabBarExtraContent={headerExtra ? { left: headerExtra } : undefined} />
+          </div>
+        </>
       )}
 
       {importId ? (

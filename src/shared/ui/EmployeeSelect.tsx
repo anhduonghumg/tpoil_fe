@@ -21,6 +21,7 @@ export interface EmployeeSelectResponse {
 
 export interface EmployeeSelectProps
   extends Omit<SelectProps<OptionValue>, "options" | "loading" | "onChange"> {
+  departmentCode?: string;
   value?: OptionValue | null;
   onChange?: (value: OptionValue | null) => void;
 }
@@ -37,6 +38,7 @@ function useDebouncedValue<T>(value: T, delay = 300): T {
 }
 
 async function fetchEmployeeOptions(params: {
+  departmentCode?: string;
   keyword?: string;
   page: number;
   pageSize: number;
@@ -44,6 +46,7 @@ async function fetchEmployeeOptions(params: {
   const res = await apiCall<ApiResponse<any>>("employee.select", {
     query: {
       keyword: params.keyword,
+      departmentCode: params.departmentCode,
       page: params.page,
       pageSize: params.pageSize,
     },
@@ -72,6 +75,7 @@ async function fetchEmployeeOptions(params: {
 export const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
   value,
   onChange,
+  departmentCode,
   placeholder = "Chọn nhân viên",
   allowClear = true,
   disabled,
@@ -84,10 +88,11 @@ export const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage } =
     useInfiniteQuery({
-      queryKey: ["employee", "select", debouncedSearch],
+      queryKey: ["employee", "select", departmentCode, debouncedSearch],
       queryFn: ({ pageParam }) =>
         fetchEmployeeOptions({
           keyword: debouncedSearch || undefined,
+          departmentCode,
           page: pageParam as number,
           pageSize: PAGE_SIZE,
         }),

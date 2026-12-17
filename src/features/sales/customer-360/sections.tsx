@@ -306,7 +306,7 @@ export function ProfileSection({ data }: { data: Customer360 }) {
             ["Loại thương nhân", customer.merchantRole ? `${customer.merchantRole} (${customer.merchantLabel})` : "Chưa phân loại"],
             ["Nhóm khách", customer.groupName],
             ["Điện thoại", phone(customer.contactPhone)],
-            ["Email", customer.contactEmail ? <a href={`mailto:${customer.contactEmail}`}>{customer.contactEmail}</a> : null],
+            ["Email", customer.contactEmail ? <a href={`mailto:${customer.contactEmail.split(/[;,\s]+/).filter(Boolean).join(",")}`}>{customer.contactEmail}</a> : null],
             ["Địa chỉ xuất hóa đơn", customer.billingAddress],
             ["Địa chỉ giao hàng", customer.shippingAddress],
             ["Kỳ thanh toán", customer.paymentTermDays == null ? null : `${customer.paymentTermDays} ngày`],

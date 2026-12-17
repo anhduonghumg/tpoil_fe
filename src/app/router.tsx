@@ -1,31 +1,35 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, useParams } from "react-router-dom";
 import AppLayout from "../shared/components/Layout/AppLayout";
 import { PrivateShell } from "./PrivateShell";
 import RequireAnonymous from "./RequireAnonymous";
 import { RouteGuard } from "../shared/authz/RouteGuard";
 import { PERMS } from "../shared/authz/perms";
+import type { Need } from "../shared/authz/authz";
 import { lazyPage } from "./lazyPage";
+import { registerAppRoutes } from "./routeTable";
 
 // Mỗi màn một file riêng, chỉ tải khi mở. Màn mới cũng khai báo bằng lazyPage, không import thẳng.
 const SupplierPayablesPage = lazyPage(() => import("../features/supplier-payables/SupplierPayablesPage"));
 const DailyStockReconciliationPage = lazyPage(() => import("../features/operations/DailyStockReconciliationPage"));
+const MisaReconciliationPage = lazyPage(() => import("../features/operations/MisaReconciliationPage"));
 const Login = lazyPage(() => import("../features/auth/pages/Login"));
 const ProfilePage = lazyPage(() => import("../features/auth/pages/ProfilePage"));
 const Dashboard = lazyPage(() => import("../features/dashboard/pages/Dashboard"));
 const MyTasksPage = lazyPage(() => import("../features/workflow/page/MyTasksPage"));
 const UsersList = lazyPage(() => import("../features/employees/page/UsersList"));
-const UserDetail = lazyPage(() => import("../features/employees/page/UserDetail"));
 const DepartmentsPage = lazyPage(() => import("../features/departments/page/DepartmentsPage"));
 const ContractsPage = lazyPage(() => import("../features/contracts/page/ContractsPage"));
 const ContractTypesPage = lazyPage(() => import("../features/contract-types/page/ContractTypesPage"));
 const CustomerPage = lazyPage(() => import("../features/customers/page/CustomersPage").then((m) => ({ default: m.CustomerPage })));
 const ContractsExpiryReportPage = lazyPage(() => import("../features/contracts/ui/ContractsExpiryReportPage").then((m) => ({ default: m.ContractsExpiryReportPage })));
 const ContractsModuleLayout = lazyPage(() => import("../features/contracts/ui/ContractsModuleLayout").then((m) => ({ default: m.ContractsModuleLayout })));
+const ArchivePage = lazyPage(() => import("../features/archive/ArchivePage"));
 const BackupPage = lazyPage(() => import("../features/backups/BackupPage"));
 const CronJobsPage = lazyPage(() => import("../features/cron/page/CronJobsPage"));
 const AuditLogPage = lazyPage(() => import("../features/audit/page/AuditLogPage"));
 const RolesPage = lazyPage(() => import("../features/rbac/roles/page/RolesPage"));
 const UsersPage = lazyPage(() => import("../features/users/page/UsersPage"));
+const MerchantTypesPage = lazyPage(() => import("../features/merchant-types/MerchantTypesPage"));
 const CustomerGroupsPage = lazyPage(() => import("../features/customer-groups/page/CustomerGroupsPage").then((m) => ({ default: m.CustomerGroupsPage })));
 const PurchaseOrdersPage = lazyPage(() => import("../features/purchases/page/PurchaseOrdersPage"));
 const RetailPurchaseCreatePage = lazyPage(() => import("../features/purchases/page/RetailPurchaseCreatePage"));
@@ -126,6 +130,16 @@ const ShippingAgentRegistrationListPage = lazyPage(() => import("../features/ope
 const OpeningBalancesPage = lazyPage(() => import("../features/opening-balances/OpeningBalancesPage"));
 const SigningSettingsPage = lazyPage(() => import("../features/signing/SigningSettingsPage"));
 const NotificationsCenterPage = lazyPage(() => import("../features/notifications/page/NotificationsCenterPage"));
+
+function EmployeeDetailRedirect() {
+  const { id } = useParams();
+  const to = id === "new" ? "/employees?new=1" : `/employees?edit=${encodeURIComponent(id ?? "")}`;
+  return <Navigate to={to} replace />;
+}
+
+/** Đối soát MISA: người kho, kế toán đối chiếu hoặc kế toán hóa đơn đều xem được (một trong các quyền). */
+const MISA_RECONCILIATION_NEED: Need = ({ permissions }) =>
+  [PERMS.OPERATIONS_VIEW, PERMS.SALES_RECONCILE, PERMS.SALES_INVOICE_VIEW].some((permission) => permissions.has(permission));
 
 export const router = createBrowserRouter([
   {
@@ -518,6 +532,14 @@ export const router = createBrowserRouter([
               </RouteGuard>
             ),
           },
+          {
+            path: "operations/misa-reconciliation",
+            element: (
+              <RouteGuard need={MISA_RECONCILIATION_NEED}>
+                <MisaReconciliationPage />
+              </RouteGuard>
+            ),
+          },
           { path: "operations/inventory-matrix", element: <InventoryMatrixReportPage /> },
           { path: "operations/expected-inventory", element: <ExpectedInventoryPage /> },
           { path: "operations/reservations", element: <WarehouseReservationPage /> },
@@ -583,7 +605,8 @@ export const router = createBrowserRouter([
             element: <RouteGuard need={PERMS.BANKING_VIEW}><BankPurposesPage /></RouteGuard>,
           },
           { path: "employees", element: <UsersList /> },
-          { path: "employees/:id", element: <UserDetail /> },
+          // Trang chi tiết cũ đã bỏ: đường dẫn cũ mở thẳng cửa sổ sửa/tạo trên danh sách nhân viên.
+          { path: "employees/:id", element: <EmployeeDetailRedirect /> },
           { path: "department", element: <DepartmentsPage /> },
           {
             path: "customers",
@@ -609,12 +632,14 @@ export const router = createBrowserRouter([
               { path: "expiry-report", element: <ContractsExpiryReportPage /> },
             ],
           },
+          { path: "archive", element: <RouteGuard need={({permissions})=>permissions.has("archive.view") || permissions.has("archive.manage")}><ArchivePage /></RouteGuard> },
           { path: "contractTypes", element: <ContractTypesPage /> },
           { path: "cron", element: <CronJobsPage /> },
           { path: "settings/audit-logs", element: <AuditLogPage /> },
           { path: "settings/roles", element: <RolesPage /> },
           { path: "settings/backups", element: <RouteGuard need={PERMS.SYSTEM_RBAC_ADMIN}><BackupPage /></RouteGuard> },
           { path: "settings/customer-groups", element: <CustomerGroupsPage /> },
+          { path: "settings/merchant-types", element: <MerchantTypesPage /> },
           { path: "settings/products", element: <ProductsPage /> },
           { path: "settings/inventory", element: <SupplierLocationsPage /> },
           {
@@ -655,3 +680,5 @@ export const router = createBrowserRouter([
     ],
   },
 ]);
+
+registerAppRoutes(router.routes);

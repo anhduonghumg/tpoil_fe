@@ -451,6 +451,7 @@ export const ROUTES = {
   salesOrders: {
     list: ["GET", "/sales-orders"] as RouteTuple,
     statusCounts: ["GET", "/sales-orders/status-counts"] as RouteTuple,
+    nccReleaseList: ["GET", "/sales-orders/ncc-release-list"] as RouteTuple,
     creditPreview: ["GET", "/sales-orders/credit-preview"] as RouteTuple,
     create: ["POST", "/sales-orders"] as RouteTuple,
     detail: ["GET", "/sales-orders/:id"] as RouteTuple,
@@ -627,6 +628,7 @@ export const ROUTES = {
     list: ["GET", "/receivables"] as RouteTuple,
     aging: ["GET", "/receivables/aging"] as RouteTuple,
     creditManagement: ["GET", "/receivables/credit-management"] as RouteTuple,
+    paymentReliability: ["GET", "/receivables/payment-reliability"] as RouteTuple,
     annualCreditIndicators: ["GET", "/receivables/credit-indicators/annual"] as RouteTuple,
     collectionPlans: ["GET", "/receivables/collection-plans"] as RouteTuple,
     createCollectionPlan: ["POST", "/receivables/collection-plans"] as RouteTuple,

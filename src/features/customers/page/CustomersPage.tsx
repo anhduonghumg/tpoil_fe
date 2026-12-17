@@ -64,6 +64,7 @@ export const CustomerPage: React.FC<{
     salesOwnerEmpId: undefined,
     accountingOwnerEmpId: undefined,
     documentOwnerEmpId: undefined,
+    managerOwnerEmpId: undefined,
   });
 
   const [upsertState, setUpsertState] = useState<{
@@ -233,6 +234,7 @@ export const CustomerPage: React.FC<{
       salesOwnerEmpId: filters.salesOwnerEmpId,
       accountingOwnerEmpId: filters.accountingOwnerEmpId,
       documentOwnerEmpId: filters.documentOwnerEmpId,
+      managerOwnerEmpId: filters.managerOwnerEmpId,
     }),
     [
       filters.code,
@@ -244,6 +246,7 @@ export const CustomerPage: React.FC<{
       filters.salesOwnerEmpId,
       filters.accountingOwnerEmpId,
       filters.documentOwnerEmpId,
+      filters.managerOwnerEmpId,
     ],
   );
 

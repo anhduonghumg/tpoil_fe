@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, Empty, Input, Modal, Pagination, Space, Tag } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuthz } from "../../../shared/authz/AuthzProvider";
+import { useAppSession } from "../../../shared/authz/AppSessionProvider";
 import { CommonTable } from "../../../shared/ui/CommonTable";
 import { MobileList, MobileListItem, MobileListValues } from "../../../shared/ui/MobileList";
 import { useIsMobile } from "../../../shared/ui/mobile";
@@ -14,8 +14,8 @@ const qty = (value: unknown) => Number(value ?? 0).toLocaleString("vi-VN", { max
 
 export function ReceiptAdjustmentQueuePanel() {
   const mobile = useIsMobile();
-  const auth = useAuthz();
-  const canReview = auth.raw.some((permission) => permission === "operations.warehouse.manage" || permission === "system.rbac.admin");
+  const { permissions } = useAppSession();
+  const canReview = permissions.has("operations.warehouse.manage") || permissions.has("system.rbac.admin");
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ReceiptAdjustmentRequest | null>(null);

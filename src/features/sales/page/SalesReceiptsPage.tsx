@@ -19,10 +19,11 @@ import { useAllocateBankReceipt, useBankReceiptSuggestions, usePostBankReceiptsF
 import { ReverseReceiptModal } from "../ui/ReverseReceiptModal";
 import { formatMoney } from "../ui/labels";
 import { PageHeader } from "../../../shared/ui/PageHeader";
-import { FilterTags, RefreshButton } from "../../../shared/ui/TableFilter";
+import { FilterTags } from "../../../shared/ui/TableFilter";
 import "../../../shared/ui/data-grid.css";
 import "../../banking/banking.css";
 import { RecognitionTag } from "../../banking/ui/RecognitionTag";
+import { BankFilterBar, rangeQuery, type DateRange } from "../../banking/ui/BankFilterBar";
 
 const receiptStatusLabel: Record<string, { label: string; color: string }> = {
   PENDING: { label: "Chờ xử lý", color: "gold" },
@@ -197,6 +198,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
   const [tab, setTab] = useState<QueueTab>("ready");
   const [bankAccountId, setBankAccountId] = useState<string>();
   const [bankAccountSearch, setBankAccountSearch] = useState<string>();
+  const [range, setRange] = useState<DateRange>(null);
   const [keyword, setKeyword] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -219,7 +221,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
   const restore = useRestoreBankTransaction();
   const [reversingRow, setReversingRow] = useState<BankTransactionItem | null>(null);
   const ignoreMany = useIgnoreBankTransactions();
-  const txQuery = useIncomingBankTransactions({ direction: "IN", bankAccountId, bankAccountSearch, keyword: keyword || undefined, confirmed: "" });
+  const txQuery = useIncomingBankTransactions({ direction: "IN", bankAccountId, bankAccountSearch, keyword: keyword || undefined, confirmed: "", ...rangeQuery(range) });
   const rows: BankTransactionItem[] = (txQuery.data as any)?.data ?? [];
   const pendingRows = useMemo(() => rows.filter(isPending), [rows]);
   const recognitionQuery = useRecognizeBankTransactions(pendingRows.map((row) => row.id));
@@ -282,7 +284,7 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
   useEffect(() => {
     setSelectedKeys([]);
     setMobilePage(1);
-  }, [bankAccountId, bankAccountSearch, keyword]);
+  }, [bankAccountId, bankAccountSearch, keyword, range]);
 
   const switchTab = (next: QueueTab) => {
     setTab(next);
@@ -636,8 +638,21 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
           </> : undefined
         }
       />}
-      {/* Nhóm việc là tab có số đếm (cùng kiểu Đối soát sao kê tiền ra); ô tìm và tài khoản nằm trên hàng tab. */}
+      {/* Cùng khung Đối soát sao kê tiền ra: thanh lọc chung ở trên, nhóm việc là tab có số đếm ở dưới. */}
       {!mobile ? (
+        <>
+        <BankFilterBar
+          keyword={keyword}
+          onKeyword={setKeyword}
+          accounts={(accountsQuery.data ?? []) as any[]}
+          bankAccountId={bankAccountId}
+          onBankAccount={(value) => { setBankAccountId(value); setBankAccountSearch(undefined); }}
+          range={range}
+          onRange={setRange}
+          status={recognitionQuery.isFetching ? <span className="bank-note">Đang nhận diện…</span> : null}
+          loading={txQuery.isFetching}
+          onRefresh={() => { txQuery.refetch(); recognitionQuery.refetch(); otherQuery.refetch(); }}
+        />
         <div className="bank-tabs">
           <Tabs
             activeKey={tab}
@@ -652,18 +667,9 @@ export function SalesReceiptsPanel({ embedded = false }: { embedded?: boolean })
               const text = `${label}${count ? ` (${count})` : ""}`;
               return { key, label: attention && count ? <span className="bank-tab-attention">{text}</span> : text };
             })}
-            tabBarExtraContent={{
-              right: (
-                <div className="bank-tabs-extra">
-                  {recognitionQuery.isFetching ? <span className="bank-note">Đang nhận diện…</span> : null}
-                  <Input allowClear size="small" style={{ width: 180 }} prefix={<SearchOutlined />} placeholder="Nội dung, người chuyển" value={searchDraft}
-                    onChange={(event) => { setSearchDraft(event.target.value); if (!event.target.value) setKeyword(""); }} onPressEnter={() => setKeyword(searchDraft.trim())} />
-                  <RefreshButton loading={txQuery.isFetching} onClick={() => { txQuery.refetch(); recognitionQuery.refetch(); otherQuery.refetch(); }} />
-                </div>
-              ),
-            }}
           />
         </div>
+        </>
       ) : (
         <Select size="small" style={{ width: "100%" }} value={tab} onChange={(key) => switchTab(key)} options={[
           { value: "ready", label: `Sẵn sàng ghi nhận (${groups.ready.length})` },

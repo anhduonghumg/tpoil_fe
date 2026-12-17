@@ -19,7 +19,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { CommonTable } from "../../../shared/ui/CommonTable";
+import { CommonTable, TextColumnFilter } from "../../../shared/ui/CommonTable";
 import { SearchOutlined, SettingOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";
@@ -157,7 +157,7 @@ export default function CreditConfigPage() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           Kế toán phụ trách
         </Typography.Text>
-        <EmployeeSelect
+        <EmployeeSelect departmentCode="TCKT"
           allowClear
           style={{ width: "100%" }}
           placeholder="Mọi kế toán"
@@ -209,6 +209,7 @@ export default function CreditConfigPage() {
     {
       title: "Khách hàng",
       key: "customer",
+      width: 280,
       render: (_, row) => (
         <div>
           <div>{row.name}</div>
@@ -462,6 +463,18 @@ export default function CreditConfigPage() {
         size="small"
         loading={query.isLoading}
         columns={columns}
+        columnTools={{
+          customer: {
+            label: "Lọc khách hàng",
+            active: Boolean(keyword.trim()),
+            render: (close) => <TextColumnFilter label="Tên, mã hoặc MST khách hàng" value={keyword} onApply={(value) => { setKeyword(value ?? ""); setSearchText(value ?? ""); setPage(1); }} close={close} />,
+          },
+          accountant: {
+            label: "Lọc kế toán phụ trách",
+            active: Boolean(accountingOwnerEmpId),
+            render: (close) => <EmployeeSelect departmentCode="TCKT" size="small" allowClear value={accountingOwnerEmpId} placeholder="Mọi kế toán" onChange={(value) => { setAccountingOwnerEmpId(value ?? undefined); setPage(1); close(); }} />,
+          },
+        }}
         dataSource={query.data?.items ?? []}
         scroll={{ x: 1250 }}
         rowClassName={(row) => (row.isOverLimit || row.hasOverdue ? "sales-row-attention" : "")}

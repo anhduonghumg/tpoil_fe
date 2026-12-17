@@ -25,7 +25,7 @@ const STATUSES: { value: CustomerStatus; label: string }[] = [
   { value: "Active", label: "Đang hoạt động" }, { value: "Inactive", label: "Ngừng hoạt động" }, { value: "Blacklisted", label: "Danh sách đen" },
 ];
 const TEXT_FIELDS = [{ key: "code", label: "Mã đối tác" }, { key: "name", label: "Tên đối tác" }, { key: "taxCode", label: "Mã số thuế" }, { key: "billingAddress", label: "Địa chỉ xuất hóa đơn" }] as const;
-const OWNER_FIELDS = [{ key: "salesOwnerEmpId", label: "Kinh doanh" }, { key: "accountingOwnerEmpId", label: "Kế toán" }, { key: "documentOwnerEmpId", label: "Chứng từ" }] as const;
+const OWNER_FIELDS = [{ key: "salesOwnerEmpId", label: "Kinh doanh" }, { key: "accountingOwnerEmpId", label: "Kế toán" }, { key: "documentOwnerEmpId", label: "Chứng từ" }, { key: "managerOwnerEmpId", label: "Người quản lý" }] as const;
 
 const CustomerFiltersBase: React.FC<Props> = ({ value, onChange, onCreate, onImport, loading, sidebarOpen, onToggleSidebar, printMenu, summary, pagination }) => {
   const mobile = useIsMobile();
@@ -57,7 +57,7 @@ const CustomerFiltersBase: React.FC<Props> = ({ value, onChange, onCreate, onImp
   const panel = <Form form={form} layout="vertical" size="small" onFinish={apply} className="customer-filter-panel">
     {TEXT_FIELDS.map(field => <Form.Item key={field.key} name={field.key} label={field.label}><Input size="small" allowClear placeholder={field.label} /></Form.Item>)}
     <Form.Item name="status" label="Trạng thái"><Select size="small" allowClear placeholder="Tất cả trạng thái" options={STATUSES} /></Form.Item>
-    {OWNER_FIELDS.map(field => <Form.Item key={field.key} name={field.key} label={field.label}><EmployeeSelect allowClear placeholder={`Chọn ${field.label.toLowerCase()}`} /></Form.Item>)}
+    {OWNER_FIELDS.map(field => <Form.Item key={field.key} name={field.key} label={field.label}><EmployeeSelect departmentCode={field.key === "accountingOwnerEmpId" ? "TCKT" : undefined} allowClear placeholder={`Chọn ${field.label.toLowerCase()}`} /></Form.Item>)}
     <Space style={{ display: "flex", justifyContent: "flex-end" }}><Button size="small" onClick={reset}>Đặt lại</Button><Button size="small" type="primary" htmlType="submit" loading={loading}>Áp dụng</Button></Space>
   </Form>;
   const actions = <>

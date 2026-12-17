@@ -29,6 +29,7 @@ import {
   SalesPaymentPlansApi,
 } from "./api";
 import type {
+  BulkDecideResult,
   CreateInvoiceCorrectionInput,
   AllocateBankReceiptPayload,
   PostBankReceiptFifoItem,
@@ -1720,6 +1721,23 @@ export function useConfirmQuickEntry() {
  * Duyệt/từ chối nhiều yêu cầu. Backend xử lý từng cái độc lập nên kết quả có thể thành
  * công một phần — thông báo phải nói rõ cái nào hỏng, đừng gộp thành "xong".
  */
+function notifyIssueResult(issue: NonNullable<BulkDecideResult["issue"]>) {
+  const problems = [
+    ...issue.results
+      .filter((row) => !row.ok)
+      .map((row) => `${row.deliveryNo ?? row.id}: ${row.message ?? "lỗi"}`),
+    ...issue.skippedOrderNos.map((orderNo) => `${orderNo}: chưa có lệnh xuất sẵn sàng`),
+  ];
+  if (problems.length) {
+    notify.warning(
+      `Xuất kho ${issue.confirmed} lệnh; còn ${problems.length} phải xử lý ở màn Xuất kho: ` +
+        problems.slice(0, 3).join("; "),
+    );
+  } else if (issue.confirmed) {
+    notify.success(`Đã xuất kho ${issue.confirmed} lệnh`);
+  }
+}
+
 export function useDecideManyApprovals() {
   const client = useQueryClient();
   return useMutation({
@@ -1727,18 +1745,25 @@ export function useDecideManyApprovals() {
       ids,
       decision,
       note,
+      issue,
     }: {
       ids: string[];
       decision: "APPROVE" | "REJECT";
       note?: string;
+      /** Duyệt xong xác nhận xuất kho luôn (người duyệt có quyền kho). */
+      issue?: boolean;
     }) =>
       decision === "APPROVE"
-        ? SalesApprovalsApi.approveMany(ids, note)
+        ? SalesApprovalsApi.approveMany(ids, note, issue)
         : SalesApprovalsApi.rejectMany(ids, note ?? ""),
     onSuccess: (result, variables) => {
       client.invalidateQueries({ queryKey: ["salesApprovals"] });
       client.invalidateQueries({ queryKey: ["salesOrders"] });
       client.invalidateQueries({ queryKey: ["salesWithdrawals"] });
+      if (result.issue) {
+        client.invalidateQueries({ queryKey: ["salesDeliveries"] });
+        notifyIssueResult(result.issue);
+      }
       const verb = variables.decision === "APPROVE" ? "duyệt" : "từ chối";
       if (result.failed.length) {
         notify.warning(

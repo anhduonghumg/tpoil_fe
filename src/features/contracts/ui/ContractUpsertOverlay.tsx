@@ -1,3 +1,4 @@
+import { ArchiveLocation } from "../../../shared/ui/ArchiveLocation";
 // features/contracts/ui/ContractUpsertOverlay.tsx
 import React, { useEffect, useState } from "react";
 import { Form } from "antd";
@@ -285,6 +286,7 @@ const ContractUpsertFormContent: React.FC<ContractUpsertFormContentProps> = ({
 
   return (
     <>
+      <ArchiveLocation source="contract" id={isEdit ? detail?.id : undefined} />
       <ContractCompactForm
         form={form}
         onFinish={handleFinish}

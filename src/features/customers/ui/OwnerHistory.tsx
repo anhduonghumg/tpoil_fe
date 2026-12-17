@@ -7,7 +7,7 @@ import { extractApiError } from "../../../shared/lib/httpError";
 import { notify } from "../../../shared/lib/notification";
 import { useCan } from "../../../shared/authz/useCan";
 
-export type OwnerRole = "SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL";
+export type OwnerRole = "SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL" | "MANAGER";
 
 type OwnerChange = {
   id: string;
@@ -23,7 +23,7 @@ type OwnerChange = {
   cancelReason: string | null;
 };
 
-const ROLE: Record<OwnerRole, string> = { SALES: "Kinh doanh", ACCOUNTING: "Kế toán", DOCUMENT: "Chứng từ", LEGAL: "Pháp chế" };
+const ROLE: Record<OwnerRole, string> = { SALES: "Kinh doanh", ACCOUNTING: "Kế toán", DOCUMENT: "Chứng từ", LEGAL: "Pháp chế", MANAGER: "Người quản lý" };
 const SOURCE: Record<OwnerChange["source"], string> = { CREATE: "Tạo khách", EDIT: "Sửa hồ sơ", IMPORT: "Nhập Excel", BACKFILL: "Mốc ban đầu" };
 
 /**

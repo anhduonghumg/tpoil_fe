@@ -27,7 +27,7 @@ export default function BankingReportsPage() {
       />
     </div>
   );
-
+ 
   return (
     <div className="bank-page">
       <div className="bank-page-header">

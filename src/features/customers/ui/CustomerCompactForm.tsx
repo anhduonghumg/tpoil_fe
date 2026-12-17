@@ -28,7 +28,7 @@ import type {
   PartnerRole,
   PartyType,
 } from "../types";
-import { MERCHANT_ROLE_HINTS, MERCHANT_ROLE_LABELS } from "../types";
+import { merchantDirection, useMerchantTypes } from "../../merchant-types/api";
 import { OwnerHistoryModal, type OwnerRole } from "./OwnerHistory";
 import { notify, notifyApiError } from "../../../shared/lib/notification";
 import { normalizeCode } from "../../../shared/lib/helper";
@@ -37,17 +37,6 @@ import TextArea from "antd/es/input/TextArea";
 import { EmployeeSelect } from "../../../shared/ui/EmployeeSelect";
 import CustomerGroupSelect from "./CustomerGroupSelect";
 
-/**
- * Ba loại thương nhân xăng dầu. Thay cho bộ "Vai trò" (Đại lý/Bán lẻ/Bán buôn) cũ vốn
- * chồng lấn với chính nó và với "Loại hình" — cùng một chuyện khai ba chỗ.
- */
-const MERCHANT_ROLE_OPTIONS = (Object.keys(MERCHANT_ROLE_LABELS) as MerchantRole[]).map(
-  (value) => ({
-    value,
-    label: `${value} — ${MERCHANT_ROLE_LABELS[value]}`,
-    title: MERCHANT_ROLE_HINTS[value],
-  }),
-);
 
 /**
  * Khách hàng / Nhà cung cấp không nằm trong danh sách này: hai vai trò đó được suy ra từ
@@ -103,13 +92,14 @@ interface CustomerCompactFormProps {
   customerId?: string;
 }
 
-type OwnerField = "salesOwnerEmpId" | "accountingOwnerEmpId" | "documentOwnerEmpId" | "legalOwnerEmpId";
-/** 4 người phụ trách: mỗi người đổi một ngày riêng, có lịch sử riêng. Kinh doanh không áp dụng cho NCC. */
+type OwnerField = "salesOwnerEmpId" | "accountingOwnerEmpId" | "documentOwnerEmpId" | "legalOwnerEmpId" | "managerOwnerEmpId";
+/** 5 người phụ trách: mỗi người đổi một ngày riêng, có lịch sử riêng. Kinh doanh không áp dụng cho NCC. */
 const OWNER_SLOTS: { role: OwnerRole; field: OwnerField; label: string; placeholder: string }[] = [
   { role: "SALES", field: "salesOwnerEmpId", label: "Kinh doanh", placeholder: "Chọn nhân viên kinh doanh" },
   { role: "ACCOUNTING", field: "accountingOwnerEmpId", label: "Kế toán", placeholder: "Chọn nhân viên kế toán" },
   { role: "DOCUMENT", field: "documentOwnerEmpId", label: "Chứng từ", placeholder: "Chọn nhân viên chứng từ" },
   { role: "LEGAL", field: "legalOwnerEmpId", label: "Pháp chế", placeholder: "Chọn nhân viên pháp lý" },
+  { role: "MANAGER", field: "managerOwnerEmpId", label: "Người quản lý", placeholder: "Chọn người quản lý" },
 ];
 
 export default function CustomerCompactForm({
@@ -124,6 +114,7 @@ export default function CustomerCompactForm({
   const watchedOwners = Form.useWatch([], form) as Partial<Record<OwnerField, string | null>> | undefined;
   const [historyRole, setHistoryRole] = React.useState<OwnerRole | null>(null);
   const gen = useGenerateCustomerCode();
+  const merchantTypes = useMerchantTypes();
 
   const isSupplierScreen = partyTypeDefault === "SUPPLIER";
   const partyNoun = isSupplierScreen ? "nhà cung cấp" : "khách hàng";
@@ -144,6 +135,19 @@ export default function CustomerCompactForm({
     : [...TRADE_PARTNER_ROLE_OPTIONS, ...SERVICE_PARTNER_ROLE_OPTIONS];
 
   const currentMerchant = merchantHistory?.find((p) => p.isCurrent);
+
+  /**
+   * Loại thương nhân lấy từ danh mục (Cài đặt → Loại thương nhân). Loại đã ngưng dùng không chọn mới được,
+   * nhưng khách đang thuộc loại đó vẫn hiện đúng tên.
+   */
+  const merchantOptions = (merchantTypes.data ?? [])
+    .filter((type) => type.isActive || type.code === merchantRole)
+    .map((type) => ({
+      value: type.code,
+      label: `${type.code} — ${type.name}${type.isActive ? "" : " (ngưng dùng)"}`,
+      title: merchantDirection(type),
+      disabled: !type.isActive,
+    }));
 
   const handleGenerateCode = async () => {
     try {
@@ -310,9 +314,15 @@ export default function CustomerCompactForm({
             <Form.Item
               name="contactEmail"
               label="Email"
-              rules={[{ type: "email", message: "Email không hợp lệ" }]}
+              tooltip="Nhiều email thì ngăn bằng dấu chấm phẩy (;). Hóa đơn điện tử gửi tới email đầu tiên."
+              rules={[{
+                validator: (_, value?: string) => {
+                  const bad = (value ?? "").split(/[;,\s]+/).filter(Boolean).find(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+                  return bad ? Promise.reject(new Error(`Email không hợp lệ: ${bad}`)) : Promise.resolve();
+                },
+              }]}
             >
-              <Input size="small" placeholder="name@company.com" />
+              <Input size="small" placeholder="ketoan@abc.vn; giamdoc@abc.vn" />
             </Form.Item>
           </Col>
 
@@ -348,7 +358,11 @@ export default function CustomerCompactForm({
                 size="small"
                 allowClear
                 placeholder="Không phải thương nhân xăng dầu"
-                options={MERCHANT_ROLE_OPTIONS}
+                options={merchantOptions}
+                loading={merchantTypes.isLoading}
+                showSearch
+                optionFilterProp="label"
+                popupMatchSelectWidth={false}
                 optionLabelProp="label"
               />
             </Form.Item>
@@ -467,7 +481,7 @@ export default function CustomerCompactForm({
           {OWNER_SLOTS.filter((slot) => !(isSupplierScreen && slot.role === "SALES")).map((slot) => {
             const changed = !!ownerBaseline && (watchedOwners?.[slot.field] ?? null) !== (ownerBaseline[slot.field] ?? null);
             return (
-              <Col span={6} key={slot.field}>
+              <Col flex="1 1 0" style={{ minWidth: 170 }} key={slot.field}>
                 <Form.Item
                   name={slot.field}
                   style={changed ? { marginBottom: 4 } : undefined}
@@ -482,7 +496,7 @@ export default function CustomerCompactForm({
                     </Space>
                   }
                 >
-                  <EmployeeSelect allowClear={slot.role === "DOCUMENT"} placeholder={slot.placeholder} />
+                  <EmployeeSelect departmentCode={slot.role === "ACCOUNTING" ? "TCKT" : undefined} allowClear={slot.role === "DOCUMENT" || slot.role === "MANAGER"} placeholder={slot.placeholder} />
                 </Form.Item>
                 {/* Mỗi vai trò đổi người một ngày riêng: chỉ hỏi ngày cho ô vừa đổi. */}
                 {changed && (

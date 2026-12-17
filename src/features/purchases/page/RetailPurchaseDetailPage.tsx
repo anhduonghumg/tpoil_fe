@@ -1,3 +1,4 @@
+import { ArchiveLocation } from "../../../shared/ui/ArchiveLocation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PaymentPlanTag } from "../../banking/ui/PaymentPlanTag";
 import { Alert, Button, Dropdown, Empty, Form, Input, InputNumber, Modal, Space, Spin, Steps, Tabs, Tag, Tooltip, Typography } from "antd";
@@ -554,6 +555,7 @@ export default function RetailPurchaseDetailPage() {
 
   return (
     <div className="page-shell lot-detail">
+      <ArchiveLocation source="purchase" id={id} />
       <div className="lot-detail-header">
         <div className="lot-detail-identity">
           <Button size="small" icon={<ArrowLeftOutlined />} title="Quay lại" onClick={() => navigate("/commercial-purchases/retail")} />

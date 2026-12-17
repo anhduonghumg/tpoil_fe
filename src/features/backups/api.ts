@@ -18,6 +18,7 @@ export interface BackupRecord {
   note?: string
   error?: string
   stage?: string
+  directory?: string
 }
 export interface BackupPolicy {
   enabled: boolean
@@ -25,6 +26,7 @@ export interface BackupPolicy {
   retentionDays: number
   scope: BackupScope
   timezone: string
+  directory: string
 }
 export interface BackupSummary {
   policy: BackupPolicy
@@ -37,7 +39,7 @@ export interface BackupSummary {
   successRate: number | null
   nextRun: string | null
   workerOnline: boolean
-  storage: { type: string; encrypted: boolean; offsite: boolean }
+  storage: { type: string; directory: string; defaultDirectory: string; encrypted: boolean; offsite: boolean }
 }
 export interface BackupFilters { page: number; pageSize: number; keyword?: string; status?: BackupStatus; trigger?: string }
 const base = '/system/backups'

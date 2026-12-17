@@ -19,7 +19,7 @@ type Mode = "create" | "edit";
 // Merchant classification is stored separately from operational partner roles.
 // Older API responses could still expose TNPP/TNDM/TNDL in partnerRoles, so
 // filter them before putting values back into the form or sending an update.
-const MERCHANT_ROLE_VALUES = new Set(["TNPP", "TNDM", "TNDL"]);
+const MERCHANT_ROLE_VALUES = new Set(["MERCHANT", "TNPP", "TNDM", "TNDL"]);
 
 interface CustomerUpsertOverlayProps {
   mode: Mode;
@@ -189,6 +189,7 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
         accountingOwnerEmpId: detail?.accountingOwnerEmpId ?? undefined,
         legalOwnerEmpId: detail?.legalOwnerEmpId ?? undefined,
         documentOwnerEmpId: (detail as any)?.documentOwnerEmpId ?? undefined,
+        managerOwnerEmpId: detail?.managerOwnerEmpId ?? undefined,
         groupId: (detail as any)?.groupId ?? undefined,
         note: detail?.note ?? "",
       });
@@ -258,7 +259,9 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
       salesOwnerEmpId: values?.salesOwnerEmpId ?? undefined,
       accountingOwnerEmpId: values?.accountingOwnerEmpId ?? undefined,
       legalOwnerEmpId: values?.legalOwnerEmpId ?? undefined,
-      documentOwnerEmpId: values?.documentOwnerEmpId ?? undefined,
+      // Ô xóa được: khi sửa, xóa trống thì gửi null để bỏ người phụ trách.
+      documentOwnerEmpId: values?.documentOwnerEmpId ?? (isEdit ? null : undefined),
+      managerOwnerEmpId: values?.managerOwnerEmpId ?? (isEdit ? null : undefined),
       groupId: values?.groupId ?? undefined,
 
       note: values?.note ?? "",
@@ -285,6 +288,7 @@ const CustomerUpsertFormContent: React.FC<CustomerUpsertFormContentProps> = ({
               accountingOwnerEmpId: detail.accountingOwnerEmpId ?? null,
               documentOwnerEmpId: (detail as { documentOwnerEmpId?: string | null }).documentOwnerEmpId ?? null,
               legalOwnerEmpId: detail.legalOwnerEmpId ?? null,
+              managerOwnerEmpId: detail.managerOwnerEmpId ?? null,
             }
           : undefined
       }

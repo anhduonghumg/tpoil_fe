@@ -127,6 +127,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
     { key: "/operations/inventory-receipts", label: "Nhập kho", icon: <DatabaseOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.OPERATIONS_WAREHOUSE_MANAGE] },
     { key: "/purchase/payables", label: "Công nợ phải trả NCC", icon: <CalculatorOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.BANKING_VIEW] },
     { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined />, need: PERMS.PURCHASES_VIEW },
+    { key: "/settings/merchant-types", label: "Loại thương nhân", icon: <TeamOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/purchase-order-templates", label: "Mẫu đơn đặt hàng", icon: <FileTextOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/purchase/goods-origins", label: "Nguồn gốc hàng", icon: <OrderedListOutlined />, need: PERMS.PURCHASES_VIEW },
     { key: "/settings/products", label: "Hàng hóa, dịch vụ", icon: <GoldOutlined />, need: PERMS.PRODUCTS_VIEW },
@@ -237,6 +238,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
           needAny: [PERMS.SALES_INVOICE_VIEW, PERMS.SALES_INVOICE_ISSUE],
         },
         {
+          key: "/operations/misa-reconciliation",
+          label: "Đối soát hệ thống – MISA",
+          needAny: [PERMS.OPERATIONS_VIEW, PERMS.SALES_RECONCILE, PERMS.SALES_INVOICE_VIEW],
+        },
+        {
           key: "/sales/reports",
           label: "Báo cáo điều hành",
           need: PERMS.SALES_PROFITABILITY_VIEW,
@@ -254,6 +260,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
       icon: <TeamOutlined />,
       children: [
         { key: "/customers", label: "Khách hàng" },
+        { key: "/settings/merchant-types", label: "Loại thương nhân" },
         { key: "/settings/products", label: "Hàng hóa" },
         { key: "/contracts", label: "Hợp đồng bán hàng" },
         { key: "/sales/aliases", label: "Cách khách viết tên", needAny: [PERMS.SALES_VIEW, PERMS.SALES_ALIAS_MANAGE] },
@@ -461,6 +468,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
           label: "Đối chiếu kho hằng ngày",
           need: PERMS.OPERATIONS_WAREHOUSE_MANAGE,
         },
+        {
+          key: "/operations/misa-reconciliation",
+          label: "Đối soát hệ thống – MISA",
+          needAny: [PERMS.OPERATIONS_VIEW, PERMS.SALES_RECONCILE, PERMS.SALES_INVOICE_VIEW],
+        },
       ],
     },
     {
@@ -508,6 +520,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
     { key: "/contractTypes", label: "Loại hợp đồng", icon: <BookOutlined />, need: PERMS.CONTRACTS_VIEW },
     { key: "/contracts/expiry-report", label: "Cảnh báo hết hạn", icon: <BellOutlined />, need: PERMS.CONTRACTS_VIEW },
     { key: "/customers", label: "Khách hàng", icon: <SafetyCertificateOutlined />, needAny: [PERMS.CONTRACTS_VIEW, PERMS.CUSTOMERS_VIEW] },
+    { key: "/settings/merchant-types", label: "Loại thương nhân", icon: <TeamOutlined />, needAny: [PERMS.CONTRACTS_VIEW, PERMS.CUSTOMERS_VIEW] },
   ],
   executive: [
     { key: "/my-tasks", label: "Việc của tôi", icon: <CheckSquareOutlined /> },

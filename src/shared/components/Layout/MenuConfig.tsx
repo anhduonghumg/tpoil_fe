@@ -179,6 +179,11 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <TeamOutlined />,
   },
   {
+    key: "/settings/merchant-types",
+    label: "Loại thương nhân",
+    icon: <TeamOutlined />,
+  },
+  {
     key: "/settings/products",
     label: "Sản phẩm",
     icon: <TeamOutlined />,

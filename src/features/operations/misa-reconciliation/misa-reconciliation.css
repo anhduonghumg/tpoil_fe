@@ -1,0 +1,11 @@
+.ncc-muted {
+  color: #8c8c8c;
+}
+
+.misa-row-variance > td {
+  background: #fffbe6 !important;
+}
+
+.misa-row-missing > td {
+  background: #fff1f0 !important;
+}

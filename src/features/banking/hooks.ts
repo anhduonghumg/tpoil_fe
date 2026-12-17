@@ -737,14 +737,14 @@ export function usePaymentQueue() {
   });
 }
 
-export function useOutgoingQueue(query: { bankAccountId?: string; keyword?: string; importId?: string }) {
+export function useOutgoingQueue(query: { bankAccountId?: string; keyword?: string; importId?: string; fromDate?: string; toDate?: string }) {
   return useQuery({
     queryKey: bankingKeys.outgoingQueue(query),
     queryFn: () => BankingApi.outgoingQueue(query),
   });
 }
 
-export function useOutgoingDone(query: { bankAccountId?: string; keyword?: string; importId?: string; page: number; pageSize: number }, enabled = true) {
+export function useOutgoingDone(query: { bankAccountId?: string; keyword?: string; importId?: string; fromDate?: string; toDate?: string; page: number; pageSize: number }, enabled = true) {
   return useQuery({
     queryKey: bankingKeys.outgoingDone(query),
     queryFn: () => BankingApi.outgoingDone(query),

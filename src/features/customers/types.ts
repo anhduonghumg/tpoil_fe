@@ -46,8 +46,8 @@ export interface Customer {
   merchantEffectiveFrom?: string;
   /** Ngày người phụ trách mới bắt đầu phụ trách (khi đổi người phụ trách); trống = hôm nay. */
   ownersEffectiveFrom?: string;
-  /** Ngày áp dụng riêng từng vai trò phụ trách (SALES, ACCOUNTING, DOCUMENT, LEGAL). */
-  ownerEffectiveDates?: Partial<Record<"SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL", string>>;
+  /** Ngày áp dụng riêng từng vai trò phụ trách (SALES, ACCOUNTING, DOCUMENT, LEGAL, MANAGER). */
+  ownerEffectiveDates?: Partial<Record<"SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL" | "MANAGER", string>>;
   /** Các kỳ phân loại thương nhân, mới nhất trước; chỉ có ở API chi tiết. */
   merchantHistory?: MerchantRolePeriod[];
 
@@ -63,10 +63,13 @@ export interface Customer {
   legalOwnerEmpId?: string | null;
   groupId?: string | null;
   documentOwnerEmpId?: string | null;
+  /** Người quản lý khách. */
+  managerOwnerEmpId?: string | null;
 
   salesOwnerName?: string | null;
   accountingOwnerName?: string | null;
   documentOwnerName?: string | null;
+  managerOwnerName?: string | null;
 
   isCustomer: boolean;
   isSupplier: boolean;
@@ -186,6 +189,7 @@ export interface CustomerListQuery {
   salesOwnerEmpId?: string;
   accountingOwnerEmpId?: string;
   documentOwnerEmpId?: string;
+  managerOwnerEmpId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -268,27 +272,16 @@ export interface CustomerListQuery {
   salesOwnerEmpId?: string;
   accountingOwnerEmpId?: string;
   documentOwnerEmpId?: string;
+  managerOwnerEmpId?: string;
   page?: number;
   pageSize?: number;
 }
 
 /**
- * Ba loại thương nhân xăng dầu — quyết định chiều được phép giao dịch.
- * TNPP mua và bán, TNDM chỉ mua của họ, TNDL chỉ bán cho họ.
+ * Mã loại thương nhân xăng dầu trong danh mục (Cài đặt → Loại thương nhân), VD TNPP, TNDM, MBTTBB.
+ * Chiều được phép giao dịch của từng loại nằm trong danh mục (features/merchant-types).
  */
-export type MerchantRole = "TNPP" | "TNDM" | "TNDL";
-
-export const MERCHANT_ROLE_LABELS: Record<MerchantRole, string> = {
-  TNPP: "Thương nhân phân phối",
-  TNDM: "Thương nhân đầu mối",
-  TNDL: "Thương nhân đại lý",
-};
-
-export const MERCHANT_ROLE_HINTS: Record<MerchantRole, string> = {
-  TNPP: "Mua và bán",
-  TNDM: "Chỉ mua của họ",
-  TNDL: "Chỉ bán cho họ",
-};
+export type MerchantRole = string;
 
 /** Một kỳ phân loại: loại nào áp dụng từ ngày nào đến ngày nào. */
 export type MerchantRolePeriod = {

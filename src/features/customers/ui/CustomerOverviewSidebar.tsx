@@ -23,7 +23,7 @@ import "../customer-layout.css";
 const { Text } = Typography;
 type OverviewCustomer = CustomerOverview["customer"] & {
   merchantLabel?: string | null;
-  owners?: { sales?: { fullName?: string } | null; accounting?: { fullName?: string } | null; legal?: { fullName?: string } | null };
+  owners?: { sales?: { fullName?: string } | null; accounting?: { fullName?: string } | null; legal?: { fullName?: string } | null; manager?: { fullName?: string } | null };
   credit?: { creditLimit?: number | string | null };
 };
 
@@ -81,7 +81,7 @@ export default function CustomerOverviewSidebar({ customerId, partyKind = "CUSTO
       <SidebarSection title="Thông tin liên hệ" icon={<ContactsOutlined />}>
         <InfoRow label="Mã số thuế" value={customer.taxCode} copyable />
         <InfoRow label="Điện thoại" value={customer.contactPhone ? <a href={`tel:${customer.contactPhone}`}>{customer.contactPhone}</a> : null} />
-        <InfoRow label="Email" value={customer.contactEmail ? <a href={`mailto:${customer.contactEmail}`}>{customer.contactEmail}</a> : null} />
+        <InfoRow label="Email" value={customer.contactEmail ? <a href={`mailto:${customer.contactEmail.split(/[;,\s]+/).filter(Boolean).join(",")}`}>{customer.contactEmail}</a> : null} />
         <InfoRow label="Địa chỉ xuất HĐ" value={customer.billingAddress} stacked />
         {customer.shippingAddress && <InfoRow label="Địa chỉ giao hàng" value={customer.shippingAddress} stacked />}
       </SidebarSection>
@@ -96,6 +96,7 @@ export default function CustomerOverviewSidebar({ customerId, partyKind = "CUSTO
         <InfoRow label="Kinh doanh" value={customer.owners?.sales?.fullName ?? customer.salesOwnerName} />
         <InfoRow label="Kế toán" value={customer.owners?.accounting?.fullName ?? customer.accountingOwnerName} />
         {customer.owners?.legal?.fullName && <InfoRow label="Pháp chế" value={customer.owners.legal.fullName} />}
+        {(customer.owners?.manager?.fullName ?? customer.managerOwnerName) && <InfoRow label="Người quản lý" value={customer.owners?.manager?.fullName ?? customer.managerOwnerName} />}
       </SidebarSection>
 
       <SidebarSection title="Kho vận hành" icon={<HomeOutlined />} action={<Button size="small" type="text" icon={warehouseList.length ? <EditOutlined /> : <PlusOutlined />} aria-label="Chọn kho vận hành" onClick={() => setWarehousesOpen(true)}>{warehouseList.length ? "Sửa" : "Gán"}</Button>}>

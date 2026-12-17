@@ -139,7 +139,36 @@ export const SalesOrdersApi = {
     apiCall("salesOrders.unlinkPurchaseOrder", { params: { purchaseOrderId } }).then(
       unwrap<{ success: boolean }>,
     ),
+
+  /** Lệnh xuất đơn mã NCC trong một ngày, gồm cả đơn chưa duyệt; đoạn chữ copy dựng sẵn ở backend. */
+  nccReleaseList: (query: { date: string; warehouseId?: string; includeDraft?: boolean }) =>
+    apiCall<ApiResponse<NccReleaseList>>("salesOrders.nccReleaseList", { query }).then(
+      unwrap<NccReleaseList>,
+    ),
 };
+
+export type NccReleaseOrder = {
+  no: number;
+  sourceType: "ORDER" | "WITHDRAWAL";
+  sourceId: string;
+  salesOrderId: string | null;
+  docNo: string;
+  customerName: string;
+  status: string;
+  approved: boolean;
+  plate: string;
+  driver: string;
+  items: Array<{ productName: string; qty: number }>;
+  duplicate: boolean;
+  duplicateWith: number[];
+};
+export type NccReleaseGroup = {
+  warehouse: { id: string; code: string; name: string };
+  orders: NccReleaseOrder[];
+  duplicateCount: number;
+  text: string;
+};
+export type NccReleaseList = { date: string; groups: NccReleaseGroup[] };
 
 export const SalesOrderAdjustmentsApi = {
   list: (salesOrderId: string) =>
@@ -351,9 +380,9 @@ export const SalesApprovalsApi = {
     }).then(unwrap<{ salesOrderId: string; status: SalesOrderStatus }>),
 
   /** Duyệt hàng loạt; backend xử lý từng cái độc lập nên có thể thành công một phần. */
-  approveMany: (ids: string[], note?: string) =>
+  approveMany: (ids: string[], note?: string, issue?: boolean) =>
     apiCall<ApiResponse<BulkDecideResult>>("salesApprovals.approveMany", {
-      data: { ids, note },
+      data: { ids, note, ...(issue ? { issue: true } : {}) },
     }).then(unwrap<BulkDecideResult>),
 
   rejectMany: (ids: string[], note: string) =>

@@ -1,3 +1,4 @@
+import { ArchiveLocation } from "../../../shared/ui/ArchiveLocation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
@@ -559,6 +560,7 @@ export default function TermPurchaseOrderDetailPage() {
       />
       <div className={`term-detail-body ${dossierOpen || mobile ? "" : "is-collapsed"}`}>
         <div className="term-detail-main">
+      <ArchiveLocation source="term" id={id} />
           {activeTab === "dossier" ? (
             <DossierPanel data={data} facts={facts} open onToggle={() => undefined} onGo={goTab} embedded summary={dossierSummary} />
           ) : (

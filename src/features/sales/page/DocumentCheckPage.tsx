@@ -268,7 +268,7 @@ export default function DocumentCheckPage() {
       </div>
       <div style={{ marginBottom: 10 }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>Kế toán phụ trách</Typography.Text>
-        <EmployeeSelect size="small" style={{ width: "100%" }} placeholder="Mọi người" value={accountingOwnerEmpId} onChange={(v) => { setAccountingOwnerEmpId(v ? String(v) : null); setPage(1); }} />
+        <EmployeeSelect departmentCode="TCKT" size="small" style={{ width: "100%" }} placeholder="Mọi người" value={accountingOwnerEmpId} onChange={(v) => { setAccountingOwnerEmpId(v ? String(v) : null); setPage(1); }} />
       </div>
       <div style={{ marginBottom: 10 }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>Tình trạng</Typography.Text>

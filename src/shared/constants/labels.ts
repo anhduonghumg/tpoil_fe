@@ -10,6 +10,7 @@ export const STATUS_LABELS: Record<string, string> = {
 /** Chức danh nhân viên: một nguồn duy nhất cho form chọn, bảng, chi tiết và file xuất. */
 export const TITLE_LABELS: Record<string, string> = {
   intern: "Thực tập sinh",
+  collaborator: "Cộng tác viên",
   junior: "Nhân viên",
   senior: "Chuyên viên",
   lead: "Trưởng nhóm",

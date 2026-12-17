@@ -1,3 +1,4 @@
+import { PaymentReliability } from "../ui/PaymentReliability";
 import React, { useState } from "react";
 import { Alert, Button, Empty, Skeleton, Tabs, Tag } from "antd";
 import { UserSwitchOutlined } from "@ant-design/icons";
@@ -222,7 +223,7 @@ function Body({ data }: { data: Customer360 }) {
           size="small"
           items={[
             { key: "buying", label: "Mua hàng", children: <BuyingSection data={data} /> },
-            ...(data.access.debt ? [{ key: "debt", label: "Nợ và trả tiền", children: <DebtSection data={data} /> }] : []),
+            ...(data.access.debt ? [{ key: "debt", label: "Nợ và trả tiền", children: <><PaymentReliability customerId={data.customer.id} /><DebtSection data={data} /></> }] : []),
             { key: "profit", label: "Lãi lỗ", children: <ProfitSection customerId={data.customer.id} uom={data.buying.uom} /> },
             { key: "progress", label: `Đang dở (${data.inProgress.orderCount + data.inProgress.lots.length})`, children: <InProgressSection data={data} /> },
             { key: "profile", label: "Hồ sơ", children: <ProfileSection data={data} /> },

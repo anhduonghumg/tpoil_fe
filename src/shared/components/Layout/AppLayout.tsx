@@ -12,6 +12,7 @@ import {
 } from "antd";
 import {
   LogoutOutlined,
+  DatabaseOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   UserOutlined,
@@ -35,6 +36,8 @@ import { useNotificationSummary } from "../../../features/notifications/hooks";
 import { useWorkflowBadges } from "../../../features/workflow/hooks";
 import { WORKSPACE_DEPARTMENT } from "../../../features/workflow/lib";
 import { getMenuAncestors, getSelectedMenuKey, getWorkspaceHome } from "../../../features/workspaces/navigation";
+import { WORKSPACE_MENU } from "../../../features/workspaces/defaults";
+import { buildBreadcrumb } from "./breadcrumb";
 import {
   DepartmentWorkspaceProvider,
   useDepartmentWorkspaceValue,
@@ -79,8 +82,10 @@ const BREADCRUMB: Record<string, string> = {
   "/contractTypes": "Loại hợp đồng",
   "/cron": "Công việc định kỳ",
   "/settings/roles": "Phân quyền",
+  "/archive": "Kho hồ sơ",
   "/settings/backups": "Sao lưu dữ liệu",
   "/settings/customer-groups": "Nhóm khách hàng",
+  "/settings/merchant-types": "Loại thương nhân",
   "/settings/products": "Sản phẩm",
   "/settings/inventory": "Kho hàng",
   "/settings/opening-balances": "Số dư đầu kỳ",
@@ -96,6 +101,14 @@ function flattenMenu(items: WorkspaceMenuItem[]): WorkspaceMenuItem[] {
     item.children?.length ? [item, ...flattenMenu(item.children)] : [item],
   );
 }
+
+// Tên màn theo menu của MỌI bộ phận: mở màn của bộ phận khác (từ thông báo, link) vẫn có tên tiếng Việt.
+const ALL_MENU_LABELS = Object.values(WORKSPACE_MENU)
+  .flatMap(flattenMenu)
+  .reduce<Record<string, string>>((acc, item) => {
+    if (item.key.startsWith("/") && !acc[item.key]) acc[item.key] = item.label;
+    return acc;
+  }, {});
 
 const SiderMenu = React.memo(function SiderMenu({
   collapsed,
@@ -271,7 +284,7 @@ export default function AppLayout() {
   const qc = useQueryClient();
 
   const menuItems = useMemo(() => {
-    return getAuthorizedMenu(workspaceValue.menu as any, permissions);
+    return getAuthorizedMenu([...workspaceValue.menu as any, {key: "/archive", label: "Kho hồ sơ", icon: <DatabaseOutlined />, needAny: ["archive.view","archive.manage"]}], permissions);
   }, [permissions, workspaceValue.menu]);
 
   const menuLabels = useMemo(() => {
@@ -334,39 +347,10 @@ export default function AppLayout() {
     return selected ? [selected] : [];
   }, [pathname, menuItems]);
 
-  const breadcrumbItems = useMemo(() => {
-    const segs = pathname.split("/").filter(Boolean);
-    const paths = [
-      "/",
-      ...segs.map((_, index) => "/" + segs.slice(0, index + 1).join("/")),
-    ];
-
-    const isUuidLike = (value: string) =>
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        value,
-      );
-
-    return paths.map((path) => {
-      const parts = path.split("/").filter(Boolean);
-      const lastSeg = parts[parts.length - 1] || "";
-      const prevSeg = parts[parts.length - 2] || "";
-
-      let title = menuLabels[path] || BREADCRUMB[path];
-
-      if (!title) {
-        if (isUuidLike(lastSeg)) {
-          if (prevSeg === "purchase-orders") title = "Chi tiết đơn mua";
-          else if (prevSeg === "purchase-invoices") title = "Chi tiết hóa đơn NCC";
-          else if (prevSeg === "purchase-terms") title = "Chi tiết mua kỳ hạn";
-          else title = "Chi tiết";
-        } else {
-          title = decodeURIComponent(lastSeg || "Home");
-        }
-      }
-
-      return { title, path };
-    });
-  }, [menuLabels, pathname]);
+  const breadcrumbItems = useMemo(
+    () => buildBreadcrumb(pathname, (path) => menuLabels[path] || ALL_MENU_LABELS[path] || BREADCRUMB[path]),
+    [menuLabels, pathname],
+  );
 
   const userName = (me?.name || me?.email || "User") as string;
 
@@ -406,7 +390,7 @@ export default function AppLayout() {
               <Breadcrumb
                 items={breadcrumbItems.map((item, index) => ({
                   title:
-                    index === breadcrumbItems.length - 1 ? (
+                    index === breadcrumbItems.length - 1 || !item.clickable ? (
                       <span>{item.title}</span>
                     ) : (
                       <a

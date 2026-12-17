@@ -1783,6 +1783,14 @@ export type ConfirmQuickEntryPayload = {
 export type BulkDecideResult = {
   succeeded: number;
   failed: Array<{ id: string; orderNo: string | null; message: string }>;
+  /** Chỉ có khi duyệt kèm xuất kho: kết quả xác nhận nhanh các lệnh xuất vừa sinh. */
+  issue?: {
+    confirmed: number;
+    failed: number;
+    results: Array<{ id: string; deliveryNo: string | null; ok: boolean; message?: string }>;
+    /** Đơn đã duyệt nhưng chưa có lệnh xuất sẵn sàng (đơn lô, còn chờ duyệt khác...). */
+    skippedOrderNos: string[];
+  };
 };
 
 export type AdjustDiscountResult = {

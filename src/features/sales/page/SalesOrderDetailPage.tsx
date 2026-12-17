@@ -1,3 +1,4 @@
+import { ArchiveLocation } from "../../../shared/ui/ArchiveLocation";
 import React, { useMemo, useState } from "react";
 import {
   Alert,
@@ -781,6 +782,7 @@ export default function SalesOrderDetailPage() {
   return (
     <ConfigProvider componentSize="small">
     <div className="so-detail sales-order-detail">
+      <ArchiveLocation source="sale" id={id} />
       {/* ===== Đầu trang ===== */}
       <section className="so-header" aria-label="Thông tin chính đơn bán">
         <div className="so-header-top">
