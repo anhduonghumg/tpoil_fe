@@ -42,6 +42,7 @@ const MODULE_SECTIONS: Record<string, Array<{ label: string; codes: string[] }>>
     { label: "Chứng từ", codes: ["sales.sign", "sales.document.track", "sales.document.confirm"] },
   ],
   purchases: [
+    { label: "Hóa đơn đầu vào (mọi pháp nhân)", codes: ["purchases.input.view", "purchases.input.sync"] },
     { label: "Đơn mua", codes: ["purchases.view", "purchases.create", "purchases.update", "purchases.cancel", "purchases.print"] },
     { label: "Duyệt", codes: ["purchases.approve", "purchases.reject", "purchases.payment_requests.approve"] },
   ],

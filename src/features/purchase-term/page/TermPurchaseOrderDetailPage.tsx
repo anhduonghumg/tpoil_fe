@@ -1,3 +1,4 @@
+import { TermInputDrafts } from "../../input-invoices/InputDraftPicker";
 import { ArchiveLocation } from "../../../shared/ui/ArchiveLocation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -476,6 +477,7 @@ export default function TermPurchaseOrderDetailPage() {
     ),
     pricing: (
       <>
+        <TermInputDrafts orderId={data.id} />
         {data.pricingMethod === "HAI_LINH" ? <HaiLinhGroupNotice orderId={data.id} /> : null}
         <Section title="Bảng giá" sub="Bấm tên bảng để xem chi tiết từng dòng">
           <PricingCompare

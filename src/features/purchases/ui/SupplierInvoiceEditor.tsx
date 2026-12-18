@@ -1,3 +1,5 @@
+import { InputDraftPicker } from "../../input-invoices/InputDraftPicker";
+import { ConfigProvider, Popconfirm, Alert } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Spin, Tooltip, Upload } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -402,7 +404,21 @@ export default function SupplierInvoiceEditor({
     },
   ];
 
-  const title = invoiceId ? `Sửa hóa đơn ${invoice?.invoiceNo ?? ""}` : `Nhận hóa đơn NCC${po?.orderNo ? ` · ${po.orderNo}` : ""}`;
+  const linked = !!invoice?.inputDraft;
+  const postLinked = async () => {
+    if (!invoiceId || !linked) return;
+    setSaving("post");
+    try {
+      const saved = await postMut.mutateAsync({ id: invoiceId, payload: {} });
+      await refresh();
+      notify.success("Đã ghi sổ hóa đơn " + saved.invoiceNo);
+      onSaved?.(saved);
+      onClose();
+    } catch (error) {
+      notify.error(extractApiError(error).message || "Không thể ghi sổ");
+    } finally { setSaving(null); }
+  };
+  const title = linked ? "Xem nháp MISA · " + invoice?.invoiceNo : invoiceId ? `Sửa hóa đơn ${invoice?.invoiceNo ?? ""}` : `Nhận hóa đơn NCC${po?.orderNo ? ` · ${po.orderNo}` : ""}`;
 
   return (
     <Modal
@@ -417,12 +433,13 @@ export default function SupplierInvoiceEditor({
           <Button size="small" onClick={onClose}>
             Đóng
           </Button>
+          {linked ? <Popconfirm title="Ghi sổ hóa đơn MISA và cập nhật công nợ?" okText="Ghi sổ" cancelText="Hủy" onConfirm={postLinked}><Button size="small" type="primary" loading={!!saving}>Ghi sổ</Button></Popconfirm> : <>
           <Button size="small" loading={saving === "draft"} disabled={!ready || !!saving || uploading} onClick={() => save(false)}>
             Lưu nháp
           </Button>
           <Button size="small" type="primary" loading={saving === "post"} disabled={!ready || !!saving || uploading} onClick={() => save(true)}>
             Lưu và ghi sổ
-          </Button>
+          </Button></>}
         </Space>
       }
     >
@@ -431,7 +448,9 @@ export default function SupplierInvoiceEditor({
           <Spin />
         </div>
       ) : (
-        <div className="invoice-editor">
+        <ConfigProvider componentDisabled={linked}><div className="invoice-editor">
+          {linked && <Alert type="info" message="Nháp từ MISA được giữ nguyên theo nguồn. Để chọn lại, hãy xóa bản nháp trước khi nhập lại."/>}
+          {!invoiceId && !file && poId && <div><InputDraftPicker orderId={poId} onSaved={onClose}/></div>}
           <Form form={form} layout="vertical" size="small" className="lot-modal-form invoice-editor-head">
             <Form.Item name="invoiceNo" label="Số hóa đơn" rules={[{ required: true, message: "Nhập số hóa đơn" }]}>
               <Input placeholder="VD 0000125" />
@@ -497,7 +516,7 @@ export default function SupplierInvoiceEditor({
           />
 
           <div className="invoice-editor-totals">
-            {differsFromOrder ? (
+            {!linked && differsFromOrder ? (
               <a
                 className="invoice-editor-sync"
                 onClick={() => setLines((current) => current.map((line) => ({ ...line, ...line.order })))}
@@ -511,7 +530,7 @@ export default function SupplierInvoiceEditor({
             <span>Thuế GTGT <strong>{formatMoney(totals.tax)}</strong></span>
             <span className="invoice-editor-grand">Tổng thanh toán <strong>{formatMoney(Math.round(totals.total))} đ</strong></span>
           </div>
-        </div>
+        </div></ConfigProvider>
       )}
     </Modal>
   );

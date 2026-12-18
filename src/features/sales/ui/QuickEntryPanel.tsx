@@ -48,7 +48,7 @@ import {
 } from "../../supplierLocations/ui/WarehouseSourceSelect";
 import { PurchasesApi } from "../../purchases/api";
 import { InternalSalesApi } from "../api";
-import { useConfirmQuickEntry, useCurrentDiscountBoard, useParseQuickEntry } from "../hooks";
+import { useConfirmQuickEntry, useDiscountBoardsByDate, useParseQuickEntry } from "../hooks";
 import type {
   QuickEntryKind,
   QuickEntryLine,
@@ -448,24 +448,29 @@ export function QuickEntryPanel({
     if (draftCache) draftCache.current[mode] = { orders, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans };
     onDraftChange?.(mode, Boolean(text.trim() || orders.some((order) => order.save.kind !== "SAVED")), busy);
   }, [orders, text, regionCode, lotInvoiceMode, paymentTermType, paymentPlans, mode, draftCache, onDraftChange, busy]);
-  const discountBoard = useCurrentDiscountBoard();
-  const announcedDiscounts = useMemo(
-    () =>
-      new Map(
-        (discountBoard.data?.lines ?? []).map((line) => [
-          `${line.warehouseId}:${line.productId}`,
-          Number(line.discountPerUnit),
-        ]),
-      ),
-    [discountBoard.data],
-  );
+  // Chiết khấu tra theo NGÀY ĐƠN của từng đơn nháp (hôm nay = lúc này, ngày khác = đầu ngày),
+  // cùng mốc với giá — đơn lập lùi ngày không bị lấy nhầm bảng mới.
+  const orderDayKeys = orders.map((order) => order.orderDate.format("YYYY-MM-DD"));
+  const discountBoards = useDiscountBoardsByDate(orderDayKeys);
+  const boardsSignature = [...discountBoards.entries()].map(([day, board]) => `${day}:${board?.id ?? "-"}`).join("|");
+  const announcedByDay = useMemo(() => {
+    const result = new Map<string, Map<string, number>>();
+    for (const [day, board] of discountBoards) {
+      result.set(day, new Map((board?.lines ?? []).map((line) => [`${line.warehouseId}:${line.productId}`, Number(line.discountPerUnit)])));
+    }
+    return result;
+    // discountBoards là Map mới mỗi lần render; chữ ký theo id bảng mới là thứ đổi thật.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardsSignature]);
 
   /**
-   * Bảng chiết khấu công bố theo từng kho. Dòng mới chốt tới khu vực thì lấy mức của kho
-   * đầu tiên trong khu vực có công bố — cùng cách màn tạo đơn thủ công đang làm.
+   * Bảng chiết khấu công bố theo từng kho, tại ngày đơn. Dòng mới chốt tới khu vực thì lấy mức
+   * của kho đầu tiên trong khu vực có công bố — cùng cách màn tạo đơn thủ công đang làm.
+   * `undefined` khi bảng của ngày đó chưa tải xong hoặc chưa công bố kho × hàng này.
    */
-  const announcedDiscountFor = (line: DraftLine) => {
-    if (!line.productId) return undefined;
+  const announcedDiscountFor = (line: DraftLine, orderDay: string) => {
+    const announcedDiscounts = announcedByDay.get(orderDay);
+    if (!line.productId || !announcedDiscounts) return undefined;
     if (line.warehouseId) return announcedDiscounts.get(`${line.warehouseId}:${line.productId}`);
     if (!line.warehouseAreaId) return undefined;
     for (const warehouse of warehousesQuery.data ?? []) {
@@ -486,16 +491,19 @@ export function QuickEntryPanel({
    * được tự điền trước đó thì giữ nguyên lựa chọn của họ khi đổi hàng/kho hoặc bảng giá đổi.
    */
   useEffect(() => {
-    if (!announcedDiscounts.size) return;
+    if (!announcedByDay.size) return;
 
     setOrders((current) => {
       let changed = false;
       const next = current.map((order) => {
         if (order.orderKind === "WITHDRAWAL" || order.save.kind === "SAVED" || order.save.kind === "SAVING") return order;
+        const orderDay = order.orderDate.format("YYYY-MM-DD");
+        // Bảng của ngày đơn chưa tải xong: chờ, không điền tạm bảng của ngày khác.
+        if (!announcedByDay.has(orderDay)) return order;
 
         const lines = order.lines.map((line) => {
           if (!line.productId) return line;
-          const announced = announcedDiscountFor(line);
+          const announced = announcedDiscountFor(line, orderDay);
           if (announced == null || line.discountBaseAmount === announced) return line;
 
           changed = true;
@@ -509,7 +517,7 @@ export function QuickEntryPanel({
 
       return changed ? next : current;
     });
-  }, [announcedDiscounts, orders]);
+  }, [announcedByDay, orders]);
 
   const patchOrder = (key: string, patch: Partial<DraftOrder>) =>
     setOrders((current) =>

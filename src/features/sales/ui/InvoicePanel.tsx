@@ -9,6 +9,7 @@ import { useCreateInvoiceDraft, useInvoicePreview, useSalesInvoices } from "../h
 import type { InvoiceSource, SalesInvoice } from "../types";
 import { SalesInvoiceDrawer } from "./SalesInvoiceDrawer";
 import { formatMoney, formatQty, INVOICE_DOC_TYPE_LABELS, InvoiceStatusTag } from "./labels";
+import { CqtTag } from "./CqtTag";
 
 /**
  * Hóa đơn của một chứng từ thương mại. Chỉ đề nghị lập khi chưa có hóa đơn còn hiệu
@@ -64,8 +65,13 @@ export function InvoicePanel({ salesOrderId, withdrawalRequestId }: InvoiceSourc
     {
       title: "Trạng thái",
       dataIndex: "status",
-      width: 140,
-      render: (value) => <InvoiceStatusTag status={value} />,
+      width: 190,
+      render: (value, row) => (
+        <>
+          <InvoiceStatusTag status={value} />
+          <CqtTag invoice={row} compact />
+        </>
+      ),
     },
   ];
 

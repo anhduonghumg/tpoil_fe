@@ -126,6 +126,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <TeamOutlined />,
   },
   { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined /> },
+  { key: "/purchase/input-invoices", label: "Hóa đơn đầu vào", icon: <DatabaseOutlined />, needAny: [PERMS.INPUT_VIEW, PERMS.INPUT_SYNC] },
   { key: "/purchase/payables", label: "Công nợ phải trả NCC", icon: <DatabaseOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.BANKING_VIEW] },
   {
     key: "/contracts",

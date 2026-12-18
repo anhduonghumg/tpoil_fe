@@ -124,6 +124,7 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
         { key: "/commercial-purchases/retail", label: "Mua lẻ", need: PERMS.PURCHASES_VIEW },
       ],
     },
+    { key: "/purchase/input-invoices", label: "Hóa đơn đầu vào", icon: <FileDoneOutlined />, needAny: [PERMS.INPUT_VIEW, PERMS.INPUT_SYNC] },
     { key: "/operations/inventory-receipts", label: "Nhập kho", icon: <DatabaseOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.OPERATIONS_WAREHOUSE_MANAGE] },
     { key: "/purchase/payables", label: "Công nợ phải trả NCC", icon: <CalculatorOutlined />, needAny: [PERMS.PURCHASES_VIEW, PERMS.BANKING_VIEW] },
     { key: "/suppliers", label: "Nhà cung cấp", icon: <TeamOutlined />, need: PERMS.PURCHASES_VIEW },
@@ -199,6 +200,11 @@ export const WORKSPACE_MENU: Record<string, WorkspaceMenuItem[]> = {
           key: "/sales/invoices",
           label: "Hóa đơn bán hàng",
           needAny: [PERMS.SALES_INVOICE_VIEW, PERMS.SALES_INVOICE_ISSUE],
+        },
+        {
+          key: "/sales/output-invoices",
+          label: "Hóa đơn đầu ra (CQT)",
+          needAny: [PERMS.SALES_INVOICE_VIEW, PERMS.SALES_INVOICE_ISSUE, PERMS.INPUT_SYNC],
         },
         {
           key: "/sales/receivables",

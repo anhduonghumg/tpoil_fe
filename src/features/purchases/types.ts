@@ -283,6 +283,7 @@ export type CreateGoodsReceiptPayload = {
 export type SupplierInvoiceStatus = "DRAFT" | "POSTED" | "VOID";
 
 export type SupplierInvoiceDetail = {
+  inputDraft?: { inputId: string } | null;
   id: UUID;
   supplierCustomerId: UUID;
   purchaseOrderId?: UUID | null;

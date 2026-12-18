@@ -896,8 +896,29 @@ export type SalesInvoiceIssuance = {
   finishedAt?: string | null;
 };
 
+/** Một chỗ lệch giữa hóa đơn hệ thống và bản trên CQT. */
+export type CqtDiff = { kind: string; label: string; system: string | null; cqt: string | null };
+/** Bản trên CQT (lấy về qua MISA meInvoice Bot) đã khớp với hóa đơn hệ thống. */
+export type InvoiceCqt = {
+  id: string;
+  /** MATCHED, MISMATCH, ONLY_CQT. */
+  match: string;
+  attention: boolean;
+  /** Phía CQT: OTHER, CHANGE, REJECTED, DELETED, SELLER. */
+  status: string;
+  cqtCode?: string | null;
+  sourceStatus?: number | null;
+  discrepancies?: CqtDiff[];
+  matchedAt?: string | null;
+};
+
 export type SalesInvoice = {
+  misaEnvironment?: InvoiceEnvironment | null;
+  misaMock?: boolean | null;
   accountingChange?: InvoiceAccountingChange | null;
+  cqt?: InvoiceCqt | null;
+  /** Lần đồng bộ hóa đơn đầu ra gần nhất của pháp nhân (chỉ có ở chi tiết). */
+  cqtSyncedAt?: string | null;
   id: string;
   invoiceNoInternal: string;
   salesOrderId?: string | null;

@@ -196,7 +196,10 @@ export function useDepartmentWorkspaceValue({
 
   const menu = useMemo(() => {
     const apiMenu = normalizeMenu(menuQuery.data);
-    const sourceMenu = apiMenu.length ? apiMenu : getDefaultMenu(currentWorkspace.key);
+    const defaults = getDefaultMenu(currentWorkspace.key);
+    const invoices = defaults.find(item => item.key === "/purchase/input-invoices");
+    const sourceMenu = !apiMenu.length ? defaults
+      : invoices && !menuContains(apiMenu, invoices.key) ? [...apiMenu, invoices] : apiMenu;
     // Mặc định khu nào cũng có "Việc của tôi" ở đầu menu, kể cả khi máy chủ trả menu thiếu mục này.
     const baseMenu = menuContains(sourceMenu, MY_TASKS_MENU_ITEM.key)
       ? sourceMenu

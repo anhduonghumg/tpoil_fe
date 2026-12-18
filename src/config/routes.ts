@@ -77,6 +77,7 @@ export const ROUTES = {
     overview: ["GET", "/customers/:id/overview"] as RouteTuple,
     create: ["POST", "/customers"] as RouteTuple,
     update: ["PATCH", "/customers/:id"] as RouteTuple,
+    bulkUpdate: ["POST", "/customers/bulk-update"] as RouteTuple,
     delete: ["DELETE", "/customers/:id"] as RouteTuple,
     generateCode: ["GET", "/customers/generate-code"] as RouteTuple,
     contracts: ["GET", "/customers/:id/contracts"],

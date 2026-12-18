@@ -1,0 +1,17 @@
+/* Màn Hóa đơn đầu ra (CQT): dùng lại bố cục .mi-* của màn hóa đơn đầu vào, chỉ chỉnh dãy nút đếm (6 nút). */
+.mo-counts button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+@media (max-width: 768px) {
+  /* Điện thoại: 6 nút thành lưới 3 × 2 thay vì bị ép hẹp trên một hàng. */
+  .mo-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mo-counts button {
+    white-space: normal;
+    line-height: 1.25;
+    padding: 5px 4px;
+  }
+}

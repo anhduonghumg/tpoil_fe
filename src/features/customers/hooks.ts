@@ -6,6 +6,7 @@ import type {
   AttachableContractBrief,
   Customer,
   CustomerAddress,
+  CustomerBulkUpdatePayload,
   CustomerGroupOption,
   CustomerListQuery,
   CustomerOverview,
@@ -68,6 +69,19 @@ export const useUpdateCustomer = () => {
     },
     onError: (error) => {
       notify.error(extractApiError(error).message || "Không cập nhật được nhà cung cấp");
+    },
+  });
+};
+
+/** Sửa nhiều: Phân loại thương nhân và Phụ trách & Quản lý. */
+export const useBulkUpdateCustomers = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CustomerBulkUpdatePayload) => CustomersApi.bulkUpdate(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customers"] });
+      qc.invalidateQueries({ queryKey: ["customer", "select"] });
+      qc.invalidateQueries({ queryKey: ["party", "select"] });
     },
   });
 };

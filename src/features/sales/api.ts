@@ -972,8 +972,9 @@ export const SalesDiscountApi = {
       unwrap<DiscountBoardListResult>,
     ),
 
-  current: () =>
-    apiCall<ApiResponse<DiscountBoard | null>>("salesDiscounts.current").then(
+  /** `onDate` (YYYY-MM-DD): bảng hiệu lực tại ngày đơn — hôm nay = lúc này, ngày khác = đầu ngày. */
+  current: (onDate?: string) =>
+    apiCall<ApiResponse<DiscountBoard | null>>("salesDiscounts.current", { query: onDate ? { onDate } : undefined }).then(
       unwrap<DiscountBoard | null>,
     ),
 

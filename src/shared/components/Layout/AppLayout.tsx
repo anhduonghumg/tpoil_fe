@@ -76,6 +76,8 @@ const BREADCRUMB: Record<string, string> = {
   "/department": "Phòng ban",
   "/customers": "Khách hàng",
   "/suppliers": "Nhà cung cấp",
+  "/purchase/input-invoices": "Hóa đơn đầu vào",
+  "/sales/output-invoices": "Hóa đơn đầu ra (CQT)",
   "/purchase/payables": "Công nợ phải trả NCC",
   "/contracts": "Hợp đồng",
   "/contracts/expiry-report": "Cảnh báo hết hạn",

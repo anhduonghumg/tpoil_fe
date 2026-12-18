@@ -28,6 +28,9 @@ export interface CustomerTableProps {
   /** Lịch sử người phụ trách (kinh doanh, kế toán, chứng từ, pháp chế). */
   onOpenOwnerHistory?: (customerId: string, customerCode: string) => void;
   onSelectPurchaseDefaults?: (customerId: string, customerName: string) => void;
+  /** Chọn nhiều dòng để sửa nhiều (chỉ trên máy tính); giữ lựa chọn khi chuyển trang. */
+  checkedIds?: string[];
+  onCheckedChange?: (rows: Customer[]) => void;
 }
 
 function statusTag(status: Customer["status"]) {
@@ -37,7 +40,7 @@ function statusTag(status: Customer["status"]) {
 }
 
 const CustomerTableBase: React.FC<CustomerTableProps> = ({ data, loading, error, partyKind = "CUSTOMER", filters = {}, onFilterChange,
-  page, pageSize, total, selectedCustomerId, onPageChange, onSelect, onView, onEdit, onDelete, onOpenAddressHistory, onOpenOwnerHistory, onSelectPurchaseDefaults }) => {
+  page, pageSize, total, selectedCustomerId, onPageChange, onSelect, onView, onEdit, onDelete, onOpenAddressHistory, onOpenOwnerHistory, onSelectPurchaseDefaults, checkedIds, onCheckedChange }) => {
   const mobile = useIsMobile();
   const noun = partyKind === "SUPPLIER" ? "nhà cung cấp" : "khách hàng";
   const actionItems = (): ActionItem[] => [
@@ -93,6 +96,7 @@ const CustomerTableBase: React.FC<CustomerTableProps> = ({ data, loading, error,
   return <CommonTable<Customer> tableKey={`customer-list-v2-${partyKind}`} rowKey="id" size="small" bordered columns={columns} columnTools={columnTools} dataSource={data} loading={loading}
     locale={{ emptyText: error ? "Chưa tải được danh sách" : "Không có dữ liệu phù hợp" }}
     pagination={{ current: page, pageSize, total, showSizeChanger: true, size: "small", showTotal: count => `${count.toLocaleString("vi-VN")} ${noun}`, onChange: onPageChange }}
+    rowSelection={onCheckedChange ? { selectedRowKeys: checkedIds ?? [], preserveSelectedRowKeys: true, columnWidth: 36, onChange: (_, rows) => onCheckedChange(rows.filter(Boolean)) } : undefined}
     onRow={row => ({ onClick: () => onSelect?.(row.id) })} rowClassName={row => row.id === selectedCustomerId ? "ant-table-row-selected" : ""} />;
 };
 

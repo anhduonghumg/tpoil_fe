@@ -293,3 +293,18 @@ export type MerchantRolePeriod = {
   note?: string | null;
   isCurrent: boolean;
 };
+
+/** Sửa nhiều đối tác: chỉ trường được gửi mới bị đổi; null = bỏ trống. */
+export interface CustomerBulkUpdatePayload {
+  ids: string[];
+  merchantRole?: MerchantRole | null;
+  merchantEffectiveFrom?: string;
+  addPartnerRoles?: OperationalPartnerRole[];
+  removePartnerRoles?: OperationalPartnerRole[];
+  salesOwnerEmpId?: string;
+  accountingOwnerEmpId?: string;
+  legalOwnerEmpId?: string;
+  documentOwnerEmpId?: string | null;
+  managerOwnerEmpId?: string | null;
+  ownerEffectiveDates?: Partial<Record<"SALES" | "ACCOUNTING" | "DOCUMENT" | "LEGAL" | "MANAGER", string>>;
+}

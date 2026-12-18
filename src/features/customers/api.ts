@@ -7,6 +7,7 @@ import type {
   AttachableContractBrief,
   Customer,
   CustomerAddress,
+  CustomerBulkUpdatePayload,
   CustomerContractBrief,
   CustomerGroupOption,
   CustomerListQuery,
@@ -44,6 +45,9 @@ export const CustomersApi = {
       params: { id },
       data,
     }).then((r) => r.data!),
+
+  bulkUpdate: (data: CustomerBulkUpdatePayload) =>
+    apiCall<ApiResponse<{ updated: number }>>("customer.bulkUpdate", { data }).then((r) => r.data!.data!),
 
   delete: (id: string) =>
     apiCall<ApiResponse<null>>("customer.delete", { params: { id } }).then(

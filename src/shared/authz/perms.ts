@@ -35,6 +35,7 @@ export const PERMS = {
   OPERATIONS_PAYMENT_REQUESTS_APPROVE: "operations.payment_requests.approve",
 
   // Purchases
+  INPUT_VIEW: "purchases.input.view", INPUT_SYNC: "purchases.input.sync",
   PURCHASES_VIEW: "purchases.view",
   PURCHASES_CREATE: "purchases.create",
   PURCHASES_UPDATE: "purchases.update",

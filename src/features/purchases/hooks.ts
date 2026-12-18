@@ -200,6 +200,7 @@ export function useInvalidateSupplierInvoice() {
     // Hộp việc tính lại sau thao tác vài trăm ms: tải lại lần nữa để "việc tiếp theo" kịp đổi.
     setTimeout(() => qc.invalidateQueries({ queryKey: ["workflow"] }), 1500);
     return Promise.all([
+      ...["input-list", "invoice-orders", "input-detail", "input-options"].map(key => qc.invalidateQueries({ queryKey: [key] })),
       qc.invalidateQueries({ queryKey: supplierInvoiceKeys.all }),
       qc.invalidateQueries({ queryKey: ["commercial-lots"] }),
       qc.invalidateQueries({ queryKey: ["purchaseOrders"] }),

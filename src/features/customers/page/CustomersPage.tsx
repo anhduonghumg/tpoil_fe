@@ -1,7 +1,7 @@
 // features/customers/page/CustomerPage.tsx
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
-import { Alert, Button, Drawer, Pagination, Tooltip } from "antd";
-import { LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Pagination, Space, Tooltip } from "antd";
+import { EditOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { mobileListSummary, useIsMobile } from "../../../shared/ui/mobile";
 import { extractApiError } from "../../../shared/lib/httpError";
 import "../customer-layout.css";
@@ -25,6 +25,7 @@ import CustomerOverviewSidebar from "../ui/CustomerOverviewSidebar";
 import CustomerAddressHistoryModal from "../ui/CustomerAddressHistoryModal";
 import { OwnerHistoryModal, type OwnerRole } from "../ui/OwnerHistory";
 import CustomerPurchaseDefaultsModal from "../ui/CustomerPurchaseDefaultsModal";
+import CustomerBulkEditModal from "../ui/CustomerBulkEditModal";
 
 const EMPTY_ARRAY: any[] = [];
 
@@ -54,6 +55,10 @@ export const CustomerPage: React.FC<{
   }>({ open: false, customerId: null, customerName: undefined });
   /** Popup lịch sử người phụ trách mở từ menu thao tác của dòng. */
   const [ownerHistory, setOwnerHistory] = useState<{ customerId: string; code: string; role: OwnerRole } | null>(null);
+  /** Đối tác đã tick để sửa nhiều (giữ qua các trang); chỉ máy tính và người có quyền sửa. */
+  const [checked, setChecked] = useState<{ id: string; code: string }[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const canBulkEdit = !isMobile && can("customers.update");
 
   const [filters, setFilters] = useState<CustomerListQuery>({
     keyword: "",
@@ -96,6 +101,7 @@ export const CustomerPage: React.FC<{
   useEffect(() => {
     if (previousRole.current === listRole) return;
     previousRole.current = listRole;
+    setChecked([]);
     setFilters((prev) => ({
       ...prev,
       role: listRole,
@@ -271,7 +277,13 @@ export const CustomerPage: React.FC<{
     },
     onOpenOwnerHistory: (id: string, code: string) => setOwnerHistory({ customerId: id, code, role: "SALES" }),
     onSelectPurchaseDefaults: handleSelectPurchaseDefaults,
+    checkedIds: canBulkEdit ? checked.map((item) => item.id) : undefined,
+    onCheckedChange: canBulkEdit ? (rows: { id: string; code: string }[]) => setChecked(rows.map(({ id, code }) => ({ id, code }))) : undefined,
   };
+  const bulkAction = canBulkEdit && checked.length > 0 ? <Space size={4}>
+    <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => setBulkOpen(true)}>Sửa nhiều ({checked.length})</Button>
+    <Button size="small" type="link" onClick={() => setChecked([])}>Bỏ chọn</Button>
+  </Space> : undefined;
 
   const pageTitle =
     partyTypeDefault === "SUPPLIER" ? "Nhà cung cấp" : "Khách hàng";
@@ -286,6 +298,7 @@ export const CustomerPage: React.FC<{
           onCreate={can("customers.create") ? openCreate : undefined}
           onImport={can("customers.create") ? () => setImportOpen(true) : undefined}
           loading={listQuery.isFetching} sidebarOpen={sidebarOpen} onToggleSidebar={listRole === "SUPPLIER" ? () => setSidebarOpen(value => !value) : undefined}
+          bulkAction={bulkAction}
           printMenu={showPrint ? <CustomerPrintMenu key={selectedCustomerId ?? "empty"} customer={printCustomer ? { id: printCustomer.id, code: printCustomer.code, name: printCustomer.name } : null} /> : undefined}
           summary={mobileListSummary(listQuery, listData?.total ?? 0, hasFilters)} pagination={pagination} />
         {listQuery.isError && <Alert className="customer-page-alert" showIcon type="error" message="Chưa tải được danh sách đối tác" description={extractApiError(listQuery.error).message} action={<Button size="small" onClick={() => void listQuery.refetch()}>Thử lại</Button>} />}
@@ -311,6 +324,7 @@ export const CustomerPage: React.FC<{
         onClose={() => setOwnerHistory(null)}
       />
     )}
+    {bulkOpen && <CustomerBulkEditModal open selected={checked} partyKind={partyKind} onClose={() => setBulkOpen(false)} onDone={() => { setBulkOpen(false); setChecked([]); }} />}
     <CustomerPurchaseDefaultsModal open={Boolean(selectedCustomer)} customerId={selectedCustomer?.id} customerName={selectedCustomer?.name} onClose={() => setSelectedCustomer(null)} />
   </>;
 };

@@ -9,6 +9,7 @@ import { lazyPage } from "./lazyPage";
 import { registerAppRoutes } from "./routeTable";
 
 // Mỗi màn một file riêng, chỉ tải khi mở. Màn mới cũng khai báo bằng lazyPage, không import thẳng.
+const InputInvoicesPage = lazyPage(() => import("../features/input-invoices/InputInvoicesPage"));
 const SupplierPayablesPage = lazyPage(() => import("../features/supplier-payables/SupplierPayablesPage"));
 const DailyStockReconciliationPage = lazyPage(() => import("../features/operations/DailyStockReconciliationPage"));
 const MisaReconciliationPage = lazyPage(() => import("../features/operations/MisaReconciliationPage"));
@@ -56,6 +57,7 @@ const SalesQuotasPage = lazyPage(() => import("../features/sales/page/SalesQuota
 const SalesDeliveriesPage = lazyPage(() => import("../features/sales/page/SalesDeliveriesPage"));
 const InvoiceChangeReviewPage = lazyPage(() => import("../features/sales/page/InvoiceChangeReviewPage"));
 const SalesInvoicesPage = lazyPage(() => import("../features/sales/page/SalesInvoicesPage"));
+const OutputInvoicesPage = lazyPage(() => import("../features/sales/page/OutputInvoicesPage"));
 const InvoiceSettingsPage = lazyPage(() => import("../features/sales/page/InvoiceSettingsPage"));
 const ReceivablesPage = lazyPage(() => import("../features/sales/page/ReceivablesPage"));
 const ReceivableInterestPage = lazyPage(() => import("../features/sales/page/ReceivableInterestPage"));
@@ -250,6 +252,20 @@ export const router = createBrowserRouter([
                 }
               >
                 <SalesInvoicesPage />
+              </RouteGuard>
+            ),
+          },
+          {
+            path: "/sales/output-invoices",
+            element: (
+              <RouteGuard
+                need={(ctx) =>
+                  ctx.permissions.has(PERMS.SALES_INVOICE_VIEW) ||
+                  ctx.permissions.has(PERMS.SALES_INVOICE_ISSUE) ||
+                  ctx.permissions.has(PERMS.INPUT_SYNC)
+                }
+              >
+                <OutputInvoicesPage />
               </RouteGuard>
             ),
           },
@@ -617,6 +633,7 @@ export const router = createBrowserRouter([
             element: <CustomerGroupsPage />,
           },
           {
+            path: "/purchase/input-invoices", element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.INPUT_VIEW) || ctx.permissions.has(PERMS.INPUT_SYNC)}><InputInvoicesPage /></RouteGuard> }, {
             path: "/purchase/payables",
             element: <RouteGuard need={(ctx) => ctx.permissions.has(PERMS.PURCHASES_VIEW) || ctx.permissions.has(PERMS.BANKING_VIEW)}><SupplierPayablesPage /></RouteGuard>,
           },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -19,7 +19,10 @@ import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { PartySelect } from "../../../shared/ui/PartySelect";
 import { useProductSelect } from "../../products/hooks";
-import { useWarehouseSelect } from "../../purchases/hooks";
+import { usePriceRegionsSelect, useWarehouseSelect } from "../../purchases/hooks";
+import { PurchasesApi } from "../../purchases/api";
+import type { PriceDayChange, PriceQuoteBatchResult } from "../../purchases/types";
+import { PriceDayChangeHint } from "../../price-bulletins/ui/PriceDayChangeHint";
 import { useQuery } from "@tanstack/react-query";
 import { SupplierLocationsApi } from "../../supplierLocations/api";
 import { decodeWarehouseSource, WarehouseSourceSelect } from "../../supplierLocations/ui/WarehouseSourceSelect";
@@ -51,6 +54,10 @@ type LineForm = {
   driverName?: string;
   orderedActualQty?: number;
   unitPrice?: number;
+  /** Sale đã gõ giá tay: đổi ngày / vùng giá không tự điền đè lên nữa. */
+  priceManual?: boolean;
+  /** Ngày đơn trùng ngày đổi giá: cho Sale chọn giá trước/sau giờ đổi. */
+  priceDayChange?: PriceDayChange | null;
   /** CK công bố — lấy từ bảng thông báo, không sửa tay. */
   discountBaseAmount?: number;
   /** CK điều chỉnh — phần Sale/người duyệt tự thêm bớt, được phép âm. */
@@ -96,6 +103,9 @@ type FormValues = {
 };
 
 const newKey = () => `${Date.now()}-${Math.random()}`;
+
+/** Vùng giá mặc định khi tra đơn giá — giống màn nhập nhanh; không lưu vào đơn. */
+const DEFAULT_PRICE_REGION = "VUNG_I";
 
 const emptyLine = (): LineForm => ({
   key: newKey(),
@@ -164,13 +174,17 @@ export function InternalSalesOrderModal({
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [muteChecked, setMuteChecked] = useState(false);
 
-  const watchedLines = (Form.useWatch("lines", form) ?? []) as LineForm[];
+  // preserve: đọc cả priceDayChange (không gắn ô nhập nào) để hiện thẻ đổi giá trong ngày.
+  const watchedLines = (Form.useWatch("lines", { form, preserve: true }) ?? []) as LineForm[];
   const kind = Form.useWatch("kind", form) ?? "SINGLE";
   const hasTransportFee = Boolean(Form.useWatch("hasTransportFee", form));
   const orderDate = Form.useWatch("orderDate", form) as dayjs.Dayjs | undefined;
 
-  // Chiết khấu lấy từ bảng thông báo đang hiệu lực; Sale vẫn sửa được từng dòng.
-  const discountBoard = useCurrentDiscountBoard(open);
+  const orderDayKey = orderDate?.format("YYYY-MM-DD");
+
+  // Chiết khấu lấy từ bảng thông báo hiệu lực tại NGÀY ĐƠN (hôm nay = lúc này, ngày khác =
+  // đầu ngày), cùng mốc với giá. Sale chỉnh phần lệch ở CKDC.
+  const discountBoard = useCurrentDiscountBoard(open && Boolean(orderDayKey), orderDayKey);
   const discountOf = (receivingScope?: string, productId?: string) => {
     if (!receivingScope || !productId) return undefined;
     const receiving = decodeWarehouseSource(receivingScope, (warehousesQuery.data ?? []) as any);
@@ -205,6 +219,81 @@ export function InternalSalesOrderModal({
     const next = [...current];
     next[index] = { ...line, discountBaseAmount: announced };
     form.setFieldsValue({ lines: next });
+  };
+
+  /**
+   * Đổi ngày đơn: CK của mọi dòng tra lại theo bảng của ngày mới, khi bảng đó tải xong.
+   * Không chạy lúc mở form sửa, để không âm thầm đổi CK của đơn nháp đang có.
+   */
+  const resyncDiscounts = useRef(false);
+  useEffect(() => {
+    if (!resyncDiscounts.current || !discountBoard.isSuccess) return;
+    resyncDiscounts.current = false;
+    const current = (form.getFieldValue("lines") ?? []) as LineForm[];
+    let changed = false;
+    const next = current.map((line) => {
+      const announced = discountOf(line.receivingScope, line.productId);
+      if (announced == null || announced === line.discountBaseAmount) return line;
+      changed = true;
+      return { ...line, discountBaseAmount: announced };
+    });
+    if (changed) form.setFieldsValue({ lines: next });
+    // discountOf đọc bảng của ngày hiện tại; chỉ cần chạy lại khi bảng đó đổi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discountBoard.isSuccess, discountBoard.data, form]);
+
+  // ---- Đơn giá: tra bảng giá theo ngày đơn + vùng giá (như màn nhập nhanh) ----
+  const [regionCode, setRegionCode] = useState(DEFAULT_PRICE_REGION);
+  const [regionKeyword, setRegionKeyword] = useState("");
+  const regionsQuery = usePriceRegionsSelect(regionKeyword);
+  /** Chỉ nhận kết quả tra giá mới nhất — đổi ngày/vùng liên tục thì bỏ các lượt cũ. */
+  const priceRequest = useRef(0);
+
+  /**
+   * Điền giá cho các dòng chưa gõ tay. `onlyIndex`: chỉ dòng vừa đổi mặt hàng. Ngày/vùng mới
+   * không có giá thì xoá giá cũ, không để giá của ngày khác nằm lại trên đơn.
+   */
+  const applyPrices = async (opts: { day?: string; region?: string; onlyIndex?: number } = {}) => {
+    const day = opts.day ?? orderDayKey;
+    const region = opts.region ?? regionCode;
+    const lines = (form.getFieldValue("lines") ?? []) as LineForm[];
+    const targets = lines
+      .map((line, index) => ({ line, index }))
+      .filter(({ line, index }) => line.productId && !line.priceManual && (opts.onlyIndex == null || opts.onlyIndex === index));
+    if (!day || !region || !targets.length) return;
+    const requestId = ++priceRequest.current;
+    let result: PriceQuoteBatchResult;
+    try {
+      result = await PurchasesApi.quoteBatch({
+        productIds: [...new Set(targets.map(({ line }) => line.productId!))],
+        regionCode: region,
+        onDate: day,
+      });
+    } catch {
+      return; // Chưa có bảng giá cho ngày/vùng đó: để Sale tự nhập.
+    }
+    if (requestId !== priceRequest.current) return;
+    const quotes = new Map(result.items.map((item) => [item.productId, item]));
+    const current = (form.getFieldValue("lines") ?? []) as LineForm[];
+    const next = current.map((line, index) => {
+      if (!targets.some((target) => target.index === index) || line.priceManual) return line;
+      if (line.productId !== targets.find((target) => target.index === index)!.line.productId) return line;
+      const quote = quotes.get(line.productId!);
+      const price = quote?.price == null ? undefined : Number(quote.price);
+      return { ...line, unitPrice: price, priceDayChange: price == null ? null : quote?.dayChange ?? null };
+    });
+    form.setFieldsValue({ lines: next });
+  };
+
+  const changeOrderDate = (value: dayjs.Dayjs | null) => {
+    if (!value) return;
+    resyncDiscounts.current = true;
+    void applyPrices({ day: value.format("YYYY-MM-DD") });
+  };
+
+  const changeRegion = (value: string) => {
+    setRegionCode(value);
+    void applyPrices({ region: value });
   };
   const paymentTermType = Form.useWatch("paymentTermType", form);
   const grandTotal = watchedLines.reduce((sum, line) => sum + lineTotalOf(line), 0);
@@ -459,7 +548,15 @@ export function InternalSalesOrderModal({
             style={{ width: "100%" }}
             loading={productsQuery.isFetching}
             onSearch={setProductKeyword}
-            onChange={(value) => applyAnnouncedDiscount(index, { productId: value })}
+            onChange={(value) => {
+              applyAnnouncedDiscount(index, { productId: value });
+              // Đổi mặt hàng thì giá cũ (của hàng khác) không còn đúng: tra lại, kể cả dòng đã gõ tay.
+              const current = (form.getFieldValue("lines") ?? []) as LineForm[];
+              const next = [...current];
+              next[index] = { ...current[index], productId: value, priceManual: false, priceDayChange: null };
+              form.setFieldsValue({ lines: next });
+              void applyPrices({ onlyIndex: index });
+            }}
             optionLabelProp="shortLabel"
             options={(productsQuery.data ?? []).map((product) => ({
               value: product.id,
@@ -526,21 +623,41 @@ export function InternalSalesOrderModal({
       dataIndex: "unitPrice",
       width: 110,
       align: "right",
-      render: (_, __, index) => (
-        <Form.Item
-          name={["lines", index, "unitPrice"]}
-          rules={[{ required: true, type: "number", min: 0, message: "Nhập giá" }]}
-          noStyle
-        >
-          <InputNumber
-            size="small"
-            min={0}
-            controls={false}
-            placeholder="0"
-            style={{ width: "100%" }}
-          />
-        </Form.Item>
-      ),
+      render: (_, __, index) => {
+        const dayChange = watchedLines[index]?.priceDayChange;
+        const setLine = (patch: Partial<LineForm>) => {
+          const current = (form.getFieldValue("lines") ?? []) as LineForm[];
+          const next = [...current];
+          next[index] = { ...current[index], ...patch };
+          form.setFieldsValue({ lines: next });
+        };
+        return (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+            <Form.Item
+              name={["lines", index, "unitPrice"]}
+              rules={[{ required: true, type: "number", min: 0, message: "Nhập giá" }]}
+              noStyle
+            >
+              <InputNumber
+                size="small"
+                min={0}
+                controls={false}
+                placeholder="Chưa có giá"
+                style={{ width: "100%" }}
+                // Gõ tay thì giữ nguyên khi đổi ngày/vùng; xoá trắng thì lần sau lại tự điền.
+                onChange={(value) => setLine({ unitPrice: value ?? undefined, priceManual: value != null })}
+              />
+            </Form.Item>
+            {dayChange ? (
+              <PriceDayChangeHint
+                change={dayChange}
+                value={watchedLines[index]?.unitPrice}
+                onPick={(price) => setLine({ unitPrice: price, priceManual: false })}
+              />
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       // CK công bố: khóa lại đúng như bảng nhập nhanh. Muốn lệch bảng giá thì ghi vào
@@ -552,7 +669,7 @@ export function InternalSalesOrderModal({
       render: (_, __, index) => {
         const line: Partial<LineForm> = watchedLines[index] ?? {};
         const announced = discountOf(line.receivingScope, line.productId);
-        const missing = Boolean(line.receivingScope && line.productId && announced == null);
+        const missing = discountBoard.isSuccess && Boolean(line.receivingScope && line.productId && announced == null);
         return (
           <div>
             <Form.Item name={["lines", index, "discountBaseAmount"]} noStyle>
@@ -724,7 +841,7 @@ export function InternalSalesOrderModal({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "210px 240px 130px 150px minmax(0, 1fr)",
+            gridTemplateColumns: "210px 240px 130px 130px 150px minmax(0, 1fr)",
             gap: 12,
           }}
         >
@@ -756,7 +873,20 @@ export function InternalSalesOrderModal({
             label="Ngày đơn"
             rules={[{ required: true, message: "Chọn ngày" }]}
           >
-            <DatePicker size="small" format="DD/MM/YYYY" style={{ width: "100%" }} />
+            <DatePicker size="small" format="DD/MM/YYYY" style={{ width: "100%" }} onChange={changeOrderDate} />
+          </Form.Item>
+          <Form.Item label="Vùng giá" tooltip="Dùng để tự điền đơn giá theo bảng giá của ngày đơn. Không lưu vào đơn.">
+            <Select
+              size="small"
+              showSearch
+              filterOption={false}
+              aria-label="Vùng giá"
+              value={regionCode}
+              loading={regionsQuery.isFetching}
+              onSearch={setRegionKeyword}
+              onChange={changeRegion}
+              options={(regionsQuery.data ?? []).map((region) => ({ value: region.code, label: `${region.code} - ${region.name}` }))}
+            />
           </Form.Item>
           <Form.Item label="Điều khoản TT" required style={{ marginBottom: 0 }}>
             <Input.Group compact>

@@ -24,6 +24,7 @@ import { BulkInvoiceIssueModal } from "../ui/BulkInvoiceIssueModal";
 import { useCan } from "../../../shared/authz/useCan";
 import { PERMS } from "../../../shared/authz/perms";
 import { formatMoney, formatQty, InvoiceStatusIcon, InvoiceStatusTag } from "../ui/labels";
+import { CqtTag } from "../ui/CqtTag";
 
 const sumQty = (values: Array<string | number | null | undefined>) =>
   values.reduce((sum: number, value) => sum + Number(value ?? 0), 0);
@@ -266,6 +267,7 @@ export default function SalesInvoicesPage() {
               {row.status === "REPLACED" ? (
                 <Tag style={{ marginInlineStart: 4, fontSize: 11, lineHeight: "16px", padding: "0 4px" }}>Bị thay thế</Tag>
               ) : null}
+              <CqtTag invoice={row} compact />
             </span>
             <Tooltip title="Số chứng từ nội bộ của hệ thống">
               <span className="sales-grid-sub">{row.invoiceNoInternal}</span>

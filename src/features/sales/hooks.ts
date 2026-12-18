@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { postReceiptBatches } from "../banking/lib/receiptBatch";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openPdfInNewTab } from "../../shared/lib/pdfTab";
 import { extractApiError } from "../../shared/lib/httpError";
 import { notify } from "../../shared/lib/notification";
@@ -29,6 +29,7 @@ import {
   SalesPaymentPlansApi,
 } from "./api";
 import type {
+  DiscountBoard,
   BulkDecideResult,
   CreateInvoiceCorrectionInput,
   AllocateBankReceiptPayload,
@@ -1551,14 +1552,35 @@ export function useDiscountBoard(id?: string) {
   });
 }
 
-/** Bảng đang áp dụng — form đơn bán dùng để tự điền chiết khấu. */
-export function useCurrentDiscountBoard(enabled = true) {
+/**
+ * Bảng chiết khấu áp dụng cho ngày đơn (YYYY-MM-DD) — form đơn bán dùng để tự điền CK.
+ * Hôm nay = bảng đang hiệu lực lúc này, ngày khác = bảng hiệu lực lúc 00:00 đầu ngày đó.
+ */
+export function useCurrentDiscountBoard(enabled = true, onDate?: string) {
   return useQuery({
-    queryKey: ["salesDiscounts", "current"],
-    queryFn: () => SalesDiscountApi.current(),
+    queryKey: ["salesDiscounts", "current", onDate ?? "now"],
+    queryFn: () => SalesDiscountApi.current(onDate),
     enabled,
     staleTime: 60_000,
   });
+}
+
+/** Như trên nhưng cho nhiều ngày đơn một lượt (màn nhập nhanh: mỗi đơn nháp một ngày). */
+export function useDiscountBoardsByDate(dates: string[]) {
+  const unique = [...new Set(dates)].sort();
+  const results = useQueries({
+    queries: unique.map((onDate) => ({
+      queryKey: ["salesDiscounts", "current", onDate],
+      queryFn: () => SalesDiscountApi.current(onDate),
+      staleTime: 60_000,
+    })),
+  });
+  /** Ngày chưa tải xong thì không có trong Map — nơi dùng phải chờ, không coi là "không có CK". */
+  const boards = new Map<string, DiscountBoard | null>();
+  results.forEach((result, index) => {
+    if (result.isSuccess) boards.set(unique[index], result.data ?? null);
+  });
+  return boards;
 }
 
 export function useDiscountRecipientCandidates(enabled = true) {

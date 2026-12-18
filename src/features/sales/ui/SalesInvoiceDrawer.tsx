@@ -1,3 +1,4 @@
+import { CqtDiffAlert, CqtTag, cqtState } from "./CqtTag";
 import { SalesInvoicesApi } from "../api";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -249,9 +250,9 @@ export function SalesInvoiceDrawer({
               <Button
                 type="primary"
                 loading={issueMutation.isPending}
-                onClick={() => setConfirmIssue({ isRetry: false })}
+                onClick={() => setConfirmIssue({ isRetry: invoice.status === "PENDING_ISSUE" })}
               >
-                Phát hành
+                {invoice.status === "PENDING_ISSUE" ? "Kiểm tra lại" : "Phát hành"}
               </Button>
             )}
             {invoice.status === "ISSUE_FAILED" && (
@@ -366,7 +367,7 @@ export function SalesInvoiceDrawer({
                   ? `Phát hành lỗi: ${last.errorMessage ?? last.errorCode}${last.errorCode && last.errorMessage ? ` (${last.errorCode})` : ""}`
                   : "Phát hành lỗi";
               })()}
-              description="Sửa xong nguyên nhân rồi bấm Thử lại. Thử lại sẽ hỏi MISA xem hóa đơn đã ra chưa trước khi gửi, nên không phát hành trùng."
+              description="Bấm Thử lại để tra cứu trên MISA trước. Nếu lần gửi trước chưa rõ kết quả, hệ thống sẽ dừng và yêu cầu kiểm tra."
             />
           )}
 
@@ -395,6 +396,7 @@ export function SalesInvoiceDrawer({
               }
             />
           )}
+          <CqtDiffAlert invoice={invoice} />
           {invoice.accountingChange ? <Alert type={invoice.accountingChange.status === "REJECTED" ? "warning" : "info"} showIcon message={invoice.accountingChange.status === "PENDING" ? "Có thay đổi chờ sale/quản lý xác nhận lại" : invoice.accountingChange.status === "CONFIRMED" ? "Thay đổi đã được xác nhận lại" : "Quản lý từ chối xác nhận thay đổi"} action={<Button size="small" onClick={() => navigate(`/sales/invoice-changes/${invoice.id}`)}>Xem trước / sau</Button>} style={{ marginBottom: 12 }} /> : null}
           <Descriptions size="small" column={mobile ? 1 : 2} style={{ marginBottom: 12 }}>
             <Descriptions.Item label="Trạng thái">
@@ -412,6 +414,18 @@ export function SalesInvoiceDrawer({
               {invoice.misaInvoiceNo ?? "—"}
               {invoice.misaSerial ? ` (${invoice.misaSerial})` : ""}
             </Descriptions.Item>
+            {invoice.issuedAt ? (
+              <Descriptions.Item label="Trên CQT">
+                {cqtState(invoice, invoice.cqtSyncedAt) ? (
+                  <>
+                    <CqtTag invoice={invoice} syncedAt={invoice.cqtSyncedAt} />
+                    {invoice.cqt?.cqtCode ? <span style={{ marginInlineStart: 6 }}>Mã {invoice.cqt.cqtCode}</span> : null}
+                  </>
+                ) : (
+                  <span style={{ color: "#8c8c8c" }}>{invoice.cqtSyncedAt ? "Chờ đồng bộ" : "Chưa đối chiếu với bản trên MISA"}</span>
+                )}
+              </Descriptions.Item>
+            ) : null}
             <Descriptions.Item label="Người mua">{invoice.buyerName}</Descriptions.Item>
             <Descriptions.Item label="MST">{invoice.buyerTaxCode ?? "—"}</Descriptions.Item>
             <Descriptions.Item label="Chứng từ nguồn">

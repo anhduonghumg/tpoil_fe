@@ -3,7 +3,7 @@ import type { WorkspaceMenuItem } from "./types";
 // Phân hệ chỉ hiện khi người dùng có ít nhất một quyền nghiệp vụ của phân hệ đó. Trước đây
 // Mua hàng, Ngân hàng, Pháp chế, Ban giám đốc không khai báo nên ai đăng nhập cũng thấy.
 export const WORKSPACE_PERMISSIONS: Record<string, string[]> = {
-  purchase: ["purchases.view", "purchases.create", "purchases.update", "purchases.approve"],
+  purchase: ["purchases.input.view", "purchases.input.sync", "purchases.view", "purchases.create", "purchases.update", "purchases.approve"],
   // Giám đốc duyệt đề nghị chi nằm trong phân hệ ngân hàng dù không có quyền ngân hàng.
   banking: ["banking.view", "banking.create", "banking.update", "purchases.payment_requests.approve"],
   sales: ["sales.view", "sales.delivery.confirm", "sales.invoice.view", "sales.invoice.issue", "sales.receivable.view", "sales.profitability.view", "sales.credit.manage", "sales.alias.manage"],
